@@ -644,7 +644,7 @@ public sealed class Evaluator
             // A list or a group holds its items' warnings on them, not its own: those raised to travel are said on it too, so
             // its row and the inspector mark it as they mark what is made from it (the problems list says each once, where it
             // was raised, as it does any that travel).
-            if (result.Value is ListValue or GroupValue && Travelling(result.Value).Where(w => w.RaisedAt != node.Id && !result.Value.Warnings.Contains(w)).Distinct().ToList() is { Count: > 0 } held)
+            if (result.Value is ListValue or GroupValue or AssemblyValue && Travelling(result.Value).Where(w => w.RaisedAt != node.Id && !result.Value.Warnings.Contains(w)).Distinct().ToList() is { Count: > 0 } held)
             {
                 result = (result.Value with { Warnings = [.. result.Value.Warnings, .. held] }, result.FromCache);
             }
@@ -786,7 +786,9 @@ public sealed class Evaluator
         // ----- Control flow (C8)
 
         // What a block works on, as its nodes are given it: what an off From hands on, or off.
-        private static async Task<Value> HandedFrom(Task<Value> from, Parameter parameter) => Handed(await from.ConfigureAwait(false), parameter);
+        // A placed part is refused here, as an If's or a loop's From is looked at by none of the checks an input is.
+        private static async Task<Value> HandedFrom((Task<Value> Value, string Source) from, Parameter parameter) =>
+            Handed(await from.Value.ConfigureAwait(false), parameter) is var value && parameter.RefusesAssembly(value, from.Source) is { } refused ? refused : value;
 
         private async Task<Value> RunFlow(Node node, Operation operation, Scope scope, int index)
         {
@@ -827,7 +829,7 @@ public sealed class Evaluator
             // and never found by its place. A group, a list and a sketch give their nodes nothing: those refer to the
             // nodes outside directly.
             var seed = Flow.TakesFrom(operation.Id) && node.Arguments.TryGetValue(Flow.From, out var from)
-                ? HandedFrom(Resolve(from, operation.Parameter(Flow.From)!, scope, index, Flow.From).Value, operation.Parameter(Flow.From)!)
+                ? HandedFrom(Resolve(from, operation.Parameter(Flow.From)!, scope, index, Flow.From), operation.Parameter(Flow.From)!)
                 : null;
 
             var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
@@ -1015,6 +1017,21 @@ public sealed class Evaluator
 
                     await Task.WhenAll(block.Tasks).ConfigureAwait(false);
                     return solved.Result;
+                }
+
+                case Flow.Assembly:
+                {
+                    // An assembly: its Parts in order, each worked out as any node is, so parts that wait on different shapes don't
+                    // wait on each other, and moving one works out that one; the assembly says which is grounded and which are alike.
+                    var block = Inner(node.Block("nodes"), seed);
+                    await Block(block).ConfigureAwait(false);
+                    var results = new Value[block.Nodes.Count];
+                    for (var i = 0; i < results.Length; i++)
+                    {
+                        results[i] = await block.Tasks[i].ConfigureAwait(false);
+                    }
+
+                    return Assembled(block.Nodes, results);
                 }
 
                 case Flow.List:
@@ -1253,6 +1270,110 @@ public sealed class Evaluator
             });
         }
 
+        // An assembly of what its nodes gave, or why there is none.
+        private Value Assembled(IReadOnlyList<Node> nodes, Value[] results)
+        {
+            var parts = new List<AssemblyPart>();
+            var shapes = new List<Value>();
+            var (leftOut, named) = (new List<string>(), SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
+            var (grounded, off) = (new List<AssemblyPart>(), new List<(string Name, string Why, bool Asked)>());
+            string? firstOff = null;
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var (inner, called) = (nodes[i], AssemblyShapes.Called(nodes, i));
+                var isPart = inner.Operation == Flow.Part;
+                if (results[i] is ErrorValue failed && (isPart || inner.Name is not null))
+                {
+                    return Within(failed, $"Its {(isPart ? "part" : "node")} \"{(isPart ? called : inner.Name)}\" failed: {failed.Message}");
+                }
+
+                if (!isPart)
+                {
+                    named = inner.Name is { } name ? named.SetItem(name, results[i]) : named;
+                    continue;
+                }
+
+                if (results[i] is not PlacedValue placed)
+                {
+                    // Off, as it is suppressed or its shape is. It still says whether it is the grounded one, as far as it is written in it.
+                    var why = AssemblyShapes.Off(nodes, i);
+                    firstOff ??= parts.Count == 0 && off.Count == 0 ? why : null;
+                    leftOut.Add(called);
+                    off.Add((called, why, inner.Arguments.GetValueOrDefault("grounded") is Literal { Value: BooleanValue { Boolean: true } }));
+                    continue;
+                }
+
+                var kind = shapes.FindIndex(s => s.Equals(placed.Shape));
+                if (kind < 0)
+                {
+                    kind = shapes.Count;
+                    shapes.Add(placed.Shape);
+                }
+
+                var (shapeName, shapeNode) = AssemblyShapes.Of(graph, inner);
+                parts.Add(new AssemblyPart(inner.Id, called, placed, shapeName, shapeNode, kind));
+                if (placed.Grounded)
+                {
+                    grounded.Add(parts[^1]);
+                }
+            }
+
+            if (grounded.Count > 1)
+            {
+                return new ErrorValue(BuiltIn.TwoGrounded, $"Its parts \"{grounded[0].Name}\" and \"{grounded[1].Name}\"{(grounded.Count > 2 ? $", and {grounded.Count - 2} more," : "")} " +
+                                                           "each say they are the grounded one, and only one part stays still.")
+                {
+                    Try = $"Set Grounded to no on every one of them but the part that stays still.",
+                };
+            }
+
+            // The one that says so; or else the first. Where that one is off nothing is grounded, and it is said, rather than
+            // the next taking its place, since turning it on again would then move the rest.
+            var notGrounded = grounded.Count > 0 ? null : off.FirstOrDefault(o => o.Asked).Why ?? firstOff;
+            var assembly = new AssemblyValue(parts.ToSchematiqList())
+            {
+                Grounded = grounded.Count > 0 ? grounded[0].Node : notGrounded is null && parts.Count > 0 ? parts[0].Node : null,
+                WhyNotGrounded = notGrounded, LeftOut = leftOut.ToSchematiqList(), Named = named,
+            };
+            // One shape twice in one place looks like one part, and is two in every file and every count.
+            var together = parts.GroupBy(p => (p.Kind, Where(p.Placed))).Where(g => g.Count() > 1).ToList();
+            if (together.Count > 0)
+            {
+                assembly = assembly with
+                {
+                    Warnings =
+                    [
+                        .. together.Select(g => new Notice(BuiltIn.SamePlace, $"{AssemblyValue.Listed(g.Select(p => p.Name))} are {(g.Count() == 2 ? "both" : "all")} " +
+                            $"{g.First().ShapeName ?? "the same shape"} in the same place, so they look like one part.")
+                        {
+                            Try = $"Give {(g.Count() == 2 ? "one of them" : "all but one")} another Offset or Angle, or delete {(g.Count() == 2 ? "one" : "them")}.",
+                        }),
+                    ],
+                };
+            }
+
+            return parts.Count > 0 ? assembly : assembly with
+            {
+                Warnings =
+                [
+                    new Notice(BuiltIn.EmptyAssembly, leftOut.Count == 0 ? "It has no parts yet, so there is nothing to show or export." : "Every part of it is suppressed, or its shape is, so there is nothing to show or export.")
+                    {
+                        Try = leftOut.Count == 0 ? "Add a part for each shape it is made of." : "Unsuppress a part, or the shape it places.",
+                    },
+                ],
+            };
+        }
+
+        // Where a part is, to what a millionth of a millimetre and of a turn tell apart: by the place itself, as a full turn, or a turn
+        // about another axis, may come to the same.
+        private static string Where(PlacedValue placed)
+        {
+            var frame = placed.Place.Frame;
+            static double R(double x) => Math.Round(x, 6) + 0.0;
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{R(frame.Origin.X)} {R(frame.Origin.Y)} {R(frame.Origin.Z)} {R(frame.XDirection.X)} {R(frame.XDirection.Y)} {R(frame.XDirection.Z)} {R(frame.ZDirection.X)} {R(frame.ZDirection.Y)} {R(frame.ZDirection.Z)}");
+        }
+
         // A failure inside a group or a list, said by it as its own. But blocks nested too deeply are one fault, said once
         // where they are too deep: each group round it giving it on as it is, its cause the node where it was met, so it is
         // one sentence however many levels there are, never a sentence for each.
@@ -1464,6 +1585,28 @@ public sealed class Evaluator
             var (value, fromCache) = await evaluator.Compute(operation, bare, new SelectorPlace(scope.Nodes[index].Id, within, scope.Way), Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
             value = MeshNodesNamed(operation, values, value);
+            if (value is PlacedValue placedPart)
+            {
+                // Its shape as its node gives it now, with what is said of it and its name, none of which the kept result knows.
+                value = placedPart with { Shape = values[0], From = AssemblyShapes.Of(graph, scope.Nodes[index]).Name };
+                if (AssemblyShapes.Later(graph, evaluator._registry, scope.Nodes[index].Id) is { } later)
+                {
+                    var (called, step) = (((PlacedValue)value).From ?? "its shape", later.Name ?? $"a {evaluator._registry.Find(later.Operation)!.DisplayName}");
+                    value = value with
+                    {
+                        Warnings =
+                        [
+                            .. value.Warnings,
+                            new Notice(BuiltIn.LaterShape, Flow.TakesFrom(later.Operation)
+                                ? $"It places {called} as it was before a later step, {step}, which may change it." // an If's branch isn't always taken
+                                : $"It places {called} as it was before a later step, {step}, changed it.")
+                            {
+                                Try = $"Give its Shape {step}, to place {called} as it is now. Or place both, each in a part, if both are meant.",
+                            },
+                        ],
+                    };
+                }
+            }
 
             // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
             // below it: the advice says so first. Only the graph's order knows, which the cached result doesn't hold.
@@ -1575,6 +1718,7 @@ public sealed class Evaluator
             null => [],
             ListValue l => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()).Concat(l.Items.SelectMany(Travelling)),
             GroupValue g => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()).Concat(g.Named.Values.SelectMany(Travelling)).Concat(Travelling(g.Shape)),
+            AssemblyValue a => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()).Concat(a.Parts.SelectMany(p => Travelling(p.Placed))),
             _ => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()),
         };
 
@@ -1614,6 +1758,9 @@ public sealed class Evaluator
                     Shape = g.Shape is null ? null : Bare(g.Shape),
                     Warnings = [],
                 },
+            // Its parts' warnings too, as a list's items': a kept result must not hold what was said of one another time.
+            AssemblyValue a when a.Warnings.Count > 0 || a.Parts.Any(p => p.Placed.Warnings.Count > 0 || p.Placed.Shape.Warnings.Count > 0) =>
+                a with { Parts = a.Parts.Select(p => p with { Placed = p.Placed with { Shape = Bare(p.Placed.Shape), Warnings = [] } }).ToSchematiqList(), Warnings = [] },
             { Warnings.Count: > 0 } => value with { Warnings = [] },
             _ => value,
         };
@@ -1848,6 +1995,12 @@ public sealed class Evaluator
                     return ([], surface);
                 }
 
+                // An assembly likewise, and one of its placed parts.
+                if (operation.Parameters[p].RefusesAssembly(values[p], sources[p]) is { } assembly)
+                {
+                    return ([], assembly);
+                }
+
                 // A selector with no rule yet (D7): where the operation carries the selection's shape on, the node gives
                 // that shape unchanged (Operation, above); anywhere else nothing was chosen for an input that needs
                 // something, which is the missing input it would be with no selector at all.
@@ -1883,7 +2036,7 @@ public sealed class Evaluator
 
                 if (operation.Parameters[p].Check(values[p]) is { } problem)
                 {
-                    return ([], new ErrorValue("swarf.wrong-argument", problem));
+                    return ([], new ErrorValue("swarf.wrong-argument", problem) { Try = operation.Parameters[p].Instead?.Invoke(values[p].Kind) });
                 }
 
                 // A choice that names a row of the document's table (a Hole's Size, D18): the row, as the document holds
@@ -2304,8 +2457,8 @@ public sealed class Evaluator
 
             // A reference to a node that isn't in the graph can't be opened or saved (C13), and no edit leaves one (D2);
             // a graph built in code may still hold one, and it is still an error, never a guess.
-            return graph.Contains(id)
-                ? (Fail("swarf.not-visible", $"{parameter.DisplayName} refers to a node inside another node's block, which can't be seen from here."), "")
+            return graph.Find(id) is not null
+                ? (Fail("swarf.not-visible", $"{parameter.DisplayName} refers to a node inside another node's block or a function, which can't be seen from here."), "")
                 : (Fail("swarf.missing-node", $"{parameter.DisplayName} refers to a node that isn't in the graph.",
                                  $"Choose another node for {parameter.DisplayName}."), "");
         }
@@ -2352,6 +2505,22 @@ public sealed class Evaluator
                         }
 
                         value = next;
+                        break;
+                    case (NameStep p, AssemblyValue a) when a.Parts.FirstOrDefault(part => part.Name == p.Name) is { } placed:
+                        value = placed.Placed;
+                        break;
+                    case (NameStep p, AssemblyValue a):
+                        if (!a.Named.TryGetValue(p.Name, out var inside))
+                        {
+                            return new ErrorValue("swarf.no-property", a.LeftOut.Contains(p.Name)
+                                ? $"The assembly's part \"{p.Name}\" is suppressed, or its shape is."
+                                : $"There is nothing named \"{p.Name}\" in the assembly.")
+                            {
+                                Try = "Choose the input again, by the name it has now.",
+                            };
+                        }
+
+                        value = inside;
                         break;
                     case (NameStep p, SketchValue k) when k.Parts.TryGetValue(p.Name, out var part):
                         value = part;
@@ -2427,6 +2596,15 @@ public sealed class Evaluator
             }
 
             ModelShape? model = shape switch { PartValue p => p.Part, SketchValue s => s.Sketch, _ => null };
+            if (shape is AssemblyValue or PlacedValue)
+            {
+                return new ErrorValue(shape is AssemblyValue ? Parameter.AssemblyNotTaken : Parameter.PlacedNotTaken,
+                    $"The {what} are selected of a solid or a sketch, not of {(shape is AssemblyValue ? "an assembly" : "a part of an assembly")}.")
+                {
+                    Try = "Select them of the shape the part places, and every part of that shape has them.",
+                };
+            }
+
             if (shape is SurfaceValue)
             {
                 return new ErrorValue(Parameter.SurfaceNotTaken, $"The {what} are selected of a solid or a sketch, not a surface: a surface has no thickness and encloses nothing.") { Try = Parameter.InsteadOfSurface };

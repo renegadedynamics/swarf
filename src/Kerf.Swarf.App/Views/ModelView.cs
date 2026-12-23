@@ -1626,15 +1626,16 @@ public sealed partial class ModelView : UserControl
     {
         var scene = Session.Scene;
         var amount = Explosion();
-        if (ReferenceEquals(scene, _explodedScene) && amount == _explodedBy)
+        var still = amount > 0 && BodiesOf(_shown) is { } of ? State.Shown.Grounded(_store.State, of) : null;
+        if (ReferenceEquals(scene, _explodedScene) && (amount, still) == _explodedBy)
         {
             return;
         }
 
         // Not the rest of the model, ghosted behind: it stays where the model is.
         var bodies = scene.Items.Where(i => i.Id != _tool?.Id && !i.Id.EndsWith(State.Shown.ContextSuffix, StringComparison.Ordinal)).ToList();
-        var exploded = scene.WithOffsets(Exploding.Offsets(bodies, amount));
-        (_explodedScene, _explodedBy) = (exploded, amount);
+        var exploded = scene.WithOffsets(Exploding.Offsets(bodies, amount, still));
+        (_explodedScene, _explodedBy) = (exploded, (amount, still));
         if (scene.Moved || exploded.Moved)
         {
             Session.Scene = exploded;
@@ -1646,7 +1647,7 @@ public sealed partial class ModelView : UserControl
     }
 
     private SceneModel? _explodedScene;
-    private float _explodedBy;
+    private (float Amount, string? Still) _explodedBy;
 
     /// <summary>Peels away the face under the cursor (V).</summary>
     public void PeelHovered()
@@ -2228,7 +2229,7 @@ public sealed partial class ModelView : UserControl
     /// the face was picked some other way (a box, an assistant).</summary>
     public (System.Numerics.Vector3 At, double Reach)? ClickedAt(PicksPanel.Picks picks) =>
         _clicked is { } c && picks.Of == Core.Selection.Selects.Faces && picks.Numbers is [var face] &&
-        c.Face == new ElementRef(picks.Source.Value, ElementKind.Face, face) ? (c.At, c.Reach) : null;
+        c.Face == new ElementRef(picks.On.Value, ElementKind.Face, face) ? (picks.On == picks.Source ? c.At : PartPicks.AsDrawn(_store.State, picks.On, c.At), c.Reach) : null;
 
     /// <summary>Whether a control is the view's own (the viewer's control, which takes the keyboard's focus).</summary>
     public bool IsViewer(Visual v) => ReferenceEquals(v, _viewer) || Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(v).Contains(_viewer);
@@ -2302,7 +2303,7 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        if (PicksPanel.Read(_store.State).Picks is not { } picks || _item is null || _item.Id != picks.Source.Value)
+        if (PicksPanel.Read(_store.State).Picks is not { } picks || _item is null || _item.Id != picks.On.Value)
         {
             Session.SetToolbar([], null);
             return;

@@ -69,7 +69,7 @@ public static class CSharpExport
 
         (Writer, StringBuilder, string) Written(bool planes)
         {
-            var by = new Writer(graph, registry, planes);
+            var by = new Writer(graph, registry, planes, results);
             var written = new StringBuilder();
             foreach (var function in graph.Functions)
             {
@@ -266,6 +266,12 @@ public static class CSharpExport
         if (Calls("SketchFaces."))
         {
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
+        }
+
+        // Where an assembly goes, where only the running code can tell.
+        if (Calls("Assemblies."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Assemblies.cs", "Assemblies", "Swarf's checks of an assembly: where one goes, and which part of it stays still (C9).");
         }
 
         // The plane each sketch is on, where the code must ask as it runs.
@@ -575,7 +581,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "SketchPlanes", "Lofts", "Surfaces", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "Lists", "SketchPlanes", "Lofts", "Surfaces", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -724,8 +730,9 @@ public static class CSharpExport
         // Whether each sketch's plane is kept beside it as the code runs (SketchPlanes).
         private readonly bool _planes;
 
-        public Writer(Graph graph, Registry registry, bool planes)
+        public Writer(Graph graph, Registry registry, bool planes, IReadOnlyDictionary<NodeId, Value>? results = null)
         {
+            _results = results;
             (_graph, _registry, _planes) = (graph, registry, planes);
             _offs = HandingOn.Offs(graph, registry);
             Name(graph.AllNodes());
@@ -1593,6 +1600,12 @@ public static class CSharpExport
 
             var ownerAsSeed = With(context.Owners, node.Id, (context.Seed, context.SeedShape ?? Shape.Unknown));
 
+            if (operation.Id == Operations.Flow.Assembly)
+            {
+                Assembly(node, where, context with { Owners = ownerAsSeed }, s, indent);
+                return;
+            }
+
             if (operation.Id == Operations.Flow.Sketch)
             {
                 // Its Number nodes in place, as a group's are; then the same calls on Kerf's
@@ -1928,6 +1941,88 @@ public static class CSharpExport
             s.AppendLine(";").Append(body);
         }
 
+        // An assembly: its nodes in place, a statement each, a part being its shape in its place with its name and colour; then
+        // Kerf's assembly of the parts that are on. Which part is grounded is Swarf's own (an exploded view's), so of it the code
+        // holds only that two don't say so.
+        private void Assembly(Node node, string where, Context context, StringBuilder s, string indent)
+        {
+            var id = _ids[node.Id];
+            if (_attempts.Contains(node.Id))
+            {
+                throw new ExportException(ExportException.Unwritten, $"{where}: \"is error\" of an assembly can't be exported yet.");
+            }
+
+            var block = node.Block(Operations.Flow.BlocksOf(Operations.Flow.Assembly)[0])?.Nodes ?? [];
+            var on = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !_offs.ContainsKey(block[i].Id)).ToList();
+            var kinds = new List<Node>();
+            var shown = _results?.TryGetValue(node.Id, out var result) == true ? OffValue.Shown(result) as AssemblyValue : null;
+            foreach (var i in on)
+            {
+                // Coloured as the assembly colours it: by its result, where there is one; else by the shapes that are written alike.
+                var kind = kinds.FindIndex(k => PlacesTheSame(k, block[i]));
+                if (kind < 0)
+                {
+                    kind = kinds.Count;
+                    kinds.Add(block[i]);
+                }
+
+                kind = shown?.Parts.FirstOrDefault(p => p.Node == block[i].Id)?.Kind ?? kind;
+                _inAssembly[block[i].Id] = (AssemblyShapes.Called(block, i), PartColours.Of(kind));
+            }
+
+            for (var i = 0; i < block.Count; i++)
+            {
+                Node(block, i, context, s, indent);
+            }
+
+            var grounded = on.Select(i => (i, Says: block[i].Arguments.GetValueOrDefault("grounded")))
+                .Where(g => g.Says is not (null or Graphs.Literal { Value: BooleanValue { Boolean: false } })).ToList();
+            if (grounded.Count > 1)
+            {
+                var part = _registry.Find(Operations.Flow.Part)!;
+                var said = grounded.Select(g => $"({StringLiteral(AssemblyShapes.Called(block, g.i))}, {Argument(part, part.Parameter("grounded")!, block[g.i].Arguments, context, block, g.i, where).Expression})");
+                s.Append(indent).Append("Assemblies.OneGrounded(").Append(string.Join(", ", said)).AppendLine(");");
+            }
+
+            if (on.Count == 0)
+            {
+                s.Append(indent).AppendLine($"Warned.Add(\"{BuiltIn.EmptyAssembly}\", \"The assembly has no parts, so there is nothing to show or export.\");");
+            }
+
+            // What a path reaches by name (C7): its parts and its numbers, as the graph's assembly has them.
+            _shapes[node.Id] = new Shape(ValueKind.Assembly, block.Where(n => n.Name is not null && !_absent.Contains(n.Id)).ToDictionary(n => n.Name!, n => ShapeOf(n.Id), StringComparer.Ordinal));
+            s.Append(indent).Append(TypeOf(ValueKind.Assembly)).Append(' ').Append(id).Append(" = new Assembly(new ModelShape[] { ").Append(string.Join(", ", on.Select(i => Use(block[i].Id))))
+             .Append(on.Count == 0 ? "" : " ").Append("}, ").Append(StringLiteral(node.Name ?? "assembly")).AppendLine(");");
+        }
+
+        private readonly IReadOnlyDictionary<NodeId, Value>? _results;
+
+        // What each Part being written is called in its assembly, and the colour that gives it.
+        private readonly Dictionary<NodeId, (string Name, string Colour)> _inAssembly = [];
+
+        // Whether two parts place one shape: the same node, or two that are written alike all the way up, which the graph gives one result.
+        private bool PlacesTheSame(Node a, Node b) => Alike(a.Arguments.GetValueOrDefault("shape"), b.Arguments.GetValueOrDefault("shape"));
+
+        private bool Alike(Argument? a, Argument? b)
+        {
+            if (a is null || b is null)
+            {
+                return a is null && b is null;
+            }
+
+            if (Literals.Same(a, b))
+            {
+                return true;
+            }
+
+            return Reached(a) is { } one && Reached(b) is { } other && (one == other ||
+                _graph.Find(one)?.Node is { Blocks.Count: 0 } x && _graph.Find(other)?.Node is { Blocks.Count: 0 } y && x.Operation == y.Operation && x.Arguments.Count == y.Arguments.Count &&
+                x.Arguments.All(p => Alike(p.Value, y.Arguments.GetValueOrDefault(p.Key))));
+        }
+
+        // Whether the program makes an assembly at all: only then may a value it can't type before it runs be one.
+        private bool MakesAssemblies => _graph.EveryNode().Any(n => n.Operation == Operations.Flow.Assembly);
+
         // The names of the inputs of the function being written (none in Build's), which a made-up name mustn't take.
         private IReadOnlySet<string> _inputNames = new HashSet<string>(StringComparer.Ordinal);
 
@@ -2028,6 +2123,11 @@ public static class CSharpExport
                     ? Shaped(Argument(operation, operation.Base(arguments)!, arguments, context, nodes, index, where), where)
                     : Shaped(Value(unchosen.Of, false, context, nodes, index, where), where);
                 makes = ValueKind.Part;
+                if (of.Shape.Kind is ValueKind.Assembly or ValueKind.Placed)
+                {
+                    return NoSelecting(of.Shape.Kind, unchosen.Selects == Selection.Selects.Edges ? "edges" : "faces", "Part");
+                }
+
                 return of.Shape.Kind == ValueKind.Part ? of.Expression
                     : of.Shape.Kind == ValueKind.Surface || of.Shape.Kind == ValueKind.Any && MakesSurfaces
                         ? NoSurface(of.Expression, of.Shape.Kind, unchosen.Selects == Selection.Selects.Edges ? ValueKind.Edges : ValueKind.Faces)
@@ -2134,7 +2234,7 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
             // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
             // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.
@@ -2285,6 +2385,21 @@ public static class CSharpExport
                 return (text, text);
             }
 
+            // An assembly, or one of its placed parts, where neither goes: the graph's refusal, thrown here. One that only the
+            // running code can tell is looked at then, before anything reads it as a surface or a solid.
+            if (NoAssembly(value.Shape, parameter) is var (assemblyCode, said))
+            {
+                var wanted = function ? InputShape(parameter.Kind) : new Shape(parameter.Kind);
+                var refused = ($"Refused.Throw<{TypeOf(wanted)}>(\"{assemblyCode}\", {StringLiteral(said)}, {StringLiteral(parameter.Instead?.Invoke(value.Shape.Kind) ?? Parameter.InsteadOfAssembly)})", wanted);
+                return (refused, refused);
+            }
+
+            if (!parameter.TakesAssembly && value.Shape.Kind is ValueKind.Any or ValueKind.List && argument is not Graphs.Literal && MakesAssemblies &&
+                (MakesSurfaces || value.Shape.Kind == ValueKind.Any || Mismatched(value.Shape, parameter) is null))
+            {
+                value = ($"Assemblies.None({value.Expression}, {StringLiteral(parameter.DisplayName)})", value.Shape);
+            }
+
             // A value of a kind the parameter doesn't take is the node's error in the graph (Parameter.Check), so the code
             // throws it there, with the graph's code and words, rather than not compiling or building something else.
             if ((Mismatched(value.Shape, parameter) ?? OtherDimension(argument, parameter)) is { } wrong)
@@ -2294,6 +2409,8 @@ public static class CSharpExport
                 // A list that may have a surface in it is refused for that first, as in the graph, once the code can tell.
                 var refused = (value.Shape.Kind == ValueKind.List && MakesSurfaces
                     ? $"Surfaces.{(parameter.TakesSurface ? "NotListed" : "Unfit")}<{TypeOf(wanted)}>({value.Expression}, {StringLiteral(parameter.DisplayName)}, {StringLiteral(wrong)})"
+                    : value.Shape.Kind == ValueKind.List && MakesAssemblies && !parameter.TakesAssembly
+                    ? $"Assemblies.Unfit<{TypeOf(wanted)}>({value.Expression}, {StringLiteral(parameter.DisplayName)}, {StringLiteral(wrong)})"
                     : $"Refused.Throw<{TypeOf(wanted)}>(\"{MismatchCode(value.Shape)}\", {StringLiteral(wrong)})", wanted);
                 return (refused, refused);
             }
@@ -2454,6 +2571,21 @@ public static class CSharpExport
                 : $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
         }
 
+        // Why an assembly or a placed part can't go in an input, by the graph's code and in its words; null where it can, or it is neither.
+        private static (string Code, string Said)? NoAssembly(Shape given, Parameter parameter) => given switch
+        {
+            { Kind: ValueKind.Placed } when !parameter.TakesPlaced => (Parameter.PlacedNotTaken, parameter.NoPlaced("a part of an assembly")),
+            { Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("an assembly")),
+            { Kind: ValueKind.Group, Made.Shape.Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("a group with an assembly in it")),
+            _ => null,
+        };
+
+        // What is thrown where edges or faces are selected of an assembly, or of a placed part.
+        private static string NoSelecting(ValueKind of, string what, string type) =>
+            $"Refused.Throw<{type}>(\"{(of == ValueKind.Placed ? Parameter.PlacedNotTaken : Parameter.AssemblyNotTaken)}\", " +
+            $"\"The {what} are selected of a solid or a sketch, not of {(of == ValueKind.Placed ? "a part of an assembly" : "an assembly")}.\", " +
+            "\"Select them of the shape the part places, and every part of that shape has them.\")";
+
         // Whether the program makes a surface at all: only then may a value it can't type before it runs be one.
         private bool MakesSurfaces => _graph.EveryNode().Any(n => n.Operation == BuiltIn.SurfaceLoftId);
 
@@ -2554,6 +2686,13 @@ public static class CSharpExport
                         return (Use(reached.Target), ShapeOf(reached.Target));
                     }
 
+                    // A part or a number of an assembly, by its name: its own statement, written in place.
+                    if (HandingOn.Resolve(_graph, p) is { Left.Count: 0 } within && _graph.Find(within.Target)?.Owners is { Count: > 0 } owners &&
+                        owners[^1].Owner.Operation == Operations.Flow.Assembly && _shapes.ContainsKey(within.Target))
+                    {
+                        return (Use(within.Target), ShapeOf(within.Target));
+                    }
+
                     // A path that reaches a group (an item of a list, a member of a group) is that group, written in place,
                     // with its shape: so it goes where a shape goes as its shape, as in the graph, where a list's item type
                     // alone would leave it a dictionary.
@@ -2581,6 +2720,19 @@ public static class CSharpExport
                             var has = members.Count == 0 ? "none" : string.Join(", ", members.Keys.Order(StringComparer.Ordinal));
                             var words = $"There is nothing named \"{missing.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.";
                             return ($"Refused.Throw<object>(\"swarf.no-property\", {StringLiteral(words)})", Shape.Unknown);
+                        }
+
+                        // Inside an assembly the code has no such statement of (one a function gives): a part goes nowhere, so
+                        // whatever takes it refuses it; a number isn't in Kerf's assembly.
+                        if (shape.Kind == ValueKind.Assembly)
+                        {
+                            var inside = step is NameStep called ? shape.Named?.GetValueOrDefault(called.Name) : null;
+                            return inside switch
+                            {
+                                null => ($"Refused.Throw<object>(\"swarf.no-property\", {StringLiteral($"There is nothing named \"{(step as NameStep)?.Name ?? step.ToString()}\" in the assembly.")})", Shape.Unknown),
+                                { Kind: ValueKind.Placed } => ($"Refused.Throw<ModelShape>(\"{Parameter.PlacedNotTaken}\", \"A part goes only in its assembly.\")", inside),
+                                _ => throw new ExportException(ExportException.Unwritten, $"{where}: it takes a number written inside an assembly that a function gives ({step.ToString()!.TrimStart('.')}), which the exported code can't reach. Put the number before the assembly."),
+                            };
                         }
 
                         at += step;
@@ -2660,6 +2812,16 @@ public static class CSharpExport
                     }
 
                     var known = of.Shape.Kind is ValueKind.Part or ValueKind.Sketch;
+                    // An assembly's edges and faces aren't selected, in the graph or here, nor a placed part's.
+                    if (of.Shape.Kind is ValueKind.Assembly or ValueKind.Placed)
+                    {
+                        of = (NoSelecting(of.Shape.Kind, what, "ModelShape"), Shape.Unknown);
+                    }
+                    else if (of.Shape.Kind == ValueKind.Any && MakesAssemblies)
+                    {
+                        of = ($"Assemblies.Selectable({of.Expression}, {StringLiteral(what)})", of.Shape);
+                    }
+
                     // A surface's edges and faces aren't selected, in the graph or here; one that may come out of an if or a list
                     // is told when the code runs.
                     var shape = known ? Wrapped(of.Expression)
@@ -2826,6 +2988,9 @@ public static class CSharpExport
         ValueKind.Mesh => "SwarfMesh",
         // A shape that is neither a solid nor a sketch, so no part of the program takes it for either.
         ValueKind.Surface => "Assembly",
+        // Kerf's own too, of its parts; and one of those, which is a solid or a mesh where it stands (docs/assemblies.md).
+        ValueKind.Assembly => "Assembly",
+        ValueKind.Placed => "ModelShape",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };

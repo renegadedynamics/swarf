@@ -223,6 +223,13 @@ public static class McpTools
         - A design of several independent parts: build each in a group named for the part (base, lid), its nodes in
           the group's nodes block, and put them together at the end, outside the groups, so the last node is the whole
           design. Before the parts, the inputs and derived groups.
+        - A thing of several parts that go together (a box, its lid and pins) ends in an assembly: add asm.assembly after
+          the shapes, then an asm.part for each part into its nodes block, with shape = the finished shape (@lid, or
+          @lid.body), and offset, axis and angle for where it goes: turned first, about an axis through the origin, then
+          offset. One shape in several places is several parts of it, never copies made with Move. Name each part: the
+          name is what a STEP, a 3MF and a glTF carry. The assembly is several parts, not a solid: change the shapes
+          before it, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a step
+          added there must say its shape. Run `fit_check` to see whether the parts clash.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
           group, @body is that group's own; outside, a name inside a group is reached only through the group
           (@lid.body), and a node to change is addressed the same way (lid.body). A node uses only nodes before it, in its
@@ -497,6 +504,14 @@ public static class McpTools
         var source = items.Count == 1 && s.Graph.Find(new NodeId(items[0])) is not null ? new NodeId(items[0]) : (NodeId?)null;
         var where = source is { } id ? $"node {Addresses.Of(s.Graph, id)}" : "more than one node";
         lines.Add($"Picked: {kinds[0].ToString().ToLowerInvariant()}{(numbers.Length == 1 ? "" : "s")} {string.Join(", ", numbers.Select(x => x.ToString(CultureInfo.InvariantCulture)))} of {where}.");
+        // On a part of an assembly, the rule is of the part's shape as it was drawn, which is where anything made from it goes.
+        if (source is { } part && PartPicks.IsPart(s, part))
+        {
+            source = PartPicks.Shape(s, part)?.Node;
+            lines.Add(source is { } made ? $"That is a part of an assembly: a feature goes on its shape, node {Addresses.Of(s.Graph, made)}, and changes every part of that shape."
+                          : PartPicks.Problem(s, part));
+        }
+
         if (source is { } from && kinds is [ElementKind.Edge] or [ElementKind.Face] && Shown.ShapeOf(s.ResultOf(from)) is Kerf.Modeling.Part or Kerf.Modeling.Sketch)
         {
             var of = kinds[0] == ElementKind.Edge ? Selects.Edges : Selects.Faces;

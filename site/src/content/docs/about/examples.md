@@ -1,14 +1,14 @@
 ---
 title: Examples
-description: The example models that come with Swarf, each pictured as Swarf shows it, the tutorial that builds it, and three sample models to print, among them a Gridfinity bin.
+description: The example models that come with Swarf, each pictured as Swarf shows it, the tutorial that builds it, and four sample models, among them a Gridfinity bin.
 sidebar:
   order: 1
 ---
 
-Swarf comes with eight example models. Open one from the palette (**Ctrl+K**, or **Cmd+K** on a Mac): type "example" and
+Swarf comes with nine example models. Open one from the palette (**Ctrl+K**, or **Cmd+K** on a Mac): type "example" and
 choose it. The first five are the finished parts of the [tutorials](/swarf/tutorials/a-bracket/), so you can open one to
-compare with your own, or change its sizes and watch the rest follow. The last three are [sample models](#sample-models):
-real parts to print, each showing something Swarf does well. They're in the desktop app and the web app alike.
+compare with your own, or change its sizes and watch the rest follow. The last four are [sample models](#sample-models):
+real parts, each showing something Swarf does well. They're in the desktop app and the web app alike.
 
 Each picture below is Swarf with the example open and its last node selected, made by the site's build as the guide's
 other pictures are ([about these pictures](/swarf/#about-these-pictures)).
@@ -141,6 +141,16 @@ Change **clearance** in the inputs for a tighter or looser fit, and the plug fol
 Check fit says the lid touches the box at the rim and overlaps nowhere, and the plug's sides stand the clearance inside
 the walls. To print, select **box** or **lid** and export it, or export **assembled** as 3MF, which
 keeps the two as separate objects. An STL of both says they meet at the rim, as an STL holds them as one mesh.
+
+### A hinged box, put together
+
+**Example: a hinged box, put together as an assembly.** A 60 × 40 × 25 mm box and its lid, with a hinge at each end of the
+back edge and a 3 mm pin through each. The box and the lid are groups and the pin is made once; the
+[Assembly](/swarf/how-to/put-parts-together/), **box**, places four parts: base, lid, pin 1 and pin 2.
+
+Change **lid_angle** in the inputs to open and shut it: 0° is shut, and it starts at 110°. **clearance** is the gap between the
+knuckles, and between them and the back edges. Check fit names the parts by the names they have in the assembly. To
+print, export **tray** and **lid** on their own; the pins can be 3 mm rod.
 
 ## More to come
 

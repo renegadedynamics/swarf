@@ -1033,6 +1033,20 @@ public sealed class ChoosingUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_node_in_a_function_being_edited_is_named_in_place()
+    {
+        var body = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10))).WithName("body");
+        var function = new Function("fn.ease", "Ease", [], [body]);
+        var (window, view) = Open();
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(N("fn.ease").WithName("called")) with { Functions = [function] }, "ease.swarf") with { Editing = function.Id });
+        await Settle(view);
+        var graph = view.GetVisualDescendants().OfType<GraphPanel>().Single();
+        graph.EditName(body.Id);
+        Assert.True(graph.Naming);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task A_functions_name_committed_while_choosing_in_its_body_keeps_the_picks_rule()
     {
         // A function whose body rounds a box, edited; its fillet chosen for in the view.

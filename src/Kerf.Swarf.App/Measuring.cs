@@ -910,6 +910,14 @@ public static partial class Measuring
         return new Reading("Volume", all.Said(Volume(settings, all.Value)), "of the solids alone: a surface encloses nothing");
     }
 
+    // The volume of an assembly's parts, or of solids shown together with one: added up, so where two pass through each other it is counted twice.
+    private static Reading AddedUp(IReadOnlyList<ModelShape> parts, Settings settings)
+    {
+        var solids = parts.OfType<Part>().Select(Core.Operations.Volumes.Of).ToList();
+        var all = new Core.Operations.Volumes.Figure(solids.Sum(v => v.Value), solids.All(v => v.Confirmed)) { Unbounded = solids.Any(v => v.Unbounded) };
+        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "its parts added up: where two pass through each other it is counted twice");
+    }
+
     /// <summary>
     /// The volume of shapes shown together with an imported mesh among them: the solids' exactly and the meshes' by their
     /// triangles, each said, as they are measured differently; not given where a mesh isn't closed (it has no inside), said.
@@ -965,7 +973,8 @@ public static partial class Measuring
             // Shapes shown together with an imported mesh among them (an assembly, Shown.Combined): Kerf's box of the whole
             // passes over a mesh's face of triangles, so the box is each shape's own together, a mesh's by its triangles. With a
             // surface among them, each is taken for what it is too, so its nothing isn't added to the solids' volume unsaid.
-            var parts = shape is Assembly { Children.Count: > 0 } together && together.Children.Any(c => MeshValue.IsMesh(c) || SurfaceValue.IsSurface(c)) ? together.Children : null;
+            // An assembly's parts likewise, whatever they are: its volume is theirs added up, said so.
+            var parts = shape is Assembly { Children.Count: > 0 } together && !MeshValue.IsMesh(shape) && !SurfaceValue.IsSurface(shape) ? together.Children : null;
             // Through the box seam (C32): a shape Kerf can't bound has its size said unknown, as the inspector says it, and
             // its volume and area measured as ever.
             var boxed = parts is null ? [Boxes.Of(shape)] : parts.Select(c => MeshValue.Of(c) is { } m ? new Boxed(new BoundingBox(m.Box.Min, m.Box.Max)) : Boxes.Of(c)).ToList();
@@ -990,7 +999,7 @@ public static partial class Measuring
             }
             else if (parts is not null)
             {
-                readings.Add(parts.Any(MeshValue.IsMesh) ? Together(parts, settings) : BesideSurfaces(parts, settings));
+                readings.Add(parts.Any(MeshValue.IsMesh) ? Together(parts, settings) : parts.Any(SurfaceValue.IsSurface) ? BesideSurfaces(parts, settings) : AddedUp(parts, settings));
             }
             else if (SurfaceValue.Of(shape) is { } surface)
             {

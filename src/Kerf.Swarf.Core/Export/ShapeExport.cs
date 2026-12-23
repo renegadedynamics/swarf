@@ -110,6 +110,10 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
     /// the bodies are written alone (<see cref="Partial"/>), and a mesh format leaves them out, said. Empty for most.</summary>
     public IReadOnlyList<ExportBeside> Flat { get; init; } = [];
 
+    /// <summary>The assembly it is, where it is one (<see cref="AssemblyExport"/>), so its parts are kept apart in the formats that can; <see cref="Bodies"/> and
+    /// <see cref="Meshes"/> are its parts' where they stand. Null for anything else.</summary>
+    public ExportAssembly? Assembly { get; init; }
+
     /// <summary>Notes said with the file, from whoever made the target (bodies left out, say).</summary>
     public IReadOnlyList<Notice> Notes { get; init; } = [];
 
@@ -391,6 +395,18 @@ public static class ShapeExport
 
         var shape = target.Shape;
         var what = target.What;
+        if (target.Assembly is not null && IsExact(format))
+        {
+            // The parts themselves, each in its place, never one part of all their solids.
+            var said = new List<Notice>(target.Notes);
+            var whole = AssemblyExport.Exact(target, format, said);
+            cancellationToken.ThrowIfCancellationRequested();
+            return (format == ShapeFormat.Brep ? Breped(target, whole, said) : Stepped(target, whole, said, cancellationToken)) with
+            {
+                Bodies = target.Bodies.Count + target.Meshes.Count, BodyNames = [.. target.Assembly.Parts.Select(p => p.Name)],
+            };
+        }
+
         if (target.Meshes.Count > 0)
         {
             return WithMeshes(target, format, settings, progress, cancellationToken);
@@ -462,7 +478,6 @@ public static class ShapeExport
 
         if (IsExact(format))
         {
-            using var stream = new MemoryStream();
             var solids = target.Turned ? Turned(target) : target.Bodies.Select(b => b.Solid).ToList();
             if (target.Turned && !SetDown(target))
             {
@@ -495,15 +510,7 @@ public static class ShapeExport
                 return Breped(target, written, notes);
             }
 
-            var result = Exporters3D.ExportStep(PointsLaidOut(written), stream, StepWriteOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
-            if (result.IsFailure)
-            {
-                var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
-                throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.", "swarf.export-kerf-refused") { Detail = error.Detail };
-            }
-
-            notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
-            return new ShapeFile(Marked(stream.ToArray()), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
+            return Stepped(target, PointsLaidOut(written), notes, cancellationToken);
         }
 
         // Turned for print, the solids are turned and set down first, as a STEP's are: Kerf meshes each as drawn and places
@@ -566,8 +573,24 @@ public static class ShapeExport
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var data = Written(format, meshes, settings, notes, cancellationToken);
+        var data = Written(format, meshes, target.Assembly, settings, notes, cancellationToken);
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
+    }
+
+    // A STEP of a shape, by Kerf's writer.
+    private static ShapeFile Stepped(ExportTarget target, ModelShape written, List<Notice> notes, CancellationToken cancellationToken)
+    {
+        const ShapeFormat format = ShapeFormat.Step;
+        using var stream = new MemoryStream();
+        var result = Exporters3D.ExportStep(written, stream, StepWriteOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
+        if (result.IsFailure)
+        {
+            var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
+            throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.", "swarf.export-kerf-refused") { Detail = error.Detail };
+        }
+
+        notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
+        return new ShapeFile(Marked(stream.ToArray()), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
     }
 
     /// <summary>
@@ -817,7 +840,7 @@ public static class ShapeExport
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var data = Written(format, meshes, settings, notes, cancellationToken);
+        var data = Written(format, meshes, target.Assembly, settings, notes, cancellationToken);
         return new ShapeFile(data, target.Node, notes)
         {
             Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. meshes.Select(m => m.Name)], Turned = target.Turned,
@@ -980,7 +1003,7 @@ public static class ShapeExport
     // name, standing where its points are, its Application Swarf's mark. Each point is written in single precision, as each
     // file holds it. The tolerance and angle are the document's, though Kerf meshes nothing here but a glTF's solids: the meshes are made already.
     // Kerf's warnings on a file it wrote are said with the export's own, never dropped.
-    private static byte[] Written(ShapeFormat format, List<BodyMesh> meshes, ExportSettings settings, List<Notice> notes, CancellationToken cancellationToken)
+    private static byte[] Written(ShapeFormat format, List<BodyMesh> meshes, ExportAssembly? assembly, ExportSettings settings, List<Notice> notes, CancellationToken cancellationToken)
     {
         // Kerf's writers take a file's mesh (Kerf 0.10.0's TriangleMesh): the checked mesh's triangles on its shared points,
         // as they were written before. An STL and a 3MF hold points and triangles alone, and a slicer wants each point once. A
@@ -990,7 +1013,14 @@ public static class ShapeExport
         // its points are split where it turns sharply (BodyMeshes.Shaded).
         var parts = meshes.Select(m => format == ShapeFormat.Gltf && m.Solid is { } solid
                               ? ModelNode.Part(solid, m.Name, m.Colour)
-                              : ModelNode.Part(Mesh(m), m.Name, format == ShapeFormat.Gltf ? m.Colour : null)).ToList();
+                              : ModelNode.Part(Mesh(m), m.Name, format == ShapeFormat.Gltf || assembly is not null ? m.Colour : null)).ToList();
+        if (assembly is not null)
+        {
+            // An object, or a node, for each part, by its name, so each is moved on its own; one of several bodies holds them.
+            var next = 0;
+            parts = [.. assembly.Parts.Select(p => p.Bodies == 1 ? parts[next++] : ModelNode.Assembly([.. Enumerable.Range(0, p.Bodies).Select(_ => parts[next++])], p.Name))];
+        }
+
         Kerf.Meshing.TriangleMesh Mesh(BodyMesh m)
         {
             var mesh = m.Source?.ToTriangleMesh() ?? throw new InvalidOperationException("A body's mesh has no mesh of Kerf's to write.");

@@ -47,7 +47,7 @@ public static class References
             var owner = place.Owners[^1].Owner;
             PathStep? step = owner.Operation switch
             {
-                Flow.Group => place.Node.Name is { } name ? new NameStep(name) : null,
+                Flow.Group or Flow.Assembly => place.Node.Name is { } name ? new NameStep(name) : null,
                 Flow.List => new IndexStep(place.Index),
                 _ => null,
             };
@@ -302,7 +302,7 @@ public static class References
             Node? next = (current.Operation, path.Steps[k]) switch
             {
                 // A group's value is its named nodes, and a sketch's parts its named geometry and dimensions.
-                (Flow.Group or Flow.Sketch, NameStep p) => current.Block(Core.Sketching.SketchNodes.Nodes)?.Nodes.FirstOrDefault(n => n.Name == p.Name),
+                (Flow.Group or Flow.Sketch or Flow.Assembly, NameStep p) => current.Block(Core.Sketching.SketchNodes.Nodes)?.Nodes.FirstOrDefault(n => n.Name == p.Name),
                 (Flow.List, IndexStep i) when current.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
                 // A pattern's copy by its number is the pattern still (C20); a name after it, or after an offset, is what it
                 // copies by that name, so a rename of what it copies rewrites the step.
@@ -391,7 +391,7 @@ public static class References
                     }
                     // A group's value is its named nodes, and a sketch is solved as one, whatever its order: neither
                     // gives its last node.
-                    else if (node.Operation is not (Flow.Group or Flow.Sketch) && block.Nodes.Count > 0)
+                    else if (node.Operation is not (Flow.Group or Flow.Sketch or Flow.Assembly) && block.Nodes.Count > 0)
                     {
                         set.Add("last:" + block.Name + ":" + block.Nodes[^1].Id.Value);
                     }

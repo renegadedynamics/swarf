@@ -145,4 +145,72 @@ public static partial class Examples
 
         return Made(nameof(LiddedBox), Read(Graph.Of(inputs, derived, lid, assembled)));
     }
+
+    /// <summary>
+    /// A box, its lid and two hinge pins put together by hand as an Assembly (docs/assemblies.md): the box grounded; the lid drawn with its hinge's
+    /// axis on X, so turning it about X by the inputs' lid_angle opens it, and an offset then puts it on the box; and one pin placed twice.
+    /// The hinges' halves are 0.3 mm apart and the pins loose in them, so Check fit finds nothing that overlaps, open or shut.
+    /// </summary>
+    public static Graph HingedBox()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
+        static Node Number(string name, Argument value) => Node("value.number", ("value", value)).WithName(name);
+        static Literal Along(string axis) => new(AxisValue.Named(axis)!);
+        static Literal Deg(double x) => new(new NumberValue(x, Dimension.Angle));
+        static Call At(string x, string y, string z) => Literals.Vector(Typed(x), Typed(y), Typed(z));
+
+        var inputs = Node(Flow.Group).WithName("inputs").WithBlocks(Block.Of("nodes",
+            Number("length", Mm(60)), Number("width", Mm(40)), Number("height", Mm(25)), Number("wall", Mm(2)), Number("lid_thickness", Mm(3)),
+            Number("lid_angle", Deg(110)).WithArgument("kind", new Literal(new ChoiceValue("angle"))), Number("knuckle", Mm(6)), Number("knuckle_length", Mm(8)), Number("pin", Mm(3)), Number("clearance", Mm(0.3))));
+        // The hinge's axis, behind the box's back wall at the height of its rim; and where the hinge begins along it, from the middle.
+        var derived = Node(Flow.Group).WithName("derived").WithBlocks(Block.Of("nodes",
+            Number("hinge_y", Typed("inputs.width / 2 + inputs.knuckle / 2 + inputs.clearance", null)),
+            Number("hinge_x", Typed("inputs.length / 2 - 2.5 * inputs.knuckle_length", null)),
+            Number("half", Typed("inputs.knuckle_length - inputs.clearance / 2", null)),
+            Number("arm", Typed("inputs.knuckle / 2 + inputs.clearance + 1 mm", null)),
+            Number("hole", Typed("inputs.pin + 0.4 mm", null))));
+
+        // Half a hinge, on X: a knuckle round the axis, and the arm that joins it to the box or the lid, reaching 1 mm into it.
+        Node[] Half(string x, string y, string z, string armY, string armZ)
+        {
+            var knuckle = Node("part.cylinder", ("diameter", Typed("inputs.knuckle")), ("height", Typed("derived.half")));
+            var turned = Node("op.rotate", ("shape", Ref(knuckle)), ("axis", Along("Y")), ("angle", Deg(90)));
+            var placed = Node("op.move", ("shape", Ref(turned)), ("by", At(x, y, z))).WithName("knuckle");
+            var arm = Node("part.box", ("length", Typed("derived.half")), ("width", Typed("derived.arm")), ("height", Typed("inputs.lid_thickness")));
+            var armPlaced = Node("op.move", ("shape", Ref(arm)), ("by", At($"{x} + derived.half / 2", armY, armZ))).WithName("arm");
+            return [knuckle, turned, placed, arm, armPlaced, Node("op.join", ("target", Ref(placed)), ("tool", Ref(armPlaced))).WithName("hinge")];
+        }
+
+        // The hinge on both sides, joined to a body, and the pins' hole through it.
+        Node[] Hinged(Node body, Node hinge, string y, string z)
+        {
+            var other = Node("op.mirror", ("shape", Ref(hinge)), ("plane", new Literal(PlaneValue.Named("YZ")!))).WithName("other_hinge");
+            var one = Node("op.join", ("target", Ref(body)), ("tool", Ref(hinge)));
+            var both = Node("op.join", ("target", Ref(one)), ("tool", Ref(other))).WithName("hinged");
+            var drill = Node("part.cylinder", ("diameter", Typed("derived.hole")), ("height", Typed("inputs.length")));
+            var turned = Node("op.rotate", ("shape", Ref(drill)), ("axis", Along("Y")), ("angle", Deg(90)));
+            var through = Node("op.move", ("shape", Ref(turned)), ("by", At("-inputs.length / 2", y, z))).WithName("pin_hole");
+            return [other, one, both, drill, turned, through, Node("op.cut", ("target", Ref(both)), ("tool", Ref(through)))];
+        }
+
+        var block = Node("part.box", ("length", Typed("inputs.length")), ("width", Typed("inputs.width")), ("height", Typed("inputs.height"))).WithName("block");
+        var shell = Node("op.shell", ("openings", Selectors.Make(Selects.Faces, Selectors.Top, Ref(block))), ("thickness", Typed("inputs.wall"))).WithName("shell");
+        var half = Half("derived.hinge_x + inputs.knuckle_length + inputs.clearance / 2", "derived.hinge_y", "inputs.height", "derived.hinge_y - derived.arm / 2", "inputs.height - inputs.lid_thickness");
+        var tray = Node(Flow.Group).WithName("tray").WithBlocks(Block.Of("nodes", [block, shell, .. half, .. Hinged(shell, half[^1], "derived.hinge_y", "inputs.height")]));
+
+        // The lid, its hinge's axis on X, where a turn about X turns it.
+        var plate = Node("part.box", ("length", Typed("inputs.length")), ("width", Typed("inputs.width")), ("height", Typed("inputs.lid_thickness")));
+        var panel = Node("op.move", ("shape", Ref(plate)), ("by", At("0 mm", "-derived.hinge_y", "0 mm"))).WithName("panel");
+        half = Half("derived.hinge_x", "0 mm", "0 mm", "-derived.arm / 2", "0 mm");
+        var lid = Node(Flow.Group).WithName("lid").WithBlocks(Block.Of("nodes", [plate, panel, .. half, .. Hinged(panel, half[^1], "0 mm", "0 mm")]));
+
+        var pin = Node("part.cylinder", ("diameter", Typed("inputs.pin")), ("height", Typed("2 * inputs.knuckle_length"))).WithName("hinge_pin");
+        Node Pin(string name, string x) => Node(Flow.Part, ("shape", Ref(pin)), ("offset", At(x, "derived.hinge_y", "inputs.height")), ("axis", Along("Y")), ("angle", Deg(90))).WithName(name);
+        var box = Node(Flow.Assembly).WithName("box").WithBlocks(Block.Of("nodes",
+            Node(Flow.Part, ("shape", Ref(tray))).WithName("base"),
+            Node(Flow.Part, ("shape", Ref(lid)), ("offset", At("0 mm", "derived.hinge_y", "inputs.height")), ("axis", Along("X")), ("angle", Typed("-inputs.lid_angle", Dimension.Angle))).WithName("lid"),
+            Pin("pin 1", "derived.hinge_x"), Pin("pin 2", "-derived.hinge_x - 2 * inputs.knuckle_length")));
+        return Made(nameof(HingedBox), Read(Graph.Of(inputs, derived, tray, lid, pin, box)));
+    }
 }

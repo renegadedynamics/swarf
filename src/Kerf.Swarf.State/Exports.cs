@@ -56,6 +56,7 @@ public static class Exports
                 MeshValue => !ShapeExport.IsOutline(format),
                 // An exact file holds a surface; a mesh for a slicer or a viewer is of what has a volume (NotTaken says so).
                 SurfaceValue => ShapeExport.IsExact(format),
+                AssemblyValue => !ShapeExport.IsOutline(format),
                 ListValue or GroupValue => Shown.WholeOf(s, selected.Id) is not null,
                 _ => false,
             })
@@ -98,7 +99,11 @@ public static class Exports
             SurfaceValue when needs is null && ShapeExport.IsMesh(format) => (ShapeExport.SurfaceRefused(format), ShapeExport.SurfaceNotWritten),
             var v => ($"is {Kind(v)}; {needed}", outline ? "swarf.export-not-a-sketch" : "swarf.export-not-a-solid"),
         };
-        return new ShapeExportException($"The selected node, {name}, {said}.", code) { Try = code == ShapeExport.SurfaceNotWritten ? ShapeExport.InsteadOfSurface : model };
+        return new ShapeExportException($"The selected node, {name}, {said}.", code)
+        {
+            Try = code == ShapeExport.SurfaceNotWritten ? ShapeExport.InsteadOfSurface
+                : OffValue.Shown(result) is PlacedValue && !outline ? "Select the assembly to have it with the rest, or the part's shape to have it alone." : model,
+        };
     }
 
     // What a value is, as a refusal says it: "a sketch", "a solid", "10 mm".
@@ -111,6 +116,8 @@ public static class Exports
         SurfaceValue => "a surface",
         PlaneValue => "a plane",
         AxisValue => "an axis",
+        AssemblyValue => "an assembly",
+        PlacedValue => "a part of an assembly",
         ListValue => "a list with nothing in it to export",
         GroupValue => "a group with nothing in it to export",
         _ => value.Summary,
@@ -203,7 +210,7 @@ public static class Exports
     private static ModelShape Exported(Shown whole)
     {
         static bool Apart(ModelShape shape) => MeshValue.IsMesh(shape) || SurfaceValue.IsSurface(shape);
-        if (!whole.IsWhole || !whole.Items.Any(i => Apart(i.Shape)))
+        if (!whole.IsWhole || !whole.Items.Any(i => i.Part is not null || Apart(i.Shape)))
         {
             return whole.Shape;
         }
@@ -225,6 +232,19 @@ public static class Exports
     public static ExportTarget Target(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false, bool asDrawn = false)
     {
         var (id, what, shape, items) = Items(s, format, node);
+        if (Assembled(s, id) is { } assembly)
+        {
+            return OfAssembly(s, format, id, what, assembly, withHidden ? [] : [.. Hidden(s, format, node)]);
+        }
+
+        if (items.Any(i => i.Part is not null))
+        {
+            throw new ShapeExportException($"{Tree.Label(s.Graph, id)} is a list with an assembly in it, which isn't exported: a file is of one assembly, or of shapes.", AssemblyInList)
+            {
+                Try = "Select the assembly and export that, or add the list's other shapes to it as parts.",
+            };
+        }
+
         // An imported mesh among a list's shapes (D19) is written beside the solids with its own triangles, never left
         // out without a word: STEP, which can't hold one, says so (ShapeExport).
         var meshItems = items.Where(i => MeshValue.Of(i.Shape) is not null).ToList();
@@ -449,6 +469,40 @@ public static class Exports
         return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = thin, Flat = flat, HiddenHeld = hiddenHeld };
     }
 
+    /// <summary>The assembly a node gives, itself or as the shape of a group; null for anything else.</summary>
+    internal static AssemblyValue? Assembled(AppState s, NodeId id)
+    {
+        var value = OffValue.Shown(s.ResultOf(id));
+        while (value is GroupValue group)
+        {
+            value = OffValue.Shown(group.Shape);
+        }
+
+        return value as AssemblyValue;
+    }
+
+    /// <summary>What refuses a list with an assembly among its shapes.</summary>
+    public const string AssemblyInList = "swarf.export-assembly-in-list";
+
+    // An assembly: its parts as they stand, those shown. Never turned for the bed: a face to print on is one shape's, and parts put
+    // together aren't how they are printed.
+    private static ExportTarget OfAssembly(AppState s, ShapeFormat format, NodeId id, string what, AssemblyValue assembly, IReadOnlyList<Body> hidden)
+    {
+        var notes = Suppressed(s).ToList();
+        if (ShapeExport.IsForPrinting(format) && s.Graph.Settings.Print is { Face: not null, TurnExports: true })
+        {
+            notes.Add(new Notice("swarf.export-not-turned", "Not turned for printing: an assembly is written as it stands, its Z up, and the face chosen for the bed is of one shape.")
+            {
+                Try = "To print a part, select its shape and export that.",
+            });
+        }
+
+        // The view's items for it are its parts in order (Shown.Items), whatever node or list they are shown under.
+        var at = assembly.Parts.Select((p, i) => (p.Node.Value, i)).ToDictionary(p => p.Value, p => p.i);
+        var off = hidden.Select(b => (at.GetValueOrDefault(b.Item[(b.Item.LastIndexOf('/') + 1)..], -1), b.Index)).ToHashSet();
+        return AssemblyExport.Target(id, what, Telling.Name(s.Graph, id), assembly, (part, solid) => off.Contains((part, solid)), format, notes);
+    }
+
     /// <summary>
     /// Writes a state's export: a mesh, STEP or BREP (<see cref="Target"/>), or an outline (<see cref="Outline"/>) as SVG or
     /// DXF. The same function for the app, the command line and the assistants, so the same state writes the same bytes.
@@ -488,7 +542,11 @@ public static class Exports
         var target = Target(s, format, node, withHidden, asDrawn);
         target = target with { Notes = [.. Grave(s, target.Node), .. target.Notes] };
         string? remark = null;
-        if (ShapeExport.IsForPrinting(format) && target.Shape is Part)
+        if (ShapeExport.IsForPrinting(format) && target.Assembly is not null)
+        {
+            remark = AssemblyNotChecked;
+        }
+        else if (ShapeExport.IsForPrinting(format) && target.Shape is Part)
         {
             if (checkedReport is { } r && ReferenceEquals(r.Graph, s.Graph) && r.Node == target.Node && r.Hidden.SequenceEqual(withHidden ? Array.Empty<HiddenBody>() : s.View.HiddenBodies) &&
                 r.Finished)
@@ -507,6 +565,9 @@ public static class Exports
         var file = ShapeExport.Write(target, format, s.Graph.Settings.Export, progress, cancellationToken) with { Noted = taken };
         return remark is null ? file : file with { Remarks = [.. file.Remarks, remark] };
     }
+
+    /// <summary>What an STL or 3MF of an assembly says, quietly: the checks are of a part as it is printed.</summary>
+    public const string AssemblyNotChecked = "The assembly is written as it stands, not checked for printing: its parts are printed apart. Select a part's shape to check it or export it alone.";
 
     /// <summary>What an STL or 3MF says, quietly, of a part the print checks haven't been run on as it is.</summary>
     public const string NotChecked = "The print checks haven't been run on the part as it is: Print checks: will it print? in the palette (or swarf print-check) " +

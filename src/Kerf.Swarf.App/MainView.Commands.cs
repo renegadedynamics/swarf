@@ -22,6 +22,7 @@ public sealed partial class MainView
     private void Starter(string kind)
     {
         var into = _into;
+
         void Make(int sides)
         {
             // With a sketch open, it is drawn in that sketch (Commands.AddStarter); else, with one flat face picked, its
@@ -62,7 +63,7 @@ public sealed partial class MainView
             Store.Dispatch(s =>
             {
                 var added = into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation);
-                return added.Selected is { } id && added.Graph.Find(id)?.Node.Operation == Core.Operations.Flow.Sketch ? SketchCommands.Enter(added, id) : added;
+                return !ReferenceEquals(added.Graph, s.Graph) && added.Selected is { } id && added.Graph.Find(id)?.Node.Operation == Core.Operations.Flow.Sketch ? SketchCommands.Enter(added, id) : added;
             });
             return;
         }
@@ -77,7 +78,8 @@ public sealed partial class MainView
 
         // A node that needs edges or faces chosen (a Fillet's, a Shell's: any selector with no rule yet) puts the view
         // straight into choosing them (D7 of docs/format-4.md), the picks made before it kept where they fit.
-        Store.Dispatch(s => Choose.Added(s, into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation), Store.Registry, Store.Search));
+        Store.Dispatch(s => into is { } b ? Choose.Added(s, Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block), Store.Registry, Store.Search)
+                                          : Commands.AddOn(s, Store.Registry, operation, Store.Search));
     }
 
     /// <summary>Opens the palette with a search typed (the guide's screenshots).</summary>
@@ -99,6 +101,10 @@ public sealed partial class MainView
         foreach (var op in Store.Registry.All.Where(o => o.Category != Core.Operations.BuiltIn.ExpressionCategory)) // those are only in expressions
         {
             var fits = sketch ? Core.Sketching.SketchNodes.Allowed(op.Id) : !Core.Sketching.SketchNodes.InSketchOnly(op.Id);
+            // An assembly takes parts and numbers, and a part nothing else. With one of its parts selected everything else is offered
+            // too, as it goes just before the assembly (Commands.AddNode); not where the palette was opened for the assembly's own block.
+            fits &= op.Id == Core.Operations.Flow.Part ? Commands.AssemblyHere(state) is not null || owner?.Operation == Core.Operations.Flow.Assembly
+                : _into is null || Core.Operations.Flow.Misplaced(op, owner?.Operation) is null;
             if (fits)
             {
                 items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation, Id: op.Id)
@@ -331,6 +337,7 @@ public sealed partial class MainView
             new("Example: a Gridfinity bin, its size in grid units", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.GridfinityBin(), "Gridfinity bin example")), Command: "example.gridfinity-bin"),
             new("Example: a board mount with heat-set inserts", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.InsertMount(), "Insert mount example")), Command: "example.insert-mount"),
             new("Example: a box with a lid that fits", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.LiddedBox(), "Lidded box example")), Command: "example.lidded-box"),
+            new("Example: a hinged box, put together as an assembly", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.HingedBox(), "Hinged box example")), Command: "example.hinged-box"),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, Command: "view.fit"),
             // The model's problems (the roadmap's "Legible failure"): the list under the view, stepping through it, and check.
             new("Check the model", "Check", Icons.Search, () => Ui.Observe(Model.Problems.CheckAsync()),

@@ -104,6 +104,11 @@ public static class Grouping
             return new(null, $"A sketch's lines, points, constraints and dimensions are its drawing, solved whole, so they can't be put in a group. Group {Telling.Name(graph, owner.Id)} itself, with the nodes beside it.");
         }
 
+        if (owner?.Operation == Flow.Assembly)
+        {
+            return new(null, $"An assembly holds its parts and numbers side by side, so they can't be put in a group. Group {Telling.Name(graph, owner.Id)} itself, with the nodes beside it.");
+        }
+
         if (last - first + 1 != at.Count)
         {
             // Gathering them first would move nodes the maker didn't select, and where one between is used by one of them

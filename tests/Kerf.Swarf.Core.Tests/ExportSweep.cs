@@ -423,6 +423,7 @@ internal static partial class ExportSweep
         MeshValue m => Meshed(m.Shape),
         SketchValue k => Flat(k.Sketch),
         SurfaceValue f => Sheet(f.Shown),
+        AssemblyValue a => ["assembly", a.Parts.Count, .. a.Parts.SelectMany(p => (IEnumerable<object>)[p.Name, p.Colour, .. p.Placed.Placed is MeshValue m ? Meshed(m.Shape) : Solid((Part)p.Placed.Shown)])],
         NumberValue n => ["number", n.Number],
         BooleanValue b => ["yes or no", b.Boolean],
         TextValue t => ["text", t.Text],
@@ -459,6 +460,9 @@ internal static partial class ExportSweep
         // The code's mesh (SwarfMesh, written into it): its face of triangles.
         _ when built.GetType().Name == "SwarfMesh" => Meshed((Face)built.GetType().GetProperty("Face")!.GetValue(built)!),
         Sketch k => Flat(k),
+        // Kerf's assembly is an assembly's parts, a surface, or a mesh among an assembly's parts (a face with nothing else).
+        Kerf.Modeling.Assembly a when a.Children.Count > 0 || a.Faces().Count == 0 => ["assembly", a.Children.Count, .. a.Children.SelectMany(c => (IEnumerable<object>)
+            [c.Label, c.Color is { } k ? $"#{(int)Math.Round(k.R * 255):x2}{(int)Math.Round(k.G * 255):x2}{(int)Math.Round(k.B * 255):x2}" : "none", .. c is Part p ? Solid(p) : Meshed(c.Faces()[0])])],
         Kerf.Modeling.Assembly f => Sheet(f),
         double d => ["number", d],
         bool b => ["yes or no", b],

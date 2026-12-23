@@ -6,6 +6,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Scene;
 using Xunit;
 using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Show.Tests;
 
@@ -77,6 +78,52 @@ public sealed class ShowTests
         var bodies = SceneFile.Read(body);
         Assert.Equal(["plate", "boss"], bodies.Select(b => b.Name));
         Assert.Equal(6, bodies[0].Item!.FaceCount);
+    }
+
+    [Fact]
+    public async Task An_assembly_is_a_body_for_each_part_by_its_names()
+    {
+        using var listener = Listen(out var address);
+        var received = Respond(listener, HttpStatusCode.OK, "");
+        var (tray, pin) = (new Box(40, 30, 20), new Cylinder(1, 10));
+        var inner = new Assembly(new ModelShape[] { pin.WithLabel("pin"), pin.WithLabel("") }, "hinge");
+        var box = new Assembly(new ModelShape[] { tray.WithLabel("tray"), pin.WithLabel("pin"), pin.WithLabel("pin"), inner }, "box");
+        await Task.Run(() => new ShowClient((address, null), null, new StringWriter()).Show([("box", box), ("beside", pin), ("empty", new Assembly(Array.Empty<ModelShape>(), "none"))]),
+                       TestContext.Current.CancellationToken);
+        var bodies = SceneFile.Read((await received).Item1);
+        Assert.Equal(["box / tray", "box / pin", "box / pin 2", "box / hinge / pin", "box / hinge / part 2", "beside", "empty"], bodies.Select(b => b.Name));
+        Assert.Equal(6, bodies[0].Item!.FaceCount);
+    }
+
+    [Theory]
+    [InlineData("as drawn")]
+    [InlineData("moved")]
+    [InlineData("turned")]
+    [InlineData("located")]
+    [InlineData("moved twice")]
+    public async Task A_part_of_an_assembly_moved_or_turned_is_shown_where_it_is_however_deep(string how)
+    {
+        static Placement To(double x, double y, double z) => Placement.Translation(new Vector3D(x, y, z));
+        var turn = Placement.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromDegrees(90));
+        ModelShape Put(ModelShape of) => how switch
+        {
+            "moved" => To(100, 0, 0) * of, "turned" => turn * of, "located" => of.Located(To(0, 50, 7)), "moved twice" => turn * (To(100, 0, 0) * of), _ => of,
+        };
+        var pin = new Box(2, 4, 10).WithLabel("pin");
+        var hinge = Put(new Assembly(new ModelShape[] { pin, (To(10, 0, 0) * pin).WithLabel("other") }, "hinge")).WithLabel("hinge");
+        // Placed at each level: the assembly in the assembly, and the whole.
+        var box = Put(new Assembly(new ModelShape[] { hinge }, "box")).WithLabel("box");
+
+        using var listener = Listen(out var address);
+        var received = Respond(listener, HttpStatusCode.OK, "");
+        await Task.Run(() => new ShowClient((address, null), null, new StringWriter()).Show([("box", box)]), TestContext.Current.CancellationToken);
+        var bodies = SceneFile.Read((await received).Item1);
+        Assert.Equal(["box / hinge / pin", "box / hinge / other"], bodies.Select(b => b.Name));
+
+        // Against Kerf's own mesh of the whole, which places every level itself.
+        var whole = Scene.SceneItem.FromShape("whole", box).Bounds;
+        var (low, high) = (bodies.Select(b => b.Item!.Bounds.Min).Aggregate(System.Numerics.Vector3.Min), bodies.Select(b => b.Item!.Bounds.Max).Aggregate(System.Numerics.Vector3.Max));
+        Assert.True(System.Numerics.Vector3.Distance(low, whole.Min) < 1e-3f && System.Numerics.Vector3.Distance(high, whole.Max) < 1e-3f, $"{low} to {high}, not {whole}");
     }
 
     [Fact]

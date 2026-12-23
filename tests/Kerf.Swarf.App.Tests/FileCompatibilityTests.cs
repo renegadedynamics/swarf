@@ -331,7 +331,7 @@ public sealed class FileCompatibilityTests
             var folder = Path.Combine(root, Current);
             await Rewrite(folder, operations: false);
             var (count, failures) = await Check(root);
-            Assert.Equal(8, count); // the examples alone: the five tutorials' and the three sample models
+            Assert.Equal(9, count); // the examples alone: the five tutorials' and the four sample models
             Assert.Empty(failures);
 
             // Written again, the same graph gives the same file: ids are made from the file's name, not at random, so a
@@ -445,7 +445,7 @@ public sealed class FileCompatibilityTests
         {
             ("bracket", Examples.Bracket()), ("sketched-link", Examples.SketchedLink()), ("constrained-link", Examples.ConstrainedLink()),
             ("hole-plate", Examples.HolePlate()), ("spacer", Examples.Spacer()),
-            ("gridfinity-bin", Examples.GridfinityBin()), ("insert-mount", Examples.InsertMount()), ("lidded-box", Examples.LiddedBox()),
+            ("gridfinity-bin", Examples.GridfinityBin()), ("insert-mount", Examples.InsertMount()), ("lidded-box", Examples.LiddedBox()), ("hinged-box", Examples.HingedBox()),
         };
         foreach (var (name, graph) in examples)
         {
@@ -541,7 +541,13 @@ public sealed class FileCompatibilityTests
                 s = Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken), evaluating: false);
             }
 
+            if (op.Id == Flow.Part)
+            {
+                s = Commands.AddNode(s, registry, Flow.Assembly); // a part goes only in one, and is added with it selected
+            }
+
             s = Commands.AddNode(s, registry, op.Id);
+            Assert.True(s.Refusal is null, $"{op.Id}: {s.Refusal}"); // a refused add would keep a file without it
             await Save(folder, held, Path.Combine("operations", op.Id), s.Graph);
         }
 
@@ -2842,6 +2848,14 @@ public sealed class FileCompatibilityTests
                     r["size"] = new[] { p.Width, p.Height };
                     r["scaled"] = p.Scaled;
                     break;
+                case AssemblyValue a:
+                    // Each part by name, with how much there is of it and where it stands, so one put elsewhere is noticed.
+                    r["count"] = a.Parts.Count;
+                    r["parts"] = a.Parts.Select(p => p.Name).ToArray();
+                    r["grounded"] = a.Parts.FirstOrDefault(p => p.Node == a.Grounded)?.Name ?? "";
+                    r["volumes"] = a.Parts.Select(p => p.Placed.Placed is PartValue solid ? solid.Part.Volume : 0).ToArray();
+                    r["bounds"] = a.Parts.SelectMany(p => p.Placed.Placed is PartValue solid && Bounds(solid.Part) is double[] box ? box : []).ToArray();
+                    break;
                 case ListValue l:
                     r["count"] = l.Items.Count;
                     break;
@@ -2908,9 +2922,9 @@ public sealed class FileCompatibilityTests
             {
                 "volume" or "area" or "number" => Close(a.GetDouble(), b.GetDouble(), absolute: 0),
                 "bounds" when a.ValueKind != JsonValueKind.Array || b.ValueKind != JsonValueKind.Array => a.GetRawText() == b.GetRawText(), // unknown
-                "bounds" or "vector" or "pixels" or "size" => a.GetArrayLength() == b.GetArrayLength() &&
+                "bounds" or "volumes" or "vector" or "pixels" or "size" => a.GetArrayLength() == b.GetArrayLength() &&
                                         a.EnumerateArray().Zip(b.EnumerateArray()).All(p => Close(p.First.GetDouble(), p.Second.GetDouble(), absolute: 1e-6)),
-                "warnings" or "bodies" => a.EnumerateArray().Select(w => w.GetString()).SequenceEqual(b.EnumerateArray().Select(w => w.GetString())), // by code, in order
+                "warnings" or "bodies" or "parts" => a.EnumerateArray().Select(w => w.GetString()).SequenceEqual(b.EnumerateArray().Select(w => w.GetString())), // by code, in order
                 _ => a.GetRawText() == b.GetRawText(),
             };
             if (!same)

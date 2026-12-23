@@ -46,6 +46,10 @@ public sealed class PicksPanel : UserControl
     /// <summary>The picks, made sense of: on which node's solid or sketch, edges or faces, and their numbers.</summary>
     public sealed record Picks(NodeId Source, ModelShape Part, Selects Of, int[] Numbers)
     {
+        /// <summary>What was picked on, as the view shows it: the source, or the part of an assembly that places it, where what is made
+        /// goes on the part's shape (<see cref="PartPicks"/>).</summary>
+        public NodeId On { get; init; } = Source;
+
         /// <summary>Whether the picks are one flat face of a solid: what a sketch can be drawn on (D11). A curved face
         /// stands for no plane, and a sketch's own regions are drawn already.</summary>
         public bool OneFlatFace =>
@@ -83,7 +87,7 @@ public sealed class PicksPanel : UserControl
         // In the order picked, where the view kept it; a set from elsewhere (an assistant's) by its own order.
         var order = PickList.Ordered(s.Picked) ?? [.. s.Picked];
         Picks? One(ElementRef pick) =>
-            s.Graph.Find(new NodeId(pick.Item)) is not null && Shown.ShapeOf(s.ResultOf(new NodeId(pick.Item))) is Part solid
+            s.Graph.Find(new NodeId(pick.Item)) is not null && !PartPicks.IsPart(s, new NodeId(pick.Item)) && Shown.ShapeOf(s.ResultOf(new NodeId(pick.Item))) is Part solid
                 ? new Picks(new NodeId(pick.Item), solid, Selects.Faces, [pick.Index])
                 : null;
         return One(order[0]) is { } placed && One(order[1]) is { } against
@@ -107,6 +111,18 @@ public sealed class PicksPanel : UserControl
             return (null, "The picks are on a surface: they can be measured, but nothing is made from a surface's edges or faces. Thicken it, and pick on the solid.");
         }
 
+        var on = new NodeId(items[0]);
+        var source = on;
+        if (shape is not null && PartPicks.IsPart(s, on))
+        {
+            if (PartPicks.Shape(s, on) is not { } made)
+            {
+                return (null, PartPicks.Problem(s, on));
+            }
+
+            (source, shape) = made;
+        }
+
         if (shape is not (Part or Sketch))
         {
             return (null, "The picks aren't all on one solid or sketch in the graph.");
@@ -121,7 +137,7 @@ public sealed class PicksPanel : UserControl
         }
 
         var of = kinds[0] == ElementKind.Edge ? Selects.Edges : Selects.Faces;
-        return (new Picks(new NodeId(items[0]), shape, of, [.. s.Picked.Select(p => p.Index).Order()]), null);
+        return (new Picks(source, shape, of, [.. s.Picked.Select(p => p.Index).Order()]) { On = on }, null);
     }
 
     private void Update()
@@ -165,7 +181,12 @@ public sealed class PicksPanel : UserControl
         }
 
         var what = picks.Of == Selects.Edges ? "edge" : "face";
-        _panel.Children.Add(Ui.Text($"{picks.Numbers.Length} {what}{(picks.Numbers.Length == 1 ? "" : "s")} picked on {Tree.Label(s.Graph, picks.Source)}", Tokens.TextBody, weight: FontWeight.SemiBold));
+        _panel.Children.Add(Ui.Text($"{picks.Numbers.Length} {what}{(picks.Numbers.Length == 1 ? "" : "s")} picked on {Tree.Label(s.Graph, picks.On)}", Tokens.TextBody, weight: FontWeight.SemiBold));
+        if (picks.On != picks.Source)
+        {
+            _panel.Children.Add(Wrapped(OnShape(s, picks), Tokens.Muted));
+        }
+
         var choices = new StackPanel { Spacing = 2, Name = "Suggestions" };
         choices.Children.Add(Ui.Text("Finding selectors…", Tokens.TextSmall, Tokens.Muted));
         _panel.Children.Add(choices);
@@ -173,6 +194,14 @@ public sealed class PicksPanel : UserControl
         _panel.Children.Add(actions);
         var version = ++_version;
         Ui.Observe(Suggest(picks, choices, actions, version));
+    }
+
+    /// <summary>What a feature made from picks on a part of an assembly changes: the part's shape, and so every other part of it.</summary>
+    internal static string OnShape(AppState s, Picks picks)
+    {
+        var others = s.Graph.EveryNode().Where(n => n.Operation == Core.Operations.Flow.Part && n.Id != picks.On && PartPicks.Shape(s, n.Id)?.Node == picks.Source)
+                            .Select(n => Telling.Name(s.Graph, n.Id)).ToList();
+        return $"What is made goes on its shape, {Telling.Name(s.Graph, picks.Source)}" + (others.Count == 0 ? "." : $", so it changes {Core.Values.AssemblyValue.Listed(others)} too.");
     }
 
     /// <summary>Works out the suggestions off the UI thread (the search applies selectors to the solid), then shows
@@ -318,7 +347,7 @@ public sealed class PicksPanel : UserControl
     {
         var similar = SelectorSearch.Similar(picks.Part, picks.Of, picks.Numbers);
         var kind = picks.Of == Selects.Edges ? ElementKind.Edge : ElementKind.Face;
-        store.Dispatch(s => Commands.Pick(s, similar.Select(i => new ElementRef(picks.Source.Value, kind, i)).ToHashSet()));
+        store.Dispatch(s => Commands.Pick(s, similar.Select(i => new ElementRef(picks.On.Value, kind, i)).ToHashSet()));
     }
 
     private static Button Action(PickAction action, Action<string> say)

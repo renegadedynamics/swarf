@@ -300,11 +300,12 @@ public static class GripsOf
     /// </summary>
     public static IReadOnlyList<Grip> MoveBy(GripInputs i)
     {
-        if (CentreOf(i["shape"]) is not { } centre || i["by"] is not VectorValue by)
-        {
-            return [];
-        }
+        return CentreOf(i["shape"]) is not { } centre || i["by"] is not VectorValue by ? [] : MoveBy(centre, by);
+    }
 
+    // The arrows and squares that offset what has its middle at a point.
+    private static IReadOnlyList<Grip> MoveBy(Point3D centre, VectorValue by)
+    {
         var moved = new Point3D(centre.X + by.X, centre.Y + by.Y, centre.Z + by.Z);
         var (x, y, z) = (new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
         return
@@ -394,6 +395,27 @@ public static class GripsOf
         var radius = Length(out_) > size / 4 ? Length(out_) : size;
         return [new Grip(GripKind.Turn, foot, d) { Zero = zero, Radius = radius }];
     });
+
+    /// <summary>A Part's Offset: a Move's arrows and squares (<see cref="MoveBy"/>), about the middle of its shape as it is turned,
+    /// which is where the part is.</summary>
+    public static IReadOnlyList<Grip> PartOffset(GripInputs i) => Safely(() =>
+        TurnedCentre(i) is not { } centre || i["offset"] is not VectorValue by ? [] : MoveBy(centre, by));
+
+    /// <summary>A Part's Angle: a Rotate's ring (<see cref="TurnAbout"/>), carried with the part by its offset, which is made after
+    /// the turn, so the ring is round the part where it is seen.</summary>
+    public static IReadOnlyList<Grip> PartTurn(GripInputs i) => Safely(() =>
+        i["offset"] is not VectorValue by ? [] : [.. TurnAbout(i, "shape").Select(g => g with { From = Plus(g.From, by.ToVector()) })]);
+
+    private static Point3D? TurnedCentre(GripInputs i)
+    {
+        if (CentreOf(i["shape"]) is not { } centre || i["axis"] is not AxisValue { Axis: var axis } || i["angle"] is not NumberValue { Number: var angle })
+        {
+            return null;
+        }
+
+        var (x, y, z) = RigidTransform.Rotation((axis.Origin.X, axis.Origin.Y, axis.Origin.Z), (axis.Direction.X, axis.Direction.Y, axis.Direction.Z), angle).Apply((centre.X, centre.Y, centre.Z));
+        return new Point3D(x, y, z);
+    }
 
     /// <summary>
     /// A Pattern in a line's Spacing: along its direction from the shape's middle, the tip at the next copy (Between

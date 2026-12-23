@@ -242,7 +242,7 @@ public static class Choose
     // or where the results before the add were stale (another preview's, still being worked out): nothing is carried.
     private static ModelShape? PickedOn(AppState before) =>
         !before.Stale && before.Picked.Select(p => p.Item).Distinct().ToList() is [var item] && before.Graph.Find(new NodeId(item)) is not null
-            ? Shown.ShapeOf(before.ResultOf(new NodeId(item)))
+            ? Shown.ShapeOf(OffValue.Shown(before.ResultOf(new NodeId(item))))
             : null;
 
     // The shape a node just added picks on, as the state before the add had it: the result of the node its selector is of,
@@ -251,7 +251,7 @@ public static class Choose
     private static ModelShape? InputOn(AppState before, AppState added, Registry registry, NodeId id) =>
         !before.Stale && added.Graph.Find(id) is { } place && Unchosen(added.Graph, registry, place.Node) is { } chosen &&
         Source(added, new Choosing(id, chosen.Parameter, chosen.Selector.Selects)) is { } source && before.Graph.Find(source) is not null
-            ? Shown.ShapeOf(before.ResultOf(source))
+            ? Shown.ShapeOf(OffValue.Shown(before.ResultOf(source)))
             : null;
 
     /// <summary>

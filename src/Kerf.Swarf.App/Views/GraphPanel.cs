@@ -268,7 +268,7 @@ public sealed partial class GraphPanel : UserControl
         // Rows told quietly while several are, or were, selected: their change is the list's, told once.
         _quietly = s.Selection.Several || _wasSeveral;
         _wasSeveral = s.Selection.Several;
-        if (_naming is { } naming && !s.Graph.Contains(naming))
+        if (_naming is { } naming && s.Graph.Find(naming) is null)
         {
             _naming = null;
         }

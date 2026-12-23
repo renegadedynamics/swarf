@@ -30,6 +30,10 @@ public static class PaletteSynonyms
         ["part.torus"] = ["ring", "donut", "doughnut", "o-ring", "bend", "elbow"],
         ["part.wedge"] = ["ramp", "triangular prism", "prism", "slope"],
 
+        // ----- Assemblies
+        ["asm.assembly"] = ["assemble", "components", "several parts", "put together", "product"],
+        ["asm.part"] = ["component", "instance", "occurrence", "place a part", "copy of a part"],
+
         // ----- Placing
         // The old names of the operations merged with D12 (docs/format-4.md), so a maker who types one still finds it.
         ["op.move"] = ["translate", "position", "shift", "nudge", "place", "move sketch", "translate sketch", "position sketch"],

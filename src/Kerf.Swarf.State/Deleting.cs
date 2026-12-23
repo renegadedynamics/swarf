@@ -522,7 +522,7 @@ public static class Deleting
 
         return place.Owners.Count == 0 || place.Owners[^1].Owner.Operation switch
         {
-            Flow.List or Flow.Sketch => false,
+            Flow.List or Flow.Sketch or Flow.Assembly => false,
             Flow.Group => Flow.ShapeOf(place.Owners[^1].Owner, registry.Find)?.Id != id,
             _ => true,
         };

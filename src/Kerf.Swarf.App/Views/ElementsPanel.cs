@@ -226,8 +226,8 @@ public sealed class ElementsPanel : UserControl
         return _view.ShownNow switch
         {
             null => [],
-            { IsWhole: false } shown => [(shown.Node.Value, Tree.Label(s.Graph, shown.Node), shown.Shape)],
-            { } shown => [.. shown.Items.Select(i => (i.Id, i.Node is { } n ? Tree.Label(s.Graph, n) : i.Id, i.Shape))],
+            { IsWhole: false } shown => [(shown.Node.Value, shown.Placed?.Name ?? Tree.Label(s.Graph, shown.Node), shown.Shape)],
+            { } shown => [.. shown.Items.Select(i => (i.Id, i.Part?.Name ?? (i.Node is { } n ? Tree.Label(s.Graph, n) : i.Id), i.Shape))],
         };
     }
 

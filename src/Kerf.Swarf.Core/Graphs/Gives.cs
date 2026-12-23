@@ -106,6 +106,8 @@ public static class Gives
         {
             case Flow.List:
                 return (node.Block("items")?.Nodes ?? []).Any(n => !n.Suppressed && !HandingOn.HandsNothingOn(registry.Find, n, null) && Part(graph, registry, n, unsure, depth + 1));
+            case Flow.Assembly:
+                return (node.Block("nodes")?.Nodes ?? []).Any(n => !n.Suppressed && n.Operation == Flow.Part);
             case Flow.Group:
                 return ShapeOf(node, registry) is { } shape && Part(graph, registry, shape, unsure, depth + 1);
             case "list.push":
