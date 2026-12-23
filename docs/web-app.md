@@ -214,8 +214,8 @@ headless tests replay that order of events, and fail without the fix.
 - **The Free plan's quota:** the site stops when it's used up. The budget alert and Azure's usage figures give
   warning; moving to Standard is a setting, not a migration.
 - **The Free plan's size:** 250 MB for each environment, which two builds no longer fit "many times over": compiled ahead of
-  time, each build's main file alone is 104 MB, and v0.12.0-rc.1's site was 413 MB and refused. *Proposed*, 23 December
-  2026: site.mjs leaves out the gzip copies and source maps, and `/basic/` ships interpreted, which makes 220 MB; it
+  time, each build's main file alone is 104 MB, and v0.12.0-rc.1's site was 413 MB and refused. *Settled* (owner, 23 December
+  2026): site.mjs leaves out the gzip copies and source maps, and `/basic/` ships interpreted, which makes 220 MB; it
   fails by name if the site outgrows the limit. When that is reached, the choices are the Standard plan (500 MB), or
   shipping only compressed files for the loader to unpack.
 - **The hang:** the multithreaded build sometimes hangs as it starts, in headless Chrome at least. The AOT spike saw it
