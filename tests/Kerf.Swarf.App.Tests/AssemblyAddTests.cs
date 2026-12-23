@@ -83,7 +83,9 @@ public sealed class AssemblyAddTests
     }
 
     private static IEnumerable<string> Operations() =>
-        Registry.All.Where(o => !SketchNodes.InSketchOnly(o.Id) && o.Category != BuiltIn.ExpressionCategory).Select(o => o.Id).Append(Round.Id).Append(Peg.Id);
+        Registry.All.Where(o => !SketchNodes.InSketchOnly(o.Id) && o.Category != BuiltIn.ExpressionCategory &&
+                                o.Id != Flow.JointFrame) // of the part itself, never its shape (JointFrameStateTests)
+            .Select(o => o.Id).Append(Round.Id).Append(Peg.Id);
 
     // Whether an operation is given a shape, or a selection of one, from the node before it.
     private static bool TakesShape(Graph graph, string id) =>

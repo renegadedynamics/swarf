@@ -186,6 +186,8 @@ public static class Selectors
     /// face an Extrude goes up to), where only a solid will do.
     /// </summary>
     public static bool Takes(Graph graph, Registry registry, Node node, Parameter? parameter, ValueKind shape) =>
+        // A Joint frame's faces and edges are of a part beside it, and of nothing else.
+        parameter is { OfPart: true } ? shape == ValueKind.Placed :
         shape == ValueKind.Part ||
         shape == ValueKind.Sketch && parameter is not { OfSolid: true } &&
         !(parameter is not null && Commands.OperationOf(graph, registry, node.Operation)?.Base(node.Arguments)?.Name == parameter.Name);
@@ -332,6 +334,12 @@ public static class Selectors
     /// at (0, 0, 10) mm"; "nothing chosen" for a curve that starts where it was made from.</summary>
     public static string Took(Expectation took)
     {
+        if (took.Types is [Expectation.FrameKind] && took is { Places: [var o, ..], FrameNormal: { } z, FrameX: { } x })
+        {
+            string Of(double[] d) => string.Create(CultureInfo.InvariantCulture, $"({d[0]:0.####}, {d[1]:0.####}, {d[2]:0.####})");
+            return $"a frame at {Of(o)} mm, pointing along {Of(z)}, its X along {Of(x)}, in its part as that is drawn";
+        }
+
         if (took.ChosenAt is not { } p)
         {
             return "nothing chosen (the curve starts where it was made or drawn from)";

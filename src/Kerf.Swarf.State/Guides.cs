@@ -38,7 +38,7 @@ public static class Guides
     }
 
     /// <summary>
-    /// The mark of a node that gives a point taken from geometry, or a curve: nothing of a point is a shape the view could
+    /// The mark of a node that gives a point taken from geometry, a joint's frame (its place, the way it points and its X), or a curve: nothing of a point is a shape the view could
     /// draw, and a curve looks the same whichever way it runs. A small ball at the point; and an arrow at the curve's
     /// start, pointing the way it goes, which is what "half way along" and "the first" are counted from. Sized by the shape
     /// shown, so it reads at any scale. Null where the node gives neither, or hasn't run.
@@ -46,7 +46,7 @@ public static class Guides
     public static Part? Mark(AppState s, NodeId node, ModelShape shown)
     {
         if (s.Graph.Find(node)?.Node is not { } n || s.ResultOf(node) is not { } result ||
-            !(result is CurveValue || result is VectorValue && BuiltIn.IsPoint(n.Operation)))
+            !(result is CurveValue or JointFrameValue || result is VectorValue && BuiltIn.IsPoint(n.Operation)))
         {
             return null;
         }
@@ -96,6 +96,19 @@ public static class Guides
             parts.Add((Shape)(Placement.FromFrame(Frame3D.At(middle, zDirection: unit)) * (Part)new Cone(4 * thin, 0, h)).Shape);
         }
 
+        if (result is JointFrameValue { Shown: var frame })
+        {
+            // The place, a long arrow the way it points, and a short one where a turn is counted from.
+            var o = frame.Origin;
+            parts.Add((Shape)(Placement.Translation(new Vector3D(o.X, o.Y, o.Z)) * (Part)new Sphere(5 * thin)).Shape);
+            foreach (var (d, length) in new[] { (frame.ZDirection, 5 * Arrow * thin), (frame.XDirection, 2.5 * Arrow * thin) })
+            {
+                var to = new Vector3D(d.X, d.Y, d.Z);
+                var rod = Placement.FromFrame(Frame3D.At(o + to * (length / 2), zDirection: to)) * (Part)new Cylinder(thin, length);
+                parts.AddRange(WithArrow(rod, o + to * length, to, thin, head: true).Solids().Select(x => (Shape)x));
+            }
+        }
+
         if (result is VectorValue at)
         {
             parts.Add((Shape)(Placement.Translation(at.ToVector()) * (Part)new Sphere(5 * thin)).Shape);
@@ -115,7 +128,7 @@ public static class Guides
         }
         catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or Core.Refused, out var threw))
         {
-            Core.KerfFaults.Caught(e, threw, "the guide of a mirror, a split, a pattern, a point or a curve, to draw it");
+            Core.KerfFaults.Caught(e, threw, "the guide of a mirror, a split, a pattern, a point, a curve or a joint's frame, to draw it");
             return null;
         }
     }

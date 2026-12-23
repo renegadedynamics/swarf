@@ -41,6 +41,25 @@ public sealed class AssemblyToolTests
     }
 
     [Fact]
+    public async Task A_joints_frame_is_made_described_and_remembered_though_the_list_leaves_it_out_until_there_are_joints()
+    {
+        var (w, t) = await Made();
+        Assert.DoesNotContain("asm.frame", t.Operations("assembly") + t.Operations());
+        await t.Add("asm.frame", Args(("pick", "faces(@hinge pin: .Where(GeomType.Cylinder))"), ("points", "plus-z")), into: "box.nodes", name: "axis", cancellationToken: Token);
+        var said = await t.Describe("box.axis", Token);
+        // The pin is turned a quarter about X, and 30 along X.
+        Assert.True(said.Contains("Result: a joint's frame on hinge pin. In hinge pin as that is drawn: at (0, 0, 5) mm, pointing along (0, 0, 1), its X along (1, 0, 0).", StringComparison.Ordinal), said);
+        Assert.Contains("Where hinge pin is: at (30, -5, 0) mm, pointing along (0, -1, 0), its X along (1, 0, 0).", said);
+        Assert.DoesNotContain("ERROR", await t.Check(Token));
+        // Pointed the other way by whoever says so: that is what it then remembers, and nothing is warned of.
+        await t.Set("box.axis", Args(("points", "minus-z")), cancellationToken: Token);
+        Assert.Contains("a frame at (0, 0, 5) mm, pointing along (0, 0, -1), its X along (1, 0, 0), in its part as that is drawn", await t.Remember("box.axis", cancellationToken: Token));
+        Assert.DoesNotContain("WARNING", await t.Describe("box.axis", Token));
+        Assert.Contains("Set Points to", (await t.Set("box.axis", Args(("points", "out")), cancellationToken: Token)) + await t.Describe("box.axis", Token));
+        Assert.NotNull(w.State.Graph);
+    }
+
+    [Fact]
     public async Task A_shape_added_at_the_end_goes_above_the_assembly_and_a_step_says_which_shape()
     {
         var (w, t) = await Made();

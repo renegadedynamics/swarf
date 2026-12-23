@@ -438,6 +438,11 @@ public static partial class Commands
             }
         }
 
+        if (op.Id == Flow.JointFrame)
+        {
+            return AddFrame(s, registry, op, settle, stem);
+        }
+
         // What it works on, where a part or an assembly has a say in it.
         var works = WorksOn.For(s, registry, op, given, after);
         if (works.Refusal is { } refused)
@@ -998,7 +1003,7 @@ public static partial class Commands
         // Beside an assembly, as anything added: parts go in the one selected, with the numbers copied with them, and shapes just above it, where its parts can place them.
         var assembly = WorksOn.Beside(s, registry);
         var held = assembly?.Node.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes;
-        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.Any(n => n.Operation == Flow.Part) &&
+        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.JointFrame) &&
                    clip.Nodes.All(n => OperationOf(clip.From, registry, n.Operation) is { } op && Flow.Misplaced(op, Flow.Assembly) is null);
         var neighbour = into ? held!.Count > 0 ? held[^1].Id : null : after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
         var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
@@ -1014,7 +1019,7 @@ public static partial class Commands
         }
 
         graph = into ? copies.Aggregate(graph, (g, c) => g.InsertInto(assembly!.Node.Id, Flow.BlocksOf(Flow.Assembly)[0], g[assembly!.Node.Id].Blocks[0].Nodes.Count, c))
-            : assembly is not null && (after is null || after.Node.Id == assembly.Node.Id) && !clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.Assembly)
+            : assembly is not null && (after is null || after.Node.Id == assembly.Node.Id) && !clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.JointFrame or Flow.Assembly)
                 ? copies.Aggregate(graph, (g, c) => g.InsertBefore(assembly.Node.Id, c))
             : after is not null ? graph.InsertAllAfter(after.Node.Id, copies)
             : s.Editing is { } f ? copies.Aggregate(graph, (g, c) => g.InsertIntoFunction(f, g.Function(f)!.Body.Count, c)) : copies.Aggregate(graph, (g, c) => g.Append(c));

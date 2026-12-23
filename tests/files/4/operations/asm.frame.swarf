@@ -1,0 +1,173 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "m5zg9ijntc",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "4mdfjy7ybf",
+      "operation": "asm.assembly",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "gxxww5jazm",
+              "operation": "asm.part",
+              "arguments": {
+                "shape": {
+                  "node": "m5zg9ijntc"
+                },
+                "offset": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 0,
+                      "unit": "mm"
+                    }
+                  }
+                },
+                "axis": {
+                  "axis": "Z"
+                },
+                "angle": {
+                  "number": 0,
+                  "unit": "deg"
+                },
+                "grounded": {
+                  "boolean": false
+                },
+                "colour": {
+                  "choice": "automatic"
+                }
+              }
+            },
+            {
+              "id": "ejukwc6p4f",
+              "operation": "asm.frame",
+              "arguments": {
+                "pick": {
+                  "select": "faces",
+                  "of": {
+                    "node": "gxxww5jazm"
+                  },
+                  "steps": [
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "number": 0
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "plane"
+                    ],
+                    "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
+                    "elements": [
+                      {"type": "plane", "at": [-5, 0, 5], "size": [0, 10, 10], "measure": 100, "facing": [[-1, 0, 0]]}
+                    ],
+                    "frame": {
+                      "x": [
+                        0,
+                        -1,
+                        0
+                      ],
+                      "normal": [
+                        -1,
+                        0,
+                        0
+                      ]
+                    }
+                  }
+                },
+                "points": {
+                  "choice": "out"
+                },
+                "zero": {
+                  "choice": "y"
+                }
+              },
+              "taken": {
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "frame"
+                  ],
+                  "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
+                  "places": [
+                    [-5, 0, 5],
+                    [10, 10, 0],
+                    [2.357, 2.357, 2.357],
+                    [0, 0, 0],
+                    [120, 0, 0]
+                  ],
+                  "frame": {
+                    "x": [
+                      0,
+                      1,
+                      0
+                    ],
+                    "normal": [
+                      -1,
+                      0,
+                      0
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -98,7 +98,7 @@ public sealed partial class MainView
             : state.Selected is { } current && state.Graph.Find(current) is { Owners.Count: > 0 } here ? (here.Owners[^1].Owner, here.Owners[^1].Block)
             : (null, (string?)null);
         var sketch = owner?.Operation == Core.Operations.Flow.Sketch;
-        foreach (var op in Store.Registry.All.Where(o => o.Category != Core.Operations.BuiltIn.ExpressionCategory)) // those are only in expressions
+        foreach (var op in Store.Registry.All.Where(o => o.Category != Core.Operations.BuiltIn.ExpressionCategory && !o.NotOffered)) // those are only in expressions, or not yet of use
         {
             var fits = sketch ? Core.Sketching.SketchNodes.Allowed(op.Id) : !Core.Sketching.SketchNodes.InSketchOnly(op.Id);
             // An assembly takes parts and numbers, and a part nothing else. With one of its parts selected everything else is offered
