@@ -441,6 +441,22 @@ public sealed partial class ViewerSession
 
     private IReadOnlyList<MeasureMark> _measures = [];
 
+    /// <summary>The lines a loft's sections are joined along (a host command), or none.</summary>
+    public JoinLines? Joins
+    {
+        get => _joins;
+        set
+        {
+            if (!ReferenceEquals(_joins, value))
+            {
+                _joins = value;
+                Request();
+            }
+        }
+    }
+
+    private JoinLines? _joins;
+
     /// <summary>Where each measurement's label is on screen as the camera stands (null: behind the camera).</summary>
     public PixelRect?[] MeasureLabels() =>
         MeasureLayout.Labels(_measures, p => Camera.Project(p, Width, Height), Scale, ToolbarLayout() is { } toolbar ? [toolbar.Bar] : null);
@@ -1743,6 +1759,7 @@ public sealed partial class ViewerSession
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
+                Joins = _joins,
                 Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
                 Entry = _entry, Tints = _tints, Pictures = _pictures,
                 Level = Rolled ? (ViewCube.LevelRect(Width, Scale), _levelHover) : null,
