@@ -7490,6 +7490,39 @@ translation of it.
 - **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice, and the inspector says clashes
   aren't checked.
 
+**C34. A joint holds a part by a frame, and nothing of how the part was made shows in it.** *Proposed* (23 December 2026,
+`feat/joint-frames`, the first half of step 17 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
+
+- **A Joint frame** (`asm.frame`) is a node in an assembly's block, beside its parts: an origin, a Z it points along, and an X that a turn is
+  counted from. It is always right-handed. **No palette or list offers it until joints can use it** (`Operation.NotOffered`); a file, and an assistant that
+  names it, may have one.
+- **It is of the part's shape as that is drawn,** never as it is placed, so moving a part changes no frame on it. Its selectors are the only
+  ones that may be of a part (`Parameter.OfPart`), a part beside it in the same assembly, and both of them of the same one
+  (`swarf.frame-part`, `swarf.frame-other-part`). C33's rule that a part gives no selection stands for every other input.
+- **One rule says what each pick gives** (`JointFrames`, which the C# export writes with it). A flat face: the middle of the box round it on its own plane,
+  out of the solid; not its area's middle, which a hole in it moves. A circle or an arc: its centre, out of the one flat face it
+  borders. A cylinder or a cone: on its axis, half way along the face. A ball: its centre. A straight edge: its middle, or an end, which is how a corner is
+  held. Anything else is refused by what it is (`swarf.frame-pick`).
+- **Kept ways.** What has no way out of the solid is a line with two ways along it. Kerf runs one whichever way it was made: a hole's circle starts at
+  its cutter's seam, and its axis runs as the cutter's did. So the node says which, as the one nearer plus or minus X, Y or Z of the shape as it is drawn, and
+  within 5° of square to that it is an error saying what to choose instead (`swarf.frame-way`). C9's rule for an axis (`Planes.Pointed`) turns a level one round at a hair's tilt,
+  so a frame never uses it. A frame made from a pick has its ways written in, always the plus one.
+- **Zero from** is the part's own X, Y or Z laid flat across the way it points, or an edge or a flat face of the part. It turns smoothly as the shape does, where the rule for a
+  face's X jumps. Within 5° of the way it points it is an error naming the one to use (`swarf.frame-zero`).
+- *Written for any input that turns something about a line,* and used by none yet: whether they are all to keep their way is the owner's to say.
+- **It remembers** where it was and which way it pointed (C14), and says when an edit has moved it on its part with nothing else to show for it:
+  its Z or X turned by more than 5°; the face or edge it is the middle or an end of cut short (a rebate, a countersink, a chamfer); or its
+  part turned round, turned over or mirrored where it is drawn, and the frame not with it. A hole moved, or a part made longer, is followed and nothing is said.
+- **How a turned part is told.** With the frame are kept the length of the shape's edges and how far their middles spread, which are the same however it is turned,
+  and how they lie about the frame, which isn't. If only the second has changed the part was turned under the frame, by whatever angle. If the shape has changed as well, only a quarter or
+  half turn or a mirroring can be told, by which side the middle of its edges leans to and by the box's sizes, so what it says is "may".
+- **What it can't tell, it doesn't say:** a part that looks the same turned over, or whose edges balance as if it did; and one turned by some angle between
+  after its shape was changed too. A hole or a boss added on the lighter side of a part may be taken for a turn: remembering the frame
+  settles it, and what is remembered is then up to date.
+- **The view** marks a frame on its part, where that is: a ball at its place, a long arrow the way it points and a short one along its X.
+- *Known:* C14's own check tells a circle or a round face by a point at its seam, so turning the cutter of a hole warns that the selection has changed, though the frame
+  hasn't. It is a false alarm, and an old one.
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.
