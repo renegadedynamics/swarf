@@ -59,15 +59,27 @@ public static class CSharpExport
             throw new ExportException(ExportException.Nothing, "An empty graph has nothing to export.");
         }
 
-        var writer = new Writer(graph, registry);
-        names = writer.Names;
-        var methods = new StringBuilder();
-        foreach (var function in graph.Functions)
+        // Written again keeping each sketch's plane as it runs, where a step needs one that the export can't follow the sketch to
+        // (SketchPlanes): seldom, so the rest read as they do without.
+        var (writer, methods, build) = Written(planes: false);
+        if (writer.WantsPlanes)
         {
-            methods.Append(writer.Method(function));
+            (writer, methods, build) = Written(planes: true);
         }
 
-        var build = writer.Build();
+        (Writer, StringBuilder, string) Written(bool planes)
+        {
+            var by = new Writer(graph, registry, planes);
+            var written = new StringBuilder();
+            foreach (var function in graph.Functions)
+            {
+                written.Append(by.Method(function));
+            }
+
+            return (by, written, by.Build());
+        }
+
+        names = writer.Names;
         var code = new StringBuilder();
         code.AppendLine("// Exported from a Swarf graph: one statement a node, in the graph's order.");
         suppressed ??= [.. HandingOn.Suppressed(graph).Select(n => n.Name ?? $"a {registry.Find(n.Operation)?.DisplayName ?? "node"} with no name")];
@@ -254,6 +266,12 @@ public static class CSharpExport
         if (Calls("SketchFaces."))
         {
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
+        }
+
+        // The plane each sketch is on, where the code must ask as it runs.
+        if (Calls("SketchPlanes."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.SketchPlanes.cs", "SketchPlanes", "The plane each sketch is on, kept as it is made for a step that needs it (C9): Swarf's own code.");
         }
 
         // Names on a sketch's points (step 12c of docs/kerf-features.md), put where Swarf puts them, by its own code. The loft
@@ -569,7 +587,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -715,13 +733,19 @@ public static class CSharpExport
         // For a function that gives a group: the name its shape node has in what it gives, or null where it has none.
         private readonly Dictionary<string, string?> _returnedShape = new(StringComparer.Ordinal);
 
-        public Writer(Graph graph, Registry registry)
+        // Whether each sketch's plane is kept beside it as the code runs (SketchPlanes).
+        private readonly bool _planes;
+
+        public Writer(Graph graph, Registry registry, bool planes)
         {
-            (_graph, _registry) = (graph, registry);
+            (_graph, _registry, _planes) = (graph, registry, planes);
             _offs = HandingOn.Offs(graph, registry);
             Name(graph.AllNodes());
             FindAttempts(graph.Nodes);
         }
+
+        /// <summary>Whether a step asked for the plane of a sketch that the export can't follow it to.</summary>
+        public bool WantsPlanes { get; private set; }
 
         public bool UsesAttempt { get; private set; }
 
@@ -1163,6 +1187,56 @@ public static class CSharpExport
             }
         }
 
+        // The same as the code runs, for its sketch to keep (SketchPlanes): the plane written, where the export follows it, else what the
+        // sketch it is made from has kept. Null for a node whose sketch has none. By KeepFrame's list, and never a refusal: a Join of
+        // sketches on two planes is on none, and only what needs a plane minds.
+        private string? PlaneAsItRuns(Node node, Operation operation, Context context, IReadOnlyList<Node> nodes, int index, string where)
+        {
+            string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, context, nodes, index, where).Expression;
+            string? Given(string input)
+            {
+                var argument = node.Arguments.GetValueOrDefault(input);
+                argument = argument is Selector selector ? selector.Of : argument; // of whose edges, not the selection, which would be checked twice
+                if (argument is null or Graphs.Literal or Graphs.ArgumentList)
+                {
+                    return null;
+                }
+
+                var (expression, shape) = Value(argument, false, context, nodes, index, where);
+                return shape.Kind is ValueKind.Part or ValueKind.Surface ? null : shape is { IsSelection: true, Carried: false } ? shape.Of : expression;
+            }
+
+            var single = operation.Id switch
+            {
+                "sketch.text" when (node.Arguments.GetValueOrDefault("lies") as Literal)?.Value is ChoiceValue { Choice: "path" } => "path",
+                "sketch.place" or "sketch.chamfer-corners" or "sketch.hull" or "sketch.line-to-shape" or "sketch.round-corners" or "sketch.name-point" => "sketch",
+                "sketch.full-round" => "edge",
+                "curve.of-edges" => "edges",
+                "op.move" or "op.rotate" or "op.offset" => "shape",
+                _ => null,
+            };
+            if (operation.Id is "op.join" or "op.cut" or "op.intersect")
+            {
+                return Given("target") is { } target && Given("tool") is { } tool ? $"SketchPlanes.Shared({target}, {tool})" : null;
+            }
+
+            if (operation.Id == "sketch.regions")
+            {
+                return Given("curves") is { } curves ? $"SketchPlanes.Shared({curves})" : null;
+            }
+
+            // One written through a Join would refuse sketches on two planes (OnePlane), where here they are only on none.
+            return _frames.TryGetValue(node.Id, out var plane) && !plane.Contains("OnePlane(", StringComparison.Ordinal) ? plane
+                : single is null || Given(single) is not { } given ? null
+                : operation.Id switch
+                {
+                    "sketch.place" => $"SketchPlanes.Moved({given}, p => FramePlaced(p, {Arg("plane")}))",
+                    "op.move" => $"SketchPlanes.Moved({given}, p => FrameMoved(p, {Arg("by")}))",
+                    "op.rotate" => $"SketchPlanes.Moved({given}, p => FrameTurned(p, {Arg("axis")}, {Arg("angle")}))",
+                    _ => $"SketchPlanes.Of({given})",
+                };
+        }
+
         // The node an argument gives a sketch from, where it is one the export has written: a reference, or a path into a
         // group's or a list's own nodes (@parts.profile, @profiles[1]), which are written in place.
         private NodeId? FrameNode(Argument? argument)
@@ -1359,6 +1433,11 @@ public static class CSharpExport
             UsesHoles |= operation.Id == "op.hole";
             _shapes[node.Id] = shape;
             KeepFrame(node, operation, inner, nodes, index, where);
+            if (_planes && (shape.Kind is ValueKind.Sketch or ValueKind.Curve or ValueKind.Any) && PlaneAsItRuns(node, operation, inner, nodes, index, where) is { } on)
+            {
+                expression = $"SketchPlanes.On<{TypeOf(shape)}>({expression}, {on})";
+            }
+
             // No rule chosen yet (D7): the statement gives the shape unchanged, as the node does, and a comment keeps the
             // node's warning, so the code says why a fillet rounds nothing.
             if (Unchosen(operation, node.Arguments) is var (lead, unchosen, _))
@@ -1650,7 +1729,7 @@ public static class CSharpExport
                 string Edge(string name) => edges.TryGetValue(name, out var edge) ? edge : throw new ExportException(ExportException.Unwritten, $"{where}: there's no model edge called {name}.");
                 _shapes[node.Id] = new Shape(ValueKind.Sketch);
                 _frames[node.Id] = plane;
-                string Placed(string sketch) => BuiltIn.OnPlane(sketch, plane, literal);
+                string Placed(string sketch) => _planes ? $"SketchPlanes.On<Sketch>({BuiltIn.OnPlane(sketch, plane, literal)}, {plane})" : BuiltIn.OnPlane(sketch, plane, literal);
                 if (drawing.Lines.Count == 0)
                 {
                     // Nothing drawn yet: an empty sketch, as the evaluator gives.
@@ -2060,8 +2139,14 @@ public static class CSharpExport
                 throw new ExportException(apart.Code, $"{where}: {apart.Message}");
             }
 
+            string Asked(string name)
+            {
+                WantsPlanes = true;
+                return $"SketchPlanes.Of({expressions[name]})";
+            }
+
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
             // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
             // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.

@@ -104,7 +104,7 @@ public static partial class BuiltIn
             var font = fromFile ? $"Lettering.OfFile({e["file"]}, {e["face"]})" : $"Lettering.Installed({e["font"]}, {style})";
             if (Chosen("lies", OnAPlane) == OnAPath)
             {
-                return $"Lettering.OnPath({font}, {text}, {e["size"]}, {e["path"]}, {e.Frame("path") ?? "null"}, {across}, Kerf.Fonts.TextAlign.{SitsOf(Chosen("sits", "on"))}, " +
+                return $"Lettering.OnPath({font}, {text}, {e["size"]}, {e["path"]}, {e.FrameKept("path")}, {across}, Kerf.Fonts.TextAlign.{SitsOf(Chosen("sits", "on"))}, " +
                        $"{e["shift"]}, reverse: {e["reverse"]})";
             }
 

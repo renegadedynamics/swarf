@@ -3764,7 +3764,8 @@ written inline in an argument.
     is a kind of its own in the table of whose keys are whose (its arrows, Enter, Space, Esc and letters are its own).
     **No holds at the store:** the menu is view state; any change to the graph, the selection, the picks, sketch mode's
     selection or choosing (an assistant's edit, a reload, an undo) closes it, so it never acts on something gone or other
-    than it showed. **In the browser**, where the view's canvas covers anything drawn over it (C17), the menu's entries are
+    than it showed. A volume or a result landing behind it doesn't: the menu is held by the view it is in, never by a row,
+    which is drawn again then (*proposed*, 23 December 2026). **In the browser**, where the view's canvas covers anything drawn over it (C17), the menu's entries are
     offered in the palette instead (`MainView.MenusInPalette`); the page's own context menu was already suppressed over the
     view's canvas, and Avalonia's canvas draws no page menu of its own.
   - **Sketch here and Hole here** (one flat face of a solid picked, or from its menu; Shift+S and Shift+H do the same, as
@@ -9859,9 +9860,13 @@ starting point"): **a curve starts where the maker picks.**
   curve passes twice (`swarf.start-unclear`); a rule that selects nothing, or a point deleted or left out: each is an error.
 - **Remembered:** the start's edges, as any selector's; which way round a closed one goes, still the rule's; and, for a start by
   edges, which corner of the part it was (`closed-corner` in the code; the file is as it was). A rule that finds the front left corner finds
-  another once the part is turned, mirrored or turned over, and that is said, as it is for a curve given no start. It isn't said
+  another once the part is turned, mirrored or turned over, and that is said. It isn't said
   where the corner is the same one: the part made longer, or a hole cut in it. A point is a place, not a corner: it stays where it was
   typed, and nothing is said of the part moving under it (`closed-start`).
+- **A curve given no start says nothing of a part turned over, or mirrored, that leaves its outline exactly where it was**
+  (*proposed*, 23 December 2026, by the owner's rule of 22 December): Swarf's rule goes by place, so the start, and all that is made
+  along the curve, is where it was. Where the outline moved, by so much as one corner's going elsewhere, it is said. (A half turn
+  that brings the same edges, by their numbers, onto one another's places is still said.)
 - **A sweep that starts near a corner** and is refused as too tight there says how far off it may start, from Kerf's own figures, or
   to start at the corner; only where that edge has room for the turns at both its ends, or neither would help.
 
@@ -9991,6 +9996,12 @@ rail.**
 - **What was made is held to the same rule** at 15 places between each two sections, with 5% for 1%, and said where it isn't
   (`swarf.sweep-strays`), as is a solid that can't be measured. It is a guard for where Kerf can't make a stretch, and seldom
   met. A loop then left with its sides meeting at more than 5° where it closes is warned of (`swarf.sweep-crease`).
+- **A section turned far from the one before it is said** (*proposed*, 23 December 2026; `swarf.sweep-strays`), as the straight blend that
+  the rule above holds to isn't a turn. A 20 × 4 bar turned 80° in one step runs each corner to the nearest one, through
+  a near square 78% larger; a square turned 45° is drawn in by 15%. Said where the two sections, or a hole in them, fit far better
+  turned than as they lie, and what was made is over 5% larger than the larger of the two, or smaller than the smaller, by area. It is
+  made as drawn, as a tall shape growing from a wide one may be meant; to twist, turn sections about 15° at a time. One shape blending into another
+  that no turn makes it (a square into a slab) isn't said, though it is larger half-way: that is what a blend of them is.
 - **A circle starts where the sweep has it, not where it was drawn.** Kerf joins two circles where each starts, and a rail that
   turned one 30° from the other drew the sweep in by a twentieth. So each round outline or hole is turned about its own middle.
 - **A rail turns the profile and never stretches it.** At the start, the Sketch's own X points at it. Which way along it runs
@@ -10406,6 +10417,10 @@ are choices of the one Text node, whose defaults, and so every Text there was, a
   bottom, letters inside, so either reads from left to right. Text that doesn't fit is **refused**, and letters that lie on one
   another at a tight bend are joined and **warned** of. A character goes on the path whole, by its own middle, however many
   parts it has (an i, a %, a quotation mark), and an accent typed after a letter goes with it.
+- **Exported C# follows the path's plane wherever the path goes** (*proposed*, 23 December 2026): out of an If, a Switch or a loop, into a
+  function or out of one. The plane is written in where the export can follow the sketch to it, as before. Else the code keeps
+  each sketch's plane beside it as it is made (`SketchPlanes`, C9), by the graph's own rule, and the text asks its path. Hull and
+  Line to shape ask the same. An axis or a plane taken *of a sketch* there is still refused, saying what to choose.
 - **Text read from right to left** is **warned** of, on a plane too (`swarf.text-right-to-left`): Kerf sets every letter
   from left to right, in the order typed, and joins none. The warning says that and no more, as text typed in the opposite
   order reads rightly. Two such letters side by side are needed for it: one alone (א as a sign) has no order.
