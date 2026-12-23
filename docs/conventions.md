@@ -7500,12 +7500,15 @@ translation of it.
 - **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice.
 - **Parts that overlap are a warning on the assembly** (`swarf.parts-overlap`; *proposed*, 23 December 2026, step 18), naming both and the volume they share. Touching isn't
   overlapping. Whether two overlap is Check fit's answer, from the same code, the least volume that counts included; a sweep of cases holds the two
-  together (`ClashTests`). A pair it can't judge is said (`swarf.overlap-unchecked`), and never taken as clear, even one that is excused. One shape twice in one
+  together (`ClashTests`). A pair it can't judge is said (`swarf.overlap-unchecked`), and never taken as clear. An excused pair is said too where it couldn't be checked at all (a mesh that
+  isn't closed, an error, meshes too fine), but not where the only doubt is how near two surfaces lie, as a mesh peg in a hole of its own size: that they may overlap is what was said of it. One shape twice in one
   place is still said once, as that. **The least that counts** is 10⁻⁶ mm³, and 10⁻⁹ of the smaller body; and Kerf takes faces 10⁻⁷ mm into each other for faces that touch. **Against a mesh** the space shared is worked out from both bodies'
   triangles as a sum (`MeshMeeting`), by how often each goes round a place, and never from which triangles cross, so shared planes, turns and pieces that overlap are no special
   case. A mesh is first drawn in by its file's rounding (10⁻⁷ of its size), and a solid's curved faces are moved in and out by the 0.01 mm they are meshed to: an overlap
   is said only where they share space at the least, and clear only where they share none at the most; between the two it is `swarf.overlap-unchecked`. A volume that hangs on the
-  meshing is "about", and one that can't be told isn't given. A 3MF's bodies are one part. Random sweeps hold it to answers worked out another way (`MeshMeetingTests`). Eight pairs are said one by one, and the rest in one line.
+  meshing is "about", and one that can't be told isn't given. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
+  lies inside a closed piece of it, overlaps; one that goes round any of the other part, by a quarter of the view from there or more, leaves it unknown. The work allowed counts what is looked through
+  as well as the triangles compared, so meshes too fine to compare are said to be, and don't take minutes. A 3MF's bodies are one part. Random sweeps hold it to answers worked out another way (`MeshMeetingTests`). Eight pairs are said one by one, and the rest in one line.
 - **An overlap is excused by name** (*proposed*, 23 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
   two may name the other. It excuses that pair alone. Names, as the owner agreed ("excused by name"), and not references, so a rename isn't followed: an
   excuse naming no part, a part with no name of its own, a name two parts have (capitals aside), itself, or a part it doesn't overlap is a warning (`swarf.overlap-excuse`), and one naming a part that is

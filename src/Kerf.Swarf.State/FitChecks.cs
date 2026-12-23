@@ -1541,7 +1541,7 @@ public static class FitChecks
                                                         $"the check stopped after {MostMeshWork.ToString("N0", CultureInfo.InvariantCulture)} pairs of triangles.");
             case Meets.TooNear:
                 return Unchecked("swarf.fit-unchecked", $"Whether {nameA} and {nameB} overlap can't be told: a curved face of {ofName} comes within {Mm(PrintGeometry.MeshTolerance)} mm of {otherName}, " +
-                                                        "which is as near as its triangles follow it. Move one a little, so they are clearly apart or clearly overlap.");
+                                                        "which is as near as its triangles follow it. Turn the mesh into a solid with Mesh to solid, which is compared exactly; or move one a little, so they are clearly apart or clearly overlap.");
             case Meets.Tangled:
                 return Unchecked("swarf.fit-unchecked", $"Whether {nameA} and {nameB} overlap can't be told: pieces of {ofName}'s mesh overlap one another or are inside out where {otherName} is. " +
                                                         "Join them into one, and check again.");

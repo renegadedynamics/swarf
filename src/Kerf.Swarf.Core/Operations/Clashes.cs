@@ -56,6 +56,9 @@ public static class Clashes
         /// <summary>Whether the volume is only as true as a solid's curved faces are meshed.</summary>
         public bool About { get; init; }
 
+        /// <summary>Whether the only doubt is how near two surfaces lie, where it isn't known: they meet, or all but do.</summary>
+        public bool Near { get; init; }
+
         /// <summary>The volume in words, with how far it is to be trusted; null where there is none.</summary>
         public string? Much => Volume is not { } volume ? null : $"{(AtLeast ? "at least " : "")}{(About ? "about " : "")}{Amount(volume)}{(Confirmed ? "" : " (not confirmed)")}";
     }
@@ -190,7 +193,7 @@ public static class Clashes
             MeshMeeting.Meets.Apart or MeshMeeting.Meets.Touching => new Shared(Verdict.Clear),
             MeshMeeting.Meets.Open => new Shared(Verdict.Unknown, Why: Of() + " isn't closed (its mesh has holes) near the other, so what is inside it can't be told"),
             MeshMeeting.Meets.Stopped => new Shared(Verdict.Unknown, Why: "their meshes are too fine where they come near each other to compare"),
-            MeshMeeting.Meets.TooNear => new Shared(Verdict.Unknown, Why: "a curved face of " + Of() + " comes within 0.01 mm of " + (ReferenceEquals(met.Of, a) ? "{1}" : "{0}") + ", which is as near as its triangles follow it"),
+            MeshMeeting.Meets.TooNear => new Shared(Verdict.Unknown, Why: "a curved face of " + Of() + " comes within 0.01 mm of " + (ReferenceEquals(met.Of, a) ? "{1}" : "{0}") + ", which is as near as its triangles follow it") { Near = true },
             MeshMeeting.Meets.Tangled => new Shared(Verdict.Unknown, Why: "pieces of the mesh in " + Of() + " overlap one another or are inside out where the other is, so what is inside it can't be told"),
             _ => new Shared(Verdict.Overlap, met.Volume, true, met.AtLeast) { About = met.About },
         };
@@ -267,12 +270,15 @@ public static class Clashes
         }
 
         // Of a pair meant to overlap too, as whether it still does isn't known either.
-        var unknown = pairs.Where(p => p.Shared.Is == Verdict.Unknown).ToList();
+        // But one whose only doubt is how near two surfaces lie (a peg made to its hole's size) may overlap a little, which is what was said of it.
+        var unknown = pairs.Where(p => p.Shared.Is == Verdict.Unknown && !(p.Shared.Near && meant.Contains((p.A, p.B)))).ToList();
         foreach (var (a, b, shared) in unknown.Take(Most))
         {
             var why = shared.Why.Replace("{0}", parts[a].Name, StringComparison.Ordinal).Replace("{1}", parts[b].Name, StringComparison.Ordinal);
             said.Add(new Finding(Unchecked, $"Whether {parts[a].Name} and {parts[b].Name} overlap isn't known: {why}.",
-                shared.Fault is null ? "Look at where they meet in a section view, or move one a little (0.03 mm will do), so they are clearly apart or clearly overlap." : KerfFaulted.UnknownTry) { Fault = shared.Fault });
+                shared.Fault is not null ? KerfFaulted.UnknownTry
+                    : shared.Near ? "Turn the mesh into a solid with Mesh to solid, which is compared exactly; or move one a little (0.03 mm will do), so they are clearly apart or clearly overlap. If they are meant to meet so closely, write one in the other's Meant to overlap."
+                    : "Look at where they meet in a section view, or move one a little (0.03 mm will do), so they are clearly apart or clearly overlap.") { Fault = shared.Fault });
         }
 
         if (unknown.Count > Most)

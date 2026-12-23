@@ -66,8 +66,11 @@ two apart: give each a name of its own.
 If Swarf can't work out whether two parts overlap, it says so and why, and never takes them as clear:
 
 - **A mesh that isn't closed** has no inside, so whether another part is in it can't be told.
+- **Meshes with very many triangles** where they meet, long thin ones above all, may be too fine to compare.
 - **A solid's curved face within 0.01 mm of a mesh** is too near to tell, as the solid is turned into triangles to compare the two. A
   mesh of a rod in a hole of its own size is one such. **Mesh to solid** makes the mesh a solid, for an exact answer.
+  Once one names the other in **Meant to overlap**, nothing is said of a pair that is only too near to tell. A pair that couldn't be checked for any other reason still
+  is.
 
 A volume shared with a mesh is "about" so much where a curved face makes it less than exact. It isn't given where the mesh isn't closed, or has pieces
 that overlap one another just there.

@@ -16,7 +16,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   joints yet, nor an assembly inside another.
 - **An assembly warns of parts that overlap,** naming both and the volume they share. For a press fit, or a plain rod standing in for a
   thread, write the other part's name in **Meant to overlap**. If that name stops excusing anything, it says so. Where it can't tell whether two parts
-  overlap, it says that too.
+  overlap, it says that too, and why.
 - **Check fit gives the volume shared with a mesh,** and finds overlaps it missed: two meshes that lie on one plane, or a part where two pieces
   of a mesh overlap. Meshes that only touch are no longer said to overlap when they are turned. A solid's curved face within 0.01 mm of a mesh is said to be
   too near to tell.

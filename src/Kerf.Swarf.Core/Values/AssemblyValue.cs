@@ -153,7 +153,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
     /// <summary>One pair of <see cref="Overlaps"/>, in a line: "pin and base share 12.3 mm³, as meant".</summary>
     public string Said(PartOverlap pair) =>
         $"{Parts[pair.A].Name} and {Parts[pair.B].Name} " +
-        (pair.Shared.Is == Clashes.Verdict.Unknown ? "couldn't be compared"
+        (pair.Shared.Is == Clashes.Verdict.Unknown ? pair.Shared.Near ? "come too close to tell whether they overlap" : "couldn't be compared"
             : pair.Shared.Much is { } volume ? $"share {volume}" : "overlap") +
         (pair.Meant ? ", as meant" : "");
 

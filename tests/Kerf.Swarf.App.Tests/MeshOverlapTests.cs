@@ -166,6 +166,44 @@ public sealed class MeshOverlapTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>A mesh peg made to its hole's size: said, with Mesh to solid as the way to an exact answer, until it is written that they are meant to overlap.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.02)]
+    public async Task A_peg_that_all_but_fits_is_quiet_once_it_is_meant_to_overlap(double under)
+    {
+        var (block, tool, rod) = (Box("block", 20, 20, 10), N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30))).WithName("tool"), N("part.cylinder", ("diameter", Mm(6 - under)), ("height", Mm(30))).WithName("rod"));
+        var holed = N("op.cut", ("target", Ref(block)), ("tool", Ref(tool))).WithName("holed");
+        var peg = Mesh("peg", await Of(rod));
+        async Task<AssemblyValue> Made(string meant)
+        {
+            var both = Assembly("both", Part("plate", holed), Part("peg", peg, At(0, 0, -10), ("overlaps", new Literal(new TextValue(meant)))));
+            return (AssemblyValue)(await new Evaluator().Evaluate(Graph.Of(block, tool, holed, peg, both), Token))[both.Id];
+        }
+
+        var made = await Made("");
+        Assert.True(made.Overlaps[0].Shared is { Is: Clashes.Verdict.Unknown, Near: true }, made.Overlaps[0].ToString());
+        Assert.Contains("Mesh to solid", Assert.Single(made.Warnings).Try, StringComparison.Ordinal);
+        Assert.Contains("move one a little", made.Warnings[0].Try, StringComparison.Ordinal);
+        made = await Made("plate");
+        Assert.Empty(made.Warnings);
+        Assert.Equal("plate and peg come too close to tell whether they overlap, as meant", made.Said(made.Overlaps[0]));
+    }
+
+    /// <summary>A pair meant to overlap that couldn't be checked at all is still said, as is one piece of a mesh that isn't closed among others.</summary>
+    [Fact]
+    public async Task An_open_mesh_that_is_meant_to_overlap_is_still_said()
+    {
+        static Triangles Open(Triangles mesh) => new(mesh.Positions, mesh.Corners[..^3]);
+        var (small, large) = (await Of(Box("s", 3, 3, 3)), await Of(Box("l", 20, 20, 20)));
+        var shell = Mesh("shell", Open(large));
+        var bits = Mesh("bits", Open(small), Moved(Open(small), 100, 0, 0));
+        Assert.Contains("isn't closed", (await Judged(shell, [], bits, [])).Why, StringComparison.Ordinal);
+        var both = Assembly("both", Part("shell", shell), Part("bits", bits, ("overlaps", new Literal(new TextValue("shell")))));
+        var made = (AssemblyValue)(await new Evaluator().Evaluate(Graph.Of(shell, bits, both), Token))[both.Id];
+        Assert.Equal(Clashes.Unchecked, Assert.Single(made.Warnings).Code);
+    }
+
     [Fact]
     public async Task Two_hundred_meshes_are_judged_quickly()
     {
