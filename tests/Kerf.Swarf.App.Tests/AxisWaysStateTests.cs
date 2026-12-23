@@ -183,6 +183,23 @@ public sealed class AxisWaysStateTests
     }
 
     [Fact]
+    public async Task Turned_past_square_in_one_step_it_points_the_way_it_says_and_what_it_was_picked_of_says_it_changed()
+    {
+        var tilted = N("op.rotate", ("shape", Assembled.Ref(Plate)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", Assembled.Deg(0))).WithName("tilted");
+        var s = await Start(Plate, Peg, tilted, Turn);
+        var along = Enumerable.Range(0, 12).Select(n => $".Numbered({n})").First(n => AxisWays.Picked(s, tilted.Id, Sel.Edges(Assembled.Ref(tilted), n)) == "plus-x");
+        var steps = SelectorSteps.Parse(along);
+        var expect = Selectors.Picked(((PartValue)s.ResultOf(tilted.Id)!).Part, Selects.Edges, steps);
+        s = await Now(Commands.UseSelection(s, Registry, Turn.Id, "axis", Selects.Edges, steps, expect, tilted.Id));
+        var way = Assert.IsType<Axis3D>(PlaneArguments.Derived(s, Turn.Id, s.Graph[Turn.Id].Arguments["axis"])).Direction;
+        Assert.True(way.X > 0.99);
+        s = await Now(Commands.SetArgument(s, tilted.Id, "angle", Assembled.Deg(120), Registry));
+        way = Assert.IsType<Axis3D>(PlaneArguments.Derived(s, Turn.Id, s.Graph[Turn.Id].Arguments["axis"])).Direction;
+        Assert.True(way.X > 0.4); // still towards +X, as its choice says, though the edge was carried past it
+        Assert.Contains(s.ResultOf(Turn.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
+    }
+
+    [Fact]
     public async Task In_a_loop_and_in_a_function_the_way_is_kept_with_the_edge()
     {
         // About an edge of what the loop has so far, which every pass takes up again: the turn goes on the one way.
@@ -220,6 +237,13 @@ public sealed class AxisWaysStateTests
         s = Commands.SetArgument(await Now(s), place.Id, "how", new Literal(new ChoiceValue("axes")), Registry);
         Assert.Equal(("plus-z", "plus-z"), (Way(s, place.Id, "face"), Way(s, place.Id, "against")));
         Assert.IsType<PartValue>((await Now(s)).ResultOf(place.Id));
+
+        // Made from two picks, as the picks' Align axes makes one, and an axis made from one.
+        var (mine, theirs) = (new PlacedPick(rod.Id, SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null), new PlacedPick(hole.Id, SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null));
+        var made = Commands.AddPlacement(await Start(rod, hole), Registry, mine, theirs, "axes");
+        Assert.Equal(("plus-z", "plus-z"), (Way(made, made.Selected, "face"), Way(made, made.Selected, "against")));
+        made = Commands.AddForSelection(await Start(rod, hole), Registry, BuiltIn.AxisOfFaceId, Selects.Faces, SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null, rod.Id);
+        Assert.Equal("plus-z", Way(made, made.Selected, "face"));
 
         var bare = place.WithArgument("face", Round(rod)).WithArgument("against", Round(hole)).WithArgument("how", new Literal(new ChoiceValue("axes")));
         Assert.Equal(BuiltIn.PlaceFacePoints, Refused(await Start(rod, hole, bare), place.Id).Input);
