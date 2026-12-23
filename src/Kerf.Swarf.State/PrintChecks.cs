@@ -218,15 +218,6 @@ public static class PrintChecks
                                           "from the true surface. Mesh to solid makes a closed mesh one; or check it in the slicer.", "swarf.print-mesh");
         }
 
-        // Which way up, from the face chosen for the bed found on the part now: as drawn while it is in doubt, said.
-        var orientation = PrintFace.Of(s, id, whole);
-        // The way up's own warnings: none within this taking, which says them, but said as the checks' should it have any.
-        var report = new PrintReport(id, what, orientation, printer, [])
-        {
-            Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies, KerfWarned = orientation.Warnings,
-            Taken = Exports.Taken(s, ShapeFormat.ThreeMf, node),
-        };
-
         // With no solid beside them there is nothing to check.
         if (items.Count == 0 && thinItems.Select(Named).ToList() is { Count: > 0 } thin)
         {
@@ -247,6 +238,7 @@ public static class PrintChecks
         var hidden = withHidden ? [] : Exports.Hidden(s, ShapeFormat.ThreeMf, node).ToList();
         var checkedItems = new List<PrintItem>();
         var names = new List<IReadOnlyList<string>>();
+        var shown = new List<Kerf.Topology.Shape>();
         var left = 0;
         foreach (var item in items)
         {
@@ -262,6 +254,7 @@ public static class PrintChecks
                 else
                 {
                     kept.Add(i);
+                    shown.Add(map.Solids[i]);
                 }
             }
 
@@ -276,6 +269,15 @@ public static class PrintChecks
                 Try = "Show a body (its eye in the list of bodies, or Show all) and check again.",
             };
         }
+
+        // Which way up, from the face chosen for the bed found on the part now, resting on what is shown: as drawn while it is in doubt, said.
+        var orientation = PrintFace.Of(s, id, whole, shown);
+        // The way up's own warnings: none within this taking, which says them, but said as the checks' should it have any.
+        var report = new PrintReport(id, what, orientation, printer, [])
+        {
+            Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies, KerfWarned = orientation.Warnings,
+            Taken = Exports.Taken(s, ShapeFormat.ThreeMf, node),
+        };
 
         var missed = new List<string>();
         if (left > 0)

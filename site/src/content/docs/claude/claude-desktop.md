@@ -31,7 +31,9 @@ nodes are marked in the graph, and each edit is one undo step, as in
 [the chat panel](/swarf/claude/the-chat-panel/#claudes-changes-in-the-graph).
 
 
-If Swarf isn't running, Claude can still use Swarf's tools on `.swarf` files, given the file's full path.
+If Swarf isn't running, Claude can still use Swarf's tools on `.swarf` files, given the file's full path. Open Swarf later,
+and Claude finds it the next time it needs the open graph. If you close Swarf, or click **Disconnect**, restart Claude Desktop to
+connect it again.
 
 ## What it changes
 

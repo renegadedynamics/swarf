@@ -112,7 +112,8 @@ public static class Program
 
     /// <summary>
     /// <c>swarf mcp</c> (C21): if Swarf is running, passes MCP's messages between standard input and output and
-    /// Swarf's pipe, so the assistant works on the open graph, live; if not, serves the same tools itself, on files.
+    /// Swarf's pipe, so the assistant works on the open graph, live; if not, serves the same tools itself, on files, and
+    /// passes those that need the open graph to Swarf once it's found (<see cref="LaterSwarf"/>).
     /// </summary>
     /// <param name="dataFolder">Swarf's data folder (<see cref="DataFolder"/>), whose preferences hold the maker's own rows.</param>
     public static async Task Mcp(string dataFolder)
@@ -138,7 +139,10 @@ public static class Program
             return;
         }
 
-        await using var server = McpServer.Create(new StdioServerTransport("swarf"), McpTools.Options(() => null, dataFolder));
+        // Missed, or not open yet: a longer wait here would be paid by every assistant with Swarf closed, so each call that
+        // needs the open graph looks for it instead.
+        await using var later = new LaterSwarf(AssistHost.PipeName);
+        await using var server = McpServer.Create(new StdioServerTransport("swarf"), later.Join(McpTools.Options(() => null, dataFolder)));
         await server.RunAsync().ConfigureAwait(false);
     }
 

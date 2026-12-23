@@ -406,13 +406,16 @@ public static class McpTools
         };
     }
 
+    // Which of the two can't be told from here (C21): a call that finds no Swarf looks for a moment, and the next looks again.
+    private const string NotOpen = "Swarf isn't open, or didn't answer, so there's no open graph: once it's open, call again; or give a .swarf file as `file`";
+
     private static async Task<CallToolResult> Run(Func<IWorkspace?> live, string? dataFolder, string? file, Func<AssistantTools, Task<string>> work)
     {
         try
         {
             if (file is null)
             {
-                var workspace = live() ?? throw new AssistException("Swarf isn't open, so there's no open graph: give a .swarf file as `file` (new_graph makes one).");
+                var workspace = live() ?? throw new AssistException(NotOpen + " (new_graph makes one).");
                 return Text(await AssistantTools.Noting(workspace, () => work(new AssistantTools(workspace))).ConfigureAwait(false));
             }
 
@@ -458,7 +461,7 @@ public static class McpTools
         try
         {
             var workspace = file is null
-                ? live() ?? throw new AssistException("Swarf isn't open, so there's no open graph: give a .swarf file as `file`.")
+                ? live() ?? throw new AssistException(NotOpen + ".")
                 : new FileWorkspace(await GraphFiles.Load(file).ConfigureAwait(false), Path.GetFileName(file));
             var drawn = await new AssistantTools(workspace).Picture(node, view, 800, 600).ConfigureAwait(false);
             // What the picture can't show (drawn by a damaged part's edges' extent, C32) said beside it.
@@ -484,7 +487,7 @@ public static class McpTools
     }
 
     private static CallToolResult Selection(Func<IWorkspace?> live) =>
-        live() is { } workspace ? Text(SelectionText(workspace)) : Error("Swarf isn't open, so nothing is selected.");
+        live() is { } workspace ? Text(SelectionText(workspace)) : Error("Swarf isn't open, or didn't answer, so nothing is selected. Once it's open, call again.");
 
     /// <summary>What the maker has selected and picked, with selectors that pick exactly the picks: for MCP and the panel.</summary>
     public static string SelectionText(IWorkspace workspace)

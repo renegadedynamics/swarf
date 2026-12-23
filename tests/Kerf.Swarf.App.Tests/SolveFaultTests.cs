@@ -25,8 +25,11 @@ public sealed class SolveFaultTests
         var sketch = SketchNodes.Create(Starters.Rectangle(20, 10)).WithName("outline");
         var extrude = Node.Create("op.extrude", 1, ("profile", new NodeReference(sketch.Id)), ("distance", new Literal(new NumberValue(5, Dimension.Length))));
         store.Dispatch(_ => Commands.Opened(Graph.Of(sketch, extrude), "fault.swarf"));
+        // As it becomes idle, not a moment after: whoever waits on Idle (an assistant's call) asks then whether anything failed.
+        var saidByIdle = store.Store.Idle.ContinueWith(_ => said.Count, TestContext.Current.CancellationToken, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         await store.Settle();
 
+        Assert.Equal(1, await saidByIdle);
         var fault = Assert.Single(said);
         Assert.Equal(FaultDuring.Results, fault.During);
         Assert.Contains("A fault made for the test.", fault.Detail, StringComparison.Ordinal);

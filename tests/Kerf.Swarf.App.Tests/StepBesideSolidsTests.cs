@@ -40,6 +40,7 @@ public sealed class StepBesideSolidsTests
         "disc" => Drawn("disc", "circle c (0, 0) 5"),
         "blank" => Make(Flow.Sketch).WithName("blank"), // nothing drawn in it yet
         "holes" => Drawn("holes", "point p (3, 3)\npoint q (30, 3)"), // points alone, as hole centres are: no edges
+        "more" => Drawn("more", "point r (9, 9)\npoint s (12, 9)"),
         "mixed" => Drawn("mixed", "circle c (0, 0) 5\npoint p (30, 3)\npoint q (3, 3)"), // a face, and points off it and on it
         "lump" => Make(BuiltIn.ImportMeshId, ("file", new Literal(ImportFiles.Embedded("lump.stl", Tetrahedron())))).WithName("lump"),
         "skin" => Make("op.surface-loft", ("sections", new NodeReference(Through.Id))).WithName("skin"), // 10 by 20 mm, standing on XZ
@@ -272,6 +273,76 @@ public sealed class StepBesideSolidsTests
         }
     }
 
+    // With nothing else in the list they are refused, for what they are: "empty" was untrue.
+    [Theory]
+    [InlineData("holes", "2 points and nothing else")]
+    [InlineData("holes blank", "2 points and nothing else")]
+    [InlineData("blank", "empty")]
+    public async Task A_list_of_points_alone_is_refused_as_points(string items, string said)
+    {
+        var state = await Listed(items);
+        foreach (var format in Exact)
+        {
+            var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(state, format, cancellationToken: Token));
+            Assert.Contains(said, refused.Message, StringComparison.Ordinal);
+            Assert.Equal(said == "empty", refused.Message.Contains("empty", StringComparison.Ordinal));
+        }
+
+        var mesh = Assert.Throws<ShapeExportException>(() => Exports.Write(state, ShapeFormat.Stl, cancellationToken: Token));
+        Assert.Equal(said != "empty", mesh.Message.Contains(said, StringComparison.Ordinal));
+    }
+
+    // What is shown is what is counted: a sketch hidden, of points or of lines, is no part of it.
+    [Theory]
+    [InlineData("holes more", "", "4 points and nothing else", "4 points and nothing else")]
+    [InlineData("holes more", "more", "2 points and nothing else", "2 points and nothing else")]
+    [InlineData("holes plate", "plate", "2 points and nothing else", null)] // a STEP of the points, as where a solid is hidden
+    [InlineData("holes more", "holes more", "sketches or curves", "Every body")]
+    public async Task Only_the_points_shown_are_counted(string items, string hide, string mesh, string? exact)
+    {
+        var state = Hide(await Listed(items), hide);
+        foreach (var format in new[] { ShapeFormat.Stl, ShapeFormat.ThreeMf, ShapeFormat.Gltf }.Concat(exact is null ? [] : Exact))
+        {
+            var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(state, format, cancellationToken: Token));
+            Assert.Contains(ShapeExport.IsExact(format) ? exact! : mesh, refused.Message, StringComparison.Ordinal);
+        }
+
+        if (exact is null)
+        {
+            Assert.Equal(2, Read(Exports.Write(state, ShapeFormat.Step, cancellationToken: Token), ShapeFormat.Step).Vertices().Count);
+        }
+
+        // With the hidden ones asked for too, all of them.
+        var all = Assert.Throws<ShapeExportException>(() => Exports.Write(state, ShapeFormat.Stl, withHidden: true, cancellationToken: Token));
+        Assert.Contains(items == "holes more" ? "4 points" : "sketches or curves", all.Message, StringComparison.Ordinal);
+    }
+
+    // One mesh shown by its import and again by a step after it that is off: a solid shown so is written twice, and a mesh as many.
+    [Theory]
+    [InlineData("lump")]
+    [InlineData("lump one")]
+    [InlineData("lump plate")]
+    [InlineData("one")]
+    public async Task A_shape_shown_twice_is_written_twice(string items)
+    {
+        var made = items.Split(' ').Select(Item).ToList();
+        var again = Make("op.move", ("shape", new NodeReference(made[0].Id))).WithName("again") with { Suppressed = true };
+        var state = await Worked(Graph.Of(Make(Flow.List).WithName("all").WithBlocks(Block.Of("items", [.. made, again]))));
+        var solids = items.Contains("one", StringComparison.Ordinal) && items != "one" ? 3 : 2;
+        foreach (var format in Exact)
+        {
+            var file = Exports.Write(state, format, cancellationToken: Token);
+            Assert.Equal((solids, solids), (file.Bodies, file.BodyNames.Count));
+            if (format == ShapeFormat.Step)
+            {
+                // Counted in the file, as Kerf gives one solid back for two in one place.
+                Assert.Equal(solids, System.Text.Encoding.ASCII.GetString(file.Data).Split("MANIFOLD_SOLID_BREP").Length - 1);
+            }
+        }
+
+        Assert.Equal(solids, Exports.Write(state, ShapeFormat.ThreeMf, cancellationToken: Token).Bodies);
+    }
+
     // Points in a sketch that has a face too: Kerf's STEP loses one that is in a compound within another beside a solid, and says
     // nothing (Kerf request 131), so each is looked for by its place.
     [Theory]
@@ -325,6 +396,37 @@ public sealed class StepBesideSolidsTests
         var file = Exports.Write(Hide(await Turned(await Listed("one lump")), "one"), ShapeFormat.Stl, cancellationToken: Token);
         Assert.Equal((4, false), (file.Triangles, file.Turned));
         Assert.Contains("every solid in it is hidden", Assert.Single(file.Warnings, w => w.Code == "swarf.export-not-turned").Message, StringComparison.Ordinal);
+    }
+
+    // "one" is 10 mm wide and "two" 20, both about the origin: the side of "one" facing -Y is 5 mm above the bed that "two" rests on.
+    // With "two" hidden nothing lies lower; with "one" hidden the face chosen isn't in the file at all.
+    [Theory]
+    [InlineData("", "the part rests on what lies lower, 5 mm below it", "body hidden")]
+    [InlineData("two", "the solid resting on the bed", "lies lower")]
+    [InlineData("one", "that face is on a body hidden in the view", "lies lower")]
+    public async Task What_a_turned_export_rests_on_is_what_is_shown(string hide, string said, string never)
+    {
+        var s = await Listed("one two");
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        var faces = printed.Faces();
+        var put = PrintFace.PutOnBed(s, printed, Enumerable.Range(0, faces.Count).Single(i => faces[i].NormalAt().Y < -0.99 && Math.Abs(faces[i].Center().Y + 5) < 1e-6));
+        Assert.Null(put.Refusal);
+        s = Hide(await Worked(put.Graph), hide);
+
+        foreach (var format in new[] { ShapeFormat.Stl, ShapeFormat.Step })
+        {
+            var file = Exports.Write(s, format, cancellationToken: Token);
+            Assert.True(file.Turned);
+            var note = Assert.Single(file.Warnings, w => w.Code == "swarf.export-turned-for-print").Message;
+            Assert.Contains(said, note, StringComparison.Ordinal);
+            Assert.DoesNotContain(never, note, StringComparison.Ordinal);
+        }
+
+        var checks = PrintChecks.Run(s, Printer.Default, cancellationToken: Token).Orientation;
+        Assert.True(checks.Turned);
+        Assert.Equal(hide.Length == 0, checks.Above > 1);
+        Assert.Equal(hide == "one", checks.FaceHidden);
+        Assert.Equal(5, PrintChecks.Run(s, Printer.Default, withHidden: true, cancellationToken: Token).Orientation.Above, 3);
     }
 
     // A sketch hidden or not, an STL says it holds none, and never that exporting the hidden bodies would add it.

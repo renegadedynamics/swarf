@@ -102,7 +102,8 @@ where it was and where it is. If it's right, click **Remember where it starts** 
 inspector. If not, turn on **From the other end**, or choose another place with **Which**.
 
 Moving a part, or changing its size, doesn't set this off unless the start really is another corner. Turning a part often does
-move it: a box's top starts at another of its corners after a quarter or a half turn.
+move it: a box's top starts at another of its corners after a quarter turn. A half turn that puts a box back just where it was says
+nothing, unless you chose the corner.
 
 **Sometimes it can't tell,** and says that too. Swarf knows a corner by the part's edges, and some edits number those afresh: a hole
 added, a sketch's points listed in another order, a part made another way. While the curve lies just where it did, nothing is said. Once the
@@ -113,7 +114,7 @@ may say so at once. It stays until you look and click **Remember where it starts
 
 - A round edge has no corners. Spin a pin about its own axis, and its rim still starts at the point furthest towards +X.
 - A rectangular plate turned by half and then drilled, or remade another way, lies just where the old one did, and then nothing is said. (The turn
-  alone is.)
+  alone is, where you chose the corner.)
 - A zigzag of typed points, moved along by a little more than its own spacing, crosses the face at the next tooth. Swarf takes it for the
   same tooth.
 - Where a curve meets a face more than 256 times, Swarf warns only if the number of places changes, or the number you chose. Check
