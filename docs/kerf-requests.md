@@ -617,16 +617,54 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
-*Requests 84 to 133 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
-22 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 88,
-102 to 105, 108 to 117, 119, 120, 131 and 132 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
+*Requests 84 to 138 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, from 21 to
+23 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 88,
+102 to 105, 108 to 117, 119, 120, 131, 132, 134 and 137 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
 one, the request says how, so the way round can go when Kerf answers.*
 
 *They are issues in Kerf's own repository since 22 December 2026, for Kerf 0.14.0, each example run on 0.12.1 first. One each:
 request 85 is #103, 86 #109, 87 #105, 88 #110, 102 #104, 103 #106, 104 #108, 105 #107, 108 to 115 #111 to #118, 117 #119, 119
-#120, 120 #121, 131 #129, 132 #130 and 133 #131. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
+#120, 120 #121, 131 #129, 132 #130, 133 #131, 134 #132, 136 #134 and 137 #135. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
 curves #124 (89, 91 to 94, 101, 123, 125), surfaces and thickening #125 (83, 90, 121), STEP and glTF #126 (95, 96), tapers #127
-(124) and solids #128 (84, 97, 98, 100, 107).*
+(124) and solids #128 (84, 97, 98, 100, 107), assemblies #133 (135) and patches #136 (138).*
+
+### 138. Patch and Enclose: sharp corners, what a refusal says, and speed
+
+- **What:** a point inside a loop with sharp corners taken, or a tolerance that allows for them; the place and width of each opening
+  in `modeling.enclose-open`; the counts in `modeling.enclose-invalid` as values; and quicker enclosing of a high-degree patch.
+- **Why:** none is silent. Swarf tries finer settings, and works out for itself where a gap is and how wide; that can go when Kerf answers.
+- **Example:** the middle of a 20 mm square raised 10 mm is refused, 0.00104 mm off against 0.000283. The whole program is in the issue,
+  #136.
+
+### 137. Patch accepts a surface that folds or passes through itself, and calls it valid
+
+- **What:** a refusal, or a warning, as Kerf's other constructions give (`modeling.patch-folds`).
+- **Why:** it is silent: valid, exact and with no diagnostics. Swarf looks for both itself, on a grid of the patch, and can miss one narrower
+  than a cell.
+- **Example:** four lines through (0, 0, 0), (20, 0, 0), (5, 5, 1) and (0, 20, 0): 132.36 mm², where the flat outline is 100. The whole
+  program, with a ribbon wound through itself, is in the issue, #135.
+
+### 136. A multisection sweep judges every bend by its largest section
+
+- **What:** `SweepReport`'s tightest bend, and `modeling.sweep-too-tight`, judged by the section as it is at each bend.
+- **Why:** the reach reported is one the solid doesn't have, and sweeps that wouldn't fold are refused. Swarf says that the figure is the
+  largest section's; that can go when Kerf answers.
+- **Example:** a 4 mm square growing to 36 mm along bends of 20 mm and then 60 mm: reach 18 at the first, where the solid reaches 3.8 to
+  6.3 mm. Growing to 60 mm, it is refused for that bend. The whole program is in the issue, #134.
+
+### 135. Assemblies of one shape used many times
+
+- **What:** a name for each placing in a STEP, apart from the shape's; and one mesh for children alike in a glTF.
+- **Why:** a STEP can hold ten names as ten shapes, or one shared shape without the names. A glTF holds the mesh again for each child.
+- **Example:** ten bolts of one name are 1 solid and 12,530 bytes; of ten names, 10 solids and 62,851 bytes. A hundred alike make a glTF of
+  2.2 MB, where one is 22 kB. The whole program is in the issue, #133.
+
+### 134. ImportStep loses the colour of a part made of several solids
+
+- **What:** the part given the colour where all its solids have it; where they differ, each keeps its own, or a diagnostic says so.
+- **Why:** it is silent, and the file is right: each solid has the colour.
+- **Example:** a red part of two boxes is read back with no colour and no diagnostics; of one box, red. The whole program is in the
+  issue, #132.
 
 ### 133. Part of a cone is meshed with triangles of no width at its tip
 
