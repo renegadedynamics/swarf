@@ -3097,7 +3097,12 @@ written inline in an argument.
     hundredth of the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a
     look-alike added later, or one beside another at a shaft's shoulder, warns; holes kept in place, top edges at any
     length, a boss's or a fillet's radius changed, a pocket made larger, a part with one way round moved or turned a
-    quarter, don't. Said plainly: a part turned by any other angle warns, and is remembered anew; so does a half turn
+    quarter, don't. *Changed* (*proposed*, 23 December 2026): **nor does a cutter turned about its own axis**, a
+    drill's say, though the point remembered on a rim or a round wall goes round with it. That is quiet only where it is proved:
+    each such element is one there is now, turned about its own axis, with the same size and facings; and the part's
+    box is as it was, and the mean of its vertices moved by just what turning those seams moves it. A wall cut into, a
+    curve that isn't a whole circle, or a turn in the same edit as a change that moves the box or that mean, is still said.
+    Said plainly: a part turned by any other angle warns, and is remembered anew; so does a half turn
     of a part about its own box's axis. What it says names, for each remembered element not given back, a point on it
     then and on what is selected in its place ("the circle through (9, 0, 2.5) mm in place of the one through (-3, 0,
     2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
@@ -9801,8 +9806,8 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   - *A run that lies just where it was remembered is the one that was accepted* (owner's coordinator, 22 December 2026): every corner
     in place, the same way round, from the same point. Then nothing is said, whatever the edges' numbers say, so a hole, a pocket or a
     boss put in a plain plate is no warning: it is too common an edit, and a warning for nothing there teaches makers to pass over the
-    real ones. The same for a meeting where the curve, the places, their count and the number are as remembered. One exception, for a start: where the
-    edges are numbered as they were and show the part turned onto itself (a rectangle turned by half, and nothing else), it is still said.
+    real ones. The same for a meeting where the curve, the places, their count and the number are as remembered. One exception, for a start
+    that was given: where the edges are numbered as they were and show the part turned onto itself (a rectangle turned by half, and nothing else), it is still said.
   - *Where the edges are numbered afresh* and the run doesn't lie so (a rounded corner, or a hole and then another size), the start is
     the same only where the run is plainly where it was, and is a shape that fits itself no other way; or where its edges are in the
     same order among themselves and lie so and no other way. **Otherwise it says that it can't be told.**
@@ -9822,14 +9827,14 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
     wall says nothing. A curve typed as points is numbered by their order, which says nothing of which end they were typed from: so it
     must lie as it did (a line whose ends were swapped is said, until they are swapped back), and one with half its points just where
     others of them were can't be told from one that lost its first and gained a last.
-  - ***Known limits: what stays silent.*** `SpaceStartSweepTests` tries 3,760 edits against the true corner: 1,724 moved the start,
-    none silently; 2,036 didn't, of which 400 said "can't be told" and none that it moved. In those, all but
+  - ***Known limits: what stays silent.*** `SpaceStartSweepTests` tries 3,760 edits against the true corner, with no start given: 1,630 moved the start,
+    none silently; 94 put the outline back exactly, corner for corner, and say nothing (above); 2,036 didn't, of which 400 said "can't be told" and none that it moved. In those, all but
     16 list an outline's points afresh.
     Silent still:
     - A block that looks the same turned round (a rectangle), made another way *and* turned by half or a quarter: 1,008 of 1,632 such
       edits. The new part lies just where the old one did.
     - A plate that looks the same turned round, turned by half (or a square one by a quarter) *and* given a hole: it lies just where it did
-      when it was accepted. The turn alone is said; the hole then takes the warning away.
+      when it was accepted. The turn alone is said where the start was given; the hole then takes the warning away.
     - A meeting on a part turned onto itself, where every place is where one was and the one taken is where it was.
     - A round edge spun about its own axis: it starts at the same place in the model, on another part of the rim.
     - A typed comb moved by a pitch and a bit is, point for point, one that lost its first tooth, gained a last and moved by
@@ -9910,8 +9915,9 @@ starting point"): **a curve starts where the maker picks.**
   typed, and nothing is said of the part moving under it (`closed-start`).
 - **A curve given no start says nothing of a part turned over, or mirrored, that leaves its outline exactly where it was**
   (*proposed*, 23 December 2026, by the owner's rule of 22 December): Swarf's rule goes by place, so the start, and all that is made
-  along the curve, is where it was. Where the outline moved, by so much as one corner's going elsewhere, it is said. (A half turn
-  that brings the same edges, by their numbers, onto one another's places is still said.)
+  along the curve, is where it was. Where the outline moved, by so much as one corner's going elsewhere, it is said. That is so of a
+  half turn that brings the same edges, by their numbers, onto one another's places too (it was said until 23 December 2026); a
+  start that was given is still said then, as it names a corner.
 - **A sweep that starts near a corner** and is refused as too tight there says how far off it may start, from Kerf's own figures, or
   to start at the corner; only where that edge has room for the turns at both its ends, or neither would help.
 

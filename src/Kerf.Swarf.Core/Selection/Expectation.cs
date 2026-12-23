@@ -278,7 +278,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             return Unmoved(now, old, places) || InPlace(now, old, places) ? null : unsure;
         }
 
-        if (Unmoved(now, old, places) && !(run.Numbered && other && TurnedOnto(now, run.At, other)))
+        // Given no start, the rule goes by place, so a curve just where it was is the same, whichever of the part's corners are there now.
+        if (Unmoved(now, old, places) && !(now._given && run.Numbered && other && TurnedOnto(now, run.At, other)))
         {
             return null;
         }
@@ -312,7 +313,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         var most = one ? length / 16 : On[0].Part == 0 && now.On[0].Part == 0 ? Frames.Fine : Math.Min(length / 100, course.Lengths[run.At[On[0].Edge]] / 4);
         var moved = !now._placed && Math.Min(start, length - start) > most; // a point goes where the maker put it
         unsure = now._given && !moved && other ? way : unsure; // the corner picked, by its edges: only its way is in doubt
-        if (Unmoved(now, old, places) && !(run.Numbered && (moved || other) && TurnedOnto(now, run.At, other)))
+        if (Unmoved(now, old, places) && !(now._given && run.Numbered && (moved || other) && TurnedOnto(now, run.At, other)))
         {
             return over ? unsure : null;
         }
@@ -999,7 +1000,101 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     private Verdict? Compared(Expectation now)
     {
         var present = now.PresentOrOwn();
-        return present.Cached(this, () => Verdict.Of(this, present, Frames.Of(Shape, now.Shape ?? present.Shape, Mean, now.Mean ?? present.Mean)));
+        Verdict? By(Expectation then) => Verdict.Of(then, present, Frames.Of(Shape, now.Shape ?? present.Shape, Mean, now.Mean ?? present.Mean));
+        return present.Cached(this, () => By(this) is { } verdict && !(Reseamed(present) is { } turned && By(turned) is null) ? verdict : null);
+    }
+
+    /// <summary>
+    /// What was remembered as it would have been with the seams where they are now, or null where that isn't proved. A closed
+    /// circle, and a round wall between two, are the same however they are turned about their own axis, but the point remembered
+    /// on one is told from its seam, and that goes round with the cutter that made it: a drill turned about itself changed
+    /// nothing, and was said to.
+    /// <para>
+    /// It is proved twice. Each such element remembered must be one there is now, turned about that one's own axis: its
+    /// point, the ways it faced, its size and its measure. And the part's box must be as it was, and the mean of its vertices moved
+    /// by just what turning those seams moves it by, so that nothing else changed. Where the part has another way round, and
+    /// was itself turned, its other corners move that mean, and it is said as before.
+    /// </para>
+    /// </summary>
+    private Expectation? Reseamed(Present present)
+    {
+        if (Elements is not { } elements || Mean is not { } mean || present.Mean is not { } meanNow || Shape is not { } box ||
+            Distance(box.Centre, present.Shape.Centre) > Frames.Fine || Distance(box.Size, present.Shape.Size) > Frames.Fine)
+        {
+            return null;
+        }
+
+        var (made, turns) = (elements.ToArray(), new System.Collections.Generic.List<(Ring Ring, double Angle)>());
+        for (var i = 0; i < made.Length; i++)
+        {
+            // Two it could be (a hole and a boss that touch where the point was) say nothing.
+            if (elements[i].Type is "circle" or "cylinder" or "cone" && present.TurnedOf(elements[i]).Take(2).ToList() is [var (j, ring, angle)])
+            {
+                made[i] = elements[i] with { At = present.Element(j).At, Facing = present.Element(j).Facing };
+                turns.Add((ring, angle));
+            }
+        }
+
+        if (turns.Count == 0)
+        {
+            return null;
+        }
+
+        // The rims whose seams may have gone round with them: those on the same axis, a radius at a time, as only the bore of a boss may
+        // have been turned; and every other alike, where a pattern's cutters were all turned.
+        var moves = new System.Collections.Generic.List<double[]>();
+        var rims = present.Rims.ToList();
+        foreach (var (ring, angle) in turns)
+        {
+            foreach (var group in rims.Where(r => r.Ring.On(ring)).GroupBy(r => Math.Round(r.Ring.Radius, 3)).ToList())
+            {
+                moves.Add(Moved(group, angle));
+                rims.RemoveAll(group.Contains);
+            }
+        }
+
+        if (turns.All(t => Math.Abs(t.Angle - turns[0].Angle) < 1e-3) && rims.Where(r => r.Ring.Along(turns[0].Ring)).ToList() is { Count: > 0 } others)
+        {
+            moves.Add(Moved(others, turns[0].Angle));
+        }
+
+        // Each mean is remembered to a ten-thousandth, so their sum is known to as many times that as there are vertices.
+        var slack = present.Vertices * 1e-4 + 1e-5;
+        double[] moved = [.. Enumerable.Range(0, 3).Select(i => present.Vertices * (meanNow[i] - mean[i]))];
+        if (moves.Count > 10 || moves.Any(m => Distance(m, [0, 0, 0]) < 4 * slack))
+        {
+            return null;
+        }
+
+        return Enumerable.Range(1, (1 << moves.Count) - 1).Any(set =>
+            Distance(moved, [.. Enumerable.Range(0, 3).Select(i => Enumerable.Range(0, moves.Count).Where(k => (set >> k & 1) == 1).Sum(k => moves[k][i]))]) <= slack)
+            ? this with { Elements = made } : null;
+
+        // How far some rims' seams have gone, together, since they were the angle back.
+        static double[] Moved(System.Collections.Generic.IEnumerable<(Ring Ring, double[] Seam)> rims, double angle) =>
+            rims.Aggregate(new double[3], (sum, r) => r.Ring.Turned(r.Seam, angle) is var was ? [sum[0] + r.Seam[0] - was[0], sum[1] + r.Seam[1] - was[1], sum[2] + r.Seam[2] - was[2]] : sum);
+    }
+
+    // A closed circle: its middle, its axis and its radius. A round wall's is its rims'.
+    private sealed record Ring(double[] Centre, double[] Axis, double Radius)
+    {
+        private double[] From(double[] p) => [p[0] - Centre[0], p[1] - Centre[1], p[2] - Centre[2]];
+
+        public bool Along(Ring other) => Distance(Cross(Axis, other.Axis), [0, 0, 0]) < 1e-6;
+
+        public bool On(Ring other) => Along(other) && Distance(Cross(From(other.Centre), Axis), [0, 0, 0]) < 1e-5;
+
+        /// <summary>A direction turned about the axis, by an angle in radians.</summary>
+        public double[] Way(double[] v, double angle)
+        {
+            var ((sin, cos), across, along) = (Math.SinCos(angle), Cross(Axis, v), Dot(Axis, v) * (1 - Math.Cos(angle)));
+            return [.. Enumerable.Range(0, 3).Select(i => v[i] * cos + across[i] * sin + Axis[i] * along)];
+        }
+
+        public double[] Turned(double[] p, double angle) => [.. Way(From(p), angle).Zip(Centre, (x, c) => x + c)];
+
+        /// <summary>The angle that turns one point nearest another.</summary>
+        public double Between(double[] from, double[] to) => Math.Atan2(Dot(Axis, Cross(From(from), From(to))), Dot(From(from), From(to)) - Dot(Axis, From(from)) * Dot(Axis, From(to)));
     }
 
     private static string Describe(System.Collections.Generic.IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);
@@ -1078,6 +1173,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         private readonly Lazy<ShapeGraph?> _graph;
         private readonly Lazy<double[]?> _mean;
         private readonly Lazy<Extent> _box;
+        private readonly Lazy<int> _vertices;
+        private readonly Lazy<System.Collections.Generic.IReadOnlyList<(Ring Ring, double[] Seam)>> _rims;
         private readonly System.Collections.Generic.Dictionary<string, Typed> _ofType = [];
         private double[]?[]? _points;
         private Element?[]? _elements;
@@ -1091,6 +1188,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             _graph = new(() => faces || shape.IsEmpty ? null : ShapeGraph.Of(shape.Shape));
             _mean = new(() => MeanOf(shape));
             _box = new(() => Extent.Of(shape.IsEmpty ? null : Boxes.Of(shape).Known));
+            _vertices = new(() => shape.IsEmpty ? 0 : shape.Vertices().Count);
+            _rims = new(() => shape.IsEmpty ? [] : [.. shape.Edges().Select(RimOf).OfType<(Ring, double[])>()]);
         }
 
         public static Measures For(ModelShape shape, bool faces) => (faces ? FacesOf : EdgesOf).GetValue(shape, s => new Measures(s, faces));
@@ -1102,6 +1201,41 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         public double[]? Mean => _mean.Value;
 
         public Shape ShapeOf(int j) => _all.Value[j];
+
+        /// <summary>How many vertices the mean is of.</summary>
+        public int Vertices => _vertices.Value;
+
+        /// <summary>Every closed circle among the shape's edges, each with where it is closed.</summary>
+        public System.Collections.Generic.IReadOnlyList<(Ring Ring, double[] Seam)> Rims => _rims.Value;
+
+        /// <summary>The ring an element is, or is the wall between: null for one that isn't the same all the way round.</summary>
+        public Ring? RingOf(int j)
+        {
+            if (!_faces)
+            {
+                return RimOf(_all.Value[j].As<Edge>())?.Ring;
+            }
+
+            // A wall with nothing cut in it: its edges are two circles on one axis, and the seam, and its area is all there is between them.
+            var face = _all.Value[j].As<Face>();
+            var edges = face.Edges().Where(e => !e.IsSeam(face)).Select(RimOf).ToList();
+            return edges is [{ Ring: var a }, { Ring: var b }] && a.On(b) && Distance(a.Centre, b.Centre) is var h &&
+                   Math.Abs(face.Area - Math.PI * (a.Radius + b.Radius) * Math.Sqrt(h * h + (a.Radius - b.Radius) * (a.Radius - b.Radius))) <= 1e-6 * face.Area ? a : null;
+        }
+
+        private static (Ring Ring, double[] Seam)? RimOf(Edge edge)
+        {
+            if (edge.GeometryKind != GeometryKind.Circle || !edge.TryGetCurve(out var curve, out _) || curve is not Kerf.Geometry.CircleCurve3D circle ||
+                Math.Abs(edge.Length - 2 * Math.PI * circle.Radius) > 1e-6 * edge.Length)
+            {
+                return null;
+            }
+
+            var (frame, seam) = (circle.Circle.Frame, edge.StartPoint());
+            return (new Ring(Xyz(frame.Origin), Unit([frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z]), circle.Radius), Xyz(seam));
+        }
+
+        private static double[] Unit(double[] v) => Expectation.Unit(v);
 
         public int IndexOf(Shape s) => _index.Value.TryGetValue(s, out var j) ? j : -1;
 
@@ -1308,6 +1442,36 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         public Element Element(int j) => j < Count ? _measures!.Element(j) : _own[j - Count];
 
         public Shape? ShapeOf(int j) => j < Count ? _measures!.ShapeOf(j) : null;
+
+        public int Vertices => _measures?.Vertices ?? 0;
+
+        public System.Collections.Generic.IReadOnlyList<(Ring Ring, double[] Seam)> Rims => _measures?.Rims ?? [];
+
+        /// <summary>The elements now that a remembered one is, turned about their own axis: each with its ring, and the angle, in radians, that
+        /// takes it back to where it was remembered.</summary>
+        public System.Collections.Generic.IEnumerable<(int Element, Ring Ring, double Angle)> TurnedOf(Element was)
+        {
+            if (_measures is not { } measures)
+            {
+                yield break;
+            }
+
+            foreach (var j in measures.OfType(was.Type).Index)
+            {
+                // The cheapest first: how far round its axis it must be turned, and whether that takes it there.
+                if (measures.RingOf(j) is not { } ring || ring.Between(measures.Point(j), was.At) is var angle && Distance(ring.Turned(measures.Point(j), angle), was.At) > Frames.Fine)
+                {
+                    continue;
+                }
+
+                var e = measures.Element(j);
+                if (Distance(e.Size, was.Size) <= Frames.Fine && Math.Abs(e.Measure - was.Measure) <= Frames.Fine * (1 + ring.Radius) && e.Facing.Count == was.Facing.Count &&
+                    e.Facing.Select(n => ring.Way(n, angle)).ToList() is var facing && was.Facing.All(n => facing.Any(f => Distance(f, n) <= 1e-3)))
+                {
+                    yield return (j, ring, angle);
+                }
+            }
+        }
 
         private (Expectation Then, Verdict? Verdict)? _last;
         private readonly System.Threading.Lock _gate = new();

@@ -160,6 +160,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   in the message, the Print panel or the print checks, and a face on a hidden body is said to be hidden.
 - **A list of nothing but points** is refused for a STEP as what it is ("2 points and nothing else"), not as empty.
 - **A STEP holds an imported mesh as often as it is shown.** One listed twice, or listed beside itself, was written once, unsaid.
+- **Turning a drill about its own axis is no longer said to change a selection.** The hole's round face and its rims are the same,
+  and only where they are joined goes round.
+- **A half turn or a mirror that puts an outline back exactly** says nothing of a curve given no start, as the curve is where it was.
 
 ## 0.12.0 (not yet released)
 
