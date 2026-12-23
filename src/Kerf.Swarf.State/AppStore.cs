@@ -1554,14 +1554,15 @@ public sealed class AppStore
                     }
                 }
 
-                Publish(finished: true);
-
+                // Said before the results are published as finished, which may finish Idle: whoever waits on Idle (an
+                // assistant's call) must find the fault already raised when it does.
                 // A node begun inside a scope it would inherit, which only the tests' guard throws: a strict store (the
                 // tests') throws it on where the store's work is carried out, so it lands on the test that caused it and no
                 // test that expects an error on the nodes passes with it. Never so in the app, whose guard never throws.
                 if (Strict && e is InheritedScopeException inherited)
                 {
                     _post(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(inherited));
+                    Publish(finished: true);
                     return;
                 }
 
@@ -1572,6 +1573,8 @@ public sealed class AppStore
                 {
                     _post(() => faulted(new SwarfFault(e, FaultDuring.Results, _time.GetUtcNow())));
                 }
+
+                Publish(finished: true);
             }
             finally
             {

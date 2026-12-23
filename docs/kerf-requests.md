@@ -628,6 +628,10 @@ request 85 is #103, 86 #109, 87 #105, 88 #110, 102 #104, 103 #106, 104 #108, 105
 curves #124 (89, 91 to 94, 101, 123, 125), surfaces and thickening #125 (83, 90, 121), STEP and glTF #126 (95, 96), tapers #127
 (124) and solids #128 (84, 97, 98, 100, 107), assemblies #133 (135) and patches #136 (138).*
 
+*Features asked for on 23 December 2026, at the owner's word, each written up in full in Kerf's own repository: names that survive operations #138 (84 in full), a joint
+solver #139 (13), removing, moving and offsetting faces #140, wall thickness and slopes #141 (46), fillets of varying radius and shells of several thicknesses #142, sheet metal
+#143 (after 1.0), text and sketches wrapped onto curved faces #144, and the space a moving solid sweeps through #145.*
+
 ### 139. Patch's surface jumps under a tiny change of its loop
 
 - **What:** a patch that changes smoothly as its loop does, or a warning where it bulges far past its boundary.
