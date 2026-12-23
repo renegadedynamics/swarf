@@ -99,6 +99,75 @@ public sealed class SweepSectionsTests
         }
     }
 
+    private static Node Turned(Node sketch, double degrees) => Node("op.rotate", ("shape", Ref(sketch)), ("axis", AxisOf("Z")), ("angle", new Literal(new NumberValue(degrees, Dimension.Angle))));
+
+    [Theory]
+    [InlineData(20, 4, 80, 20, 4, "80°", "78% larger")] // through a square, for a bar of 4 by 20
+    [InlineData(20, 4, 80, 30, 6, "80°", "larger")] // and grown on the way
+    [InlineData(20, 4, 90, 20, 4, "90°", "80% larger")]
+    [InlineData(20, 4, -80, 20, 4, "80°", "78% larger")]
+    [InlineData(10, 10, 45, 10, 10, "45°", "15% smaller")] // drawn in, as a straight blend of a turn is
+    [InlineData(10, 8, 30, 10, 8, "30°", "7% smaller")]
+    [InlineData(20, 4, 20, 20, 4, null, null)] // 3%, within what a sweep may stray unsaid
+    [InlineData(10, 10, 90, 10, 10, null, null)] // the same square
+    [InlineData(10, 10, 0, 30, 2, null, null)] // another shape, not a turn: larger between, as any blend of the two is
+    [InlineData(20, 4, 0, 24, 6, null, null)]
+    public async Task A_section_turned_far_in_one_step_says_the_sweep_doesnt_turn_with_it(double w, double h, double turned, double w2, double h2, string? by, string? swells)
+    {
+        var (one, flat, path) = (Rect(w, h), Rect(w2, h2), Straight(60));
+        var two = Turned(flat, turned);
+        var end = At(two, 60);
+        var (put, left) = (Listed(two), Listed(end));
+        foreach (var nodes in new Node[][]
+                 {
+                     [one, flat, path, put, Swept(path, one, ("sections", Ref(put)))],
+                     [one, flat, two, path, left, Swept(path, one, ("sections", Ref(left)), ("profile", Choice("where-it-is")))],
+                 })
+        {
+            var said = (await Made(double.NaN, nodes)).Warnings;
+            if (by is null)
+            {
+                Assert.Empty(said);
+                continue;
+            }
+
+            var warned = Assert.Single(said);
+            Assert.Equal("swarf.sweep-strays", warned.Code);
+            Assert.Contains($"Section 2 is turned about {by} from section 1", warned.Message, StringComparison.Ordinal);
+            Assert.Contains(swells!, warned.Message, StringComparison.Ordinal);
+            Assert.Contains("15°", warned.Try, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Each_step_of_a_twist_is_judged_and_a_twist_in_small_steps_says_nothing()
+    {
+        var (bar, path) = (Rect(20, 4), Straight(60));
+        async Task<IReadOnlyList<string>> Said(params double[] turns)
+        {
+            var items = turns.Select(t => Turned(bar, t)).ToArray();
+            var list = Listed(items);
+            return [.. (await Made(double.NaN, bar, path, list, Swept(path, bar, ("sections", Ref(list))))).Warnings.Select(w => w.Message)];
+        }
+
+        Assert.Empty(await Said(15, 30, 45, 60, 75));
+        Assert.Collection(await Said(80, 160), m => Assert.StartsWith("Section 2 is turned", m, StringComparison.Ordinal), m => Assert.StartsWith("Section 3 is turned", m, StringComparison.Ordinal));
+        Assert.StartsWith("Section 3 is turned about 80° from section 2", Assert.Single(await Said(0, 80)), StringComparison.Ordinal);
+
+        // Drawn wide and then tall, it is the same as turned a quarter, and swells through the same square: said, as either may be meant.
+        var tall = Listed(Rect(4, 20));
+        Assert.StartsWith("Section 2 is turned about 90° from section 1",
+            Assert.Single((await Made(double.NaN, bar, path, tall, Swept(path, bar, ("sections", Ref(tall))))).Warnings).Message, StringComparison.Ordinal);
+
+        // A slot through a round bar, turned: the outside is the same all the way, and the hole isn't.
+        var (disc, slot) = (Disc(15), Rect(20, 4));
+        var holed = Holed(disc, slot);
+        var turned = Turned(holed, 80);
+        var last = Listed(turned);
+        var said = Assert.Single((await Made(double.NaN, disc, slot, holed, path, last, Swept(path, holed, ("sections", Ref(last))))).Warnings);
+        Assert.StartsWith("A hole in section 2 is turned about 80°", said.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Sections_are_in_the_lists_order_evenly_along_the_path_and_the_last_at_its_end()
     {
@@ -351,7 +420,6 @@ public sealed class SweepSectionsTests
         }
 
         await Quiet(Rect(20, 20), Disc(10), Rect(20, 20));
-        await Quiet(Rect(20, 4), Rect(4, 20));
         Assert.Equal(1, (await Quiet(Beam(0.5), Beam(0.5), Beam(0.5), Beam(0.5))).Volume / (30 * (320 + 32 * 0.5)), 6);
         Assert.Equal(1, (await Quiet(Beam(0.5), Beam(1), Beam(1.5))).Volume / (30 * (320 + 32)), 6);
     }
