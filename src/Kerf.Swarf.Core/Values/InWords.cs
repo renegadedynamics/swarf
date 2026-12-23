@@ -135,13 +135,14 @@ public static partial class InWords
     internal static IReadOnlyList<Piece> Pieces(string words) =>
         [.. Read(words).Select(p => p.Figure is { } f ? new Piece(f.Text, f.Millimetres, f.Places, f.Up, f.Alone) : new Piece(p.Text))];
 
-    /// <summary>The message those pieces were, or null where one isn't a piece of any: a length that isn't finite, or marked as nothing is.</summary>
+    /// <summary>The message those pieces were, or null where one isn't a piece of any: a length that isn't finite, or
+    /// marked as nothing is, or whose figure isn't it rounded (<see cref="Reads"/>).</summary>
     internal static string? Joined(IEnumerable<Piece> pieces)
     {
         var words = new StringBuilder();
         foreach (var p in pieces)
         {
-            if (p.Text.AsSpan().IndexOfAny(Open, Beside, Close) >= 0 || p.Places is < 0 or > 15 || p.Alone is < 0 or > Quoting || p.Millimetres is { } given && !double.IsFinite(given))
+            if (p.Text.AsSpan().IndexOfAny(Open, Beside, Close) >= 0 || p.Places is < 0 or > 15 || p.Alone is < 0 or > Quoting || p.Millimetres is { } given && !Reads(p, given))
             {
                 return null;
             }
@@ -150,6 +151,30 @@ public static partial class InWords
         }
 
         return words.ToString();
+    }
+
+    // Whether a figure reads as its length does, rounded to its places: in millimetres one is shown and in any other unit the
+    // other, so two that differ would say two things. One rounded a way may be up to a whole last place off, one to the nearest a half.
+    private static bool Reads(Piece p, double mm)
+    {
+        if (p.Alone is Typed or Quoting)
+        {
+            return mm == 0; // no length: Kept so
+        }
+
+        var (figure, size) = (p.Text, 1.0);
+        if (p.Alone == Included)
+        {
+            if (p.Text.Split(' ') is not [var number, var key] || NumberUnit.Find(key) is not { Dimension: Dimension.Length } unit)
+            {
+                return double.IsFinite(mm); // "a metre"
+            }
+
+            (figure, size) = (number, unit.Size);
+        }
+
+        return double.IsFinite(mm) && double.TryParse(figure, NumberStyles.Float, CultureInfo.InvariantCulture, out var read) &&
+            Math.Abs(read - mm / size) <= Math.Pow(10, -p.Places) * (p.Up is null ? 0.5 : 1) + 1e-9 * Math.Max(1e-6, Math.Abs(read));
     }
 
     /// <summary>A message in a document's unit.</summary>

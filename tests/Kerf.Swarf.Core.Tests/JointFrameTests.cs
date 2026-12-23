@@ -630,7 +630,7 @@ public sealed class JointFrameTests
         Assert.Equal(figures, GraphFile.Read(doubting)[new NodeId("hinge")].Taken!.Expect!.Framed!.Doubt);
         Assert.Equal(doubting, GraphFile.Write(GraphFile.Read(doubting)));
         Assert.Contains("Doubt = \"It was 0.33 mm × 25.4 mm, at (-5, 0)", CSharpExport.Export(GraphFile.Read(doubting)), StringComparison.Ordinal);
-        foreach (var (was, wrong) in new[] { ("\"places\": 2", "\"places\": -1"), ("\"places\": 2", "\"digits\": 2"), ("\"round\": \"up\"", "\"round\": \"off\""), ("\"as\": 1", "\"as\": 9"), ("\"mm\": 25.4", "\"mm\": 1e999"), ("\"It was \"", "4"), ("\"It was \"", "\"It was \uFDD0\"") })
+        foreach (var (was, wrong) in new[] { ("\"places\": 2", "\"places\": -1"), ("\"places\": 2", "\"digits\": 2"), ("\"round\": \"up\"", "\"round\": \"off\""), ("\"as\": 1", "\"as\": 9"), ("\"mm\": 25.4", "\"mm\": 1e999"), ("\"mm\": 25.4", "\"mm\": 500"), ("\"figure\": \"0.33\"", "\"figure\": \"0.34\""), ("\"figure\": \"0.33\"", "\"figure\": \"a third\""), ("\"It was \"", "4"), ("\"It was \"", "\"It was \uFDD0\"") })
         {
             Assert.Contains(was, doubting);
             Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(doubting.Replace(was, wrong, StringComparison.Ordinal)));
