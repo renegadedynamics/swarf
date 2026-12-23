@@ -1817,6 +1817,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 return s;
             }
 
+            // The way of an edge or a face given for an axis (AxisWays) is known by the graph the call found, which is worked out, and by
+            // none of those its commands make on the way: so it is written in here, for the call as a whole.
+            a = a with { Graph = AxisWays.Filled(s, a.Graph, Registry) };
+
             // A call is several commands: a new Hole is made with its default size, then given the one asked for. A row
             // copied in on the way that nothing names at the end isn't the call's (D18); one the table tool set is.
             if (!rows)
