@@ -87,6 +87,40 @@ public sealed class AssemblyExportTests
     }
 
     [Fact]
+    public async Task Every_name_in_a_STEP_is_one_things_only_a_parts_bodies_too()
+    {
+        // A part of two solids, whose bodies are named after it, and others called as those bodies are, before it and after.
+        var other = Assembled.Box("other", 5, 5, 5);
+        foreach (var first in new[] { false, true })
+        {
+            var (twins, clash) = (Assembled.Part("pair", Pair), Assembled.Part("pair, body 1 of 2", Tray, Assembled.At(0, 90, 0)));
+            var s = await Assembled.Evaluated(Graph.Of(Tray, other, Pin, Second, Away, Pair, Assembled.Assembly("box",
+                [.. first ? new[] { clash, twins } : [twins, clash], Assembled.Part("PAIR", other, Assembled.At(0, 0, 90))])));
+            var file = Write(s, ShapeFormat.Step);
+            var back = Read(file);
+            var names = back.Children.SelectMany(c => c is Assembly { Children: { Count: > 0 } inside } ? [c.Label, .. inside.Select(i => i.Label)] : new[] { c.Label }).ToList();
+            Assert.Equal(5, names.Count);
+            Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.Contains(file.Warnings, w => w.Code == AssemblyExport.StepNames && w.Message.Contains("something else in the file has", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task What_a_STEP_says_of_many_parts_alike_names_a_few_and_counts_the_rest()
+    {
+        var pins = Enumerable.Range(1, 200).Select(i => Assembled.Part($"pin {i}", Pin, Assembled.At(4 * i, 0, 0))).ToArray();
+        var said = Assert.Single(Write(await Assembled.Evaluated(Graph.Of(Pin, Assembled.Assembly("box", pins))), ShapeFormat.Step).Warnings, w => w.Code == AssemblyExport.StepNames);
+        Assert.StartsWith("pin 1, pin 2, pin 3 and 197 more are all written as hinge pin", said.Message);
+
+        // Many shapes, each placed twice.
+        var shapes = Enumerable.Range(1, 9).Select(i => Assembled.Box($"plate {i}", 5 + i, 5, 5)).ToArray();
+        var parts = shapes.SelectMany((n, i) => new[] { Assembled.Part($"a{i}", n, Assembled.At(0, 20 * i, 0)), Assembled.Part($"b{i}", n, Assembled.At(40, 20 * i, 0)) });
+        said = Assert.Single(Write(await Assembled.Evaluated(Graph.Of([.. shapes, Assembled.Assembly("box", [.. parts])])), ShapeFormat.Step).Warnings, w => w.Code == AssemblyExport.StepNames);
+        Assert.Contains("written as plate 3; and 6 more shapes likewise", said.Message);
+        Assert.True(said.Message.Length < 300, said.Message);
+    }
+
+    [Fact]
     public async Task A_3MF_has_an_object_for_each_part_and_a_glTF_a_node_named_and_coloured_as_the_view_shows_them()
     {
         var s = await Assembled.Evaluated(Model(out _));

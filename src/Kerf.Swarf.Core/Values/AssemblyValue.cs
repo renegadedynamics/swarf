@@ -161,9 +161,12 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
     /// <summary>A count of parts, in words.</summary>
     public static string Count(int parts) => parts switch { 0 => "no parts", 1 => "1 part", _ => $"{parts} parts" };
 
-    /// <summary>Names in words: "a", "a and b", "a, b and c".</summary>
+    private const int ManyNames = 6;
+
+    /// <summary>Names in words: "a", "a and b", "a, b and c"; of many, the first few and how many more, as two hundred bolts are no sentence.</summary>
     public static string Listed(IEnumerable<string> names) =>
-        names.ToList() is { Count: > 1 } several ? $"{string.Join(", ", several.Take(several.Count - 1))} and {several[^1]}" : string.Concat(names);
+        names.ToList() is { Count: > ManyNames } many ? $"{string.Join(", ", many.Take(3))} and {many.Count - 3} more"
+        : names.ToList() is { Count: > 1 } several ? $"{string.Join(", ", several.Take(several.Count - 1))} and {several[^1]}" : string.Concat(names);
 
     /// <summary>Whether a value is an assembly, or holds one: a list with one in it, however deep, or a group whose shape is.</summary>
     public static bool Holds(Value? value) => value switch

@@ -289,6 +289,46 @@ public sealed class AssemblyTests
         Assert.Null(await Said([lid, pin, Node("op.mirror", ("shape", Ref(lid)), ("plane", PlaneOf("YZ", 40))).Named("mirrored"), Assembly("box", a, b)], a.Id));
     }
 
+    /// <summary>An If, a Switch or a loop that works on the shape gives it as its blocks changed it, so it is a later step too; what is in the
+    /// block works on what the block does, and never warns of the block it is in.</summary>
+    [Theory]
+    [InlineData(Flow.If)]
+    [InlineData(Flow.Switch)]
+    [InlineData(Flow.Repeat)]
+    [InlineData(Flow.While)]
+    [InlineData(Flow.Until)]
+    public async Task A_part_of_a_shape_an_if_or_a_loop_works_on_after_it_is_warned_of(string flow)
+    {
+        var lid = Node("part.box").Named("lid");
+        Node Working(params Node[] inside)
+        {
+            var node = Node(flow, flow switch
+            {
+                Flow.Repeat => [("from", Ref(lid)), ("count", Plain(1))],
+                Flow.Switch => [("from", Ref(lid)), ("value", Plain(1))],
+                Flow.If => [("from", Ref(lid)), ("condition", new Literal(new BooleanValue(true)))],
+                _ => [("from", Ref(lid)), ("limit", Plain(5))],
+            }).Named("worked");
+            // A While none of whose passes run, and an Until that ends after one.
+            return node.WithBlocks([.. Flow.BlocksOf(flow).Select(b => b == "condition" ? Block.Of(b, Node("value.boolean", ("value", new Literal(new BooleanValue(flow == Flow.Until)))))
+                : b == "else" ? Block.Of(b) : Block.Of(b, [.. inside.Select(n => n.Operation == "op.move" ? n.WithArgument("shape", Ref(node)) : n)]))]);
+        }
+
+        var worked = Working(Node("op.move", ("shape", Ref(lid)), ("by", Vector(0, 0, 1))).Named("raised"));
+        var (a, again) = (Part("a", Ref(lid)), Part("b", Ref(worked)));
+        var results = await Run(Graph.Of(lid, worked, Assembly("box", a)));
+        var said = Assert.Single(Assert.IsType<PlacedValue>(results[a.Id]).Warnings, w => w.Code == BuiltIn.LaterShape);
+        Assert.Equal("It places lid as it was before a later step, worked, which may change it.", said.Message);
+
+        // What it gives, placed: the step in its block is how it is made, not a later one.
+        results = await Run(Graph.Of(lid, worked, Assembly("box", again)));
+        Assert.DoesNotContain(Assert.IsType<PlacedValue>(results[again.Id]).Warnings, w => w.Code == BuiltIn.LaterShape);
+
+        // The assembly made in the block, of the shape the block works on.
+        var inside = Part("c", Ref(lid));
+        Assert.Null(AssemblyShapes.Later(Graph.Of(lid, Working(Assembly("box", inside))), Kerf.Swarf.Core.Operations.Registry.Default, inside.Id));
+    }
+
     // ----- Its numbers
 
     [Fact]

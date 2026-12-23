@@ -1597,7 +1597,9 @@ public sealed class Evaluator
                         Warnings =
                         [
                             .. value.Warnings,
-                            new Notice(BuiltIn.LaterShape, $"It places {called} as it was before a later step, {step}, changed it.")
+                            new Notice(BuiltIn.LaterShape, Flow.TakesFrom(later.Operation)
+                                ? $"It places {called} as it was before a later step, {step}, which may change it." // an If's branch isn't always taken
+                                : $"It places {called} as it was before a later step, {step}, changed it.")
                             {
                                 Try = $"Give its Shape {step}, to place {called} as it is now. Or place both, each in a part, if both are meant.",
                             },

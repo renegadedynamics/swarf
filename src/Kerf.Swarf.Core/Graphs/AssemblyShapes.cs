@@ -34,7 +34,7 @@ public static class AssemblyShapes
     /// The latest step that changed the shape a part places, where no part of its assembly places any that did: the part then shows the
     /// shape as it was before it, which is rarely meant (a lid placed, and the lid with its holes not). A step changes a shape where its
     /// result carries it on (<see cref="HandingOn.BaseOf"/>): a Fillet of it, a Cut from it, a Hole in it. Not one that takes it as a tool,
-    /// or reads it to make something else; nor a Mirror or a Pattern (<see cref="Operation.Copies"/>) or a call of a function, whose results
+    /// or reads it to make something else; an If, a Switch or a loop that works on it may change it, and counts; nor a Mirror or a Pattern (<see cref="Operation.Copies"/>) or a call of a function, whose results
     /// are other shapes; nor a step that is off. A Move or a Rotate alone counts only above the assembly, where it may have been meant to put the
     /// part in its place; below it, it is another use of the shape (laid flat to print). Both placed is a choice, so nothing is said.
     /// </summary>
@@ -51,6 +51,12 @@ public static class AssemblyShapes
         {
             foreach (var step in steps.GetValueOrDefault(from) ?? [])
             {
+                // The If or loop the part is itself in: what it gives is made of the part, not a later one of its shape.
+                if (place.Owners.Any(o => o.Owner.Id == step.Node.Id))
+                {
+                    continue;
+                }
+
                 if (!found.TryGetValue(step.Node.Id, out var known) || known.Moved && !(moved && step.Moved))
                 {
                     found[step.Node.Id] = step with { Moved = moved && step.Moved };
@@ -86,8 +92,15 @@ public static class AssemblyShapes
         foreach (var node in graph.EveryNode())
         {
             at++;
-            if (off.ContainsKey(node.Id) || registry.Find(node.Operation) is not { Copies: false } operation || Flow.HasBlocks(operation) ||
+            // An If, a Switch or a loop works on its From, so what it gives is that shape as its blocks changed it.
+            if (off.ContainsKey(node.Id) || registry.Find(node.Operation) is not { Copies: false } operation || Flow.HasBlocks(operation) && !Flow.TakesFrom(operation.Id) ||
                 HandingOn.BaseOf(graph, registry, node) is not (_, var @base) || HandingOn.Resolve(graph, @base) is not { Left.Count: 0 } reached)
+            {
+                continue;
+            }
+
+            // Inside such a block its own reference means what the block works on: a step there makes the node's result, never changes it.
+            if (graph.Find(reached.Target)?.Node is { } around && Flow.TakesFrom(around.Operation) && graph.Find(node.Id)!.Owners.Any(o => o.Owner.Id == reached.Target))
             {
                 continue;
             }

@@ -120,22 +120,27 @@ public static class AssemblyExport
         var assembly = target.Assembly ?? throw new InvalidOperationException("Only an assembly is written as one.");
         // Parts of one kind are written as one: the same shape in the same colour, with the same solids of it hidden.
         var kinds = assembly.Parts.GroupBy(p => (p.Kind, p.Colour, Solids: string.Join(",", p.Solids))).ToList();
-        var (named, changed, shared) = (new Dictionary<object, string>(), new List<string>(), new List<string>());
+        var (shapes, changed, shared) = (new Dictionary<object, ModelShape>(), new List<string>(), new List<string>());
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { assembly.Name };
         foreach (var kind in kinds)
         {
             var parts = kind.ToList();
             var wanted = parts.Count == 1 ? parts[0].Name : parts[0].ShapeName ?? parts[0].Name;
-            var name = wanted;
-            for (var n = 2; !taken.Add(name); n++)
+            // A part of several solids is written with each as a child, whose names are as much in the file as its own.
+            var drawn = Drawn(parts[0], target, format, notes);
+            var (name, bodies) = (wanted, BodiesOf(parts[0], drawn, wanted));
+            for (var n = 2; taken.Contains(name) || bodies.Any(taken.Contains); n++)
             {
                 name = $"{wanted} {n}";
+                bodies = BodiesOf(parts[0], drawn, name);
             }
 
-            named[kind.Key] = name;
+            taken.Add(name);
+            taken.UnionWith(bodies);
+            shapes[kind.Key] = Named(parts[0], drawn, name, bodies);
             if (name != wanted)
             {
-                changed.Add($"{AssemblyValue.Listed(parts.Select(p => p.Name))} {(parts.Count == 1 ? "is" : "are")} written as {name}, as something else in the file is called {wanted}");
+                changed.Add($"{AssemblyValue.Listed(parts.Select(p => p.Name))} {(parts.Count == 1 ? "is" : "are")} written as {name}, as something else in the file has {(bodies.Count > 0 ? "its name, or one of its bodies'" : $"the name {wanted}")}");
             }
             else if (parts.Count > 1)
             {
@@ -145,7 +150,7 @@ public static class AssemblyExport
 
         if (format == ShapeFormat.Step && shared.Count > 0)
         {
-            notes.Add(new Notice(StepNames, $"{string.Join("; ", shared)}: a STEP names a shape, not each place it is used in.")
+            notes.Add(new Notice(StepNames, $"{Few(shared)}: a STEP names a shape, not each place it is used in.")
             {
                 Try = "Give each part a colour of its own to have it written by its own name, as a shape apart.",
             });
@@ -153,30 +158,57 @@ public static class AssemblyExport
 
         if (format == ShapeFormat.Step && changed.Count > 0)
         {
-            notes.Add(new Notice(StepNames, $"{string.Join("; ", changed)}: another program could take two things of one name for one thing."));
+            notes.Add(new Notice(StepNames, $"{Few(changed)}: another program could take two things of one name for one thing."));
         }
 
-        var shapes = kinds.ToDictionary(k => (object)k.Key, k => ShapeOf(k.First(), named[k.Key], target, format, notes));
         return new Assembly(assembly.Parts.Select(p => p.Placed.Place * shapes[(p.Kind, p.Colour, Solids: string.Join(",", p.Solids))]), assembly.Name);
     }
 
-    // A kind's shape as it was drawn, named and coloured.
-    private static ModelShape ShapeOf(ExportPart part, string name, ExportTarget target, ShapeFormat format, List<Notice> notes)
+    // Of many kinds, the first few said and the rest counted: a note is read, and two hundred lines of it aren't.
+    private static string Few(List<string> said) => said.Count <= 4 ? string.Join("; ", said) : $"{string.Join("; ", said.Take(3))}; and {said.Count - 3} more shapes likewise";
+
+    // What a part's solids are called in the file, those of it that are written; none for a part of one. Two its own file gave one name are told apart.
+    private static IReadOnlyList<string> BodiesOf(ExportPart part, Part drawn, string name)
     {
-        var colour = PartColours.Read(part.Colour) is var (red, green, blue) ? new Kerf.Color(red, green, blue) : (Kerf.Color?)null;
-        Part drawn;
+        var of = drawn.Solids().Count;
+        if (of <= 1)
+        {
+            return [];
+        }
+
+        var own = (part.Placed.Shape as PartValue)?.BodyNames;
+        var (names, used) = (new List<string>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        foreach (var i in Written(part, of))
+        {
+            var wanted = ShapeExport.BodyName(name, i, of, own?.Count == of ? own[i] : null);
+            var body = wanted;
+            for (var n = 2; !used.Add(body); n++)
+            {
+                body = $"{wanted} {n}";
+            }
+
+            names.Add(body);
+        }
+
+        return names;
+    }
+
+    // Which solids of a part are written: a mesh's all, as it is hidden whole.
+    private static IEnumerable<int> Written(ExportPart part, int of) => part.Placed.Shape is MeshValue ? Enumerable.Range(0, of) : part.Solids;
+
+    // A kind's shape as it was drawn; a mesh as the solid it is taken as.
+    private static Part Drawn(ExportPart part, ExportTarget target, ShapeFormat format, List<Notice> notes)
+    {
         switch (part.Placed.Shape)
         {
             case PartValue solid:
-                drawn = solid.Part;
-                break;
+                return solid.Part;
             case MeshValue mesh:
                 switch (Imports.MeshTaken.Of(mesh, $"\"{part.Name}\"", format == ShapeFormat.Brep ? "A BREP file" : "A STEP file"))
                 {
                     case PartValue made:
                         notes.AddRange(made.Warnings.Where(w => !w.Note));
-                        drawn = made.Part;
-                        break;
+                        return made.Part;
                     case ErrorValue error:
                         throw new ShapeExportException($"{target.What} can't be written as {(format == ShapeFormat.Brep ? "BREP" : "STEP")}. {error.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
                         {
@@ -186,11 +218,15 @@ public static class AssemblyExport
                         throw new InvalidOperationException("A mesh is taken as a solid or refused.");
                 }
 
-                break;
             default:
                 throw new InvalidOperationException($"A part places a solid or a mesh, not {part.Placed.Shape.Kind}.");
         }
+    }
 
+    // A kind's shape, named and coloured.
+    private static ModelShape Named(ExportPart part, Part drawn, string name, IReadOnlyList<string> bodies)
+    {
+        var colour = PartColours.Read(part.Colour) is var (red, green, blue) ? new Kerf.Color(red, green, blue) : (Kerf.Color?)null;
         var solids = drawn.Solids();
         if (solids.Count <= 1)
         {
@@ -199,9 +235,7 @@ public static class AssemblyExport
 
         // Each solid is a child of its own, so its name is in the file as well as the part's. Kerf writes the colour of a part of several
         // solids on each, but gives none when it reads such a part back (0.12.1); a child's it does.
-        var names = (part.Placed.Shape as PartValue)?.BodyNames;
-        var written = part.Placed.Shape is MeshValue ? Enumerable.Range(0, solids.Count) : part.Solids;
-        return new Assembly(written.Select(i => Look(new Part((Shape)solids[i]), ShapeExport.BodyName(name, i, solids.Count, names?.Count == solids.Count ? names[i] : null), colour)), name);
+        return new Assembly(Written(part, solids.Count).Zip(bodies, (i, called) => Look(new Part((Shape)solids[i]), called, colour)), name);
     }
 
     private static ModelShape Look(Part part, string name, Kerf.Color? colour) => colour is { } c ? part.WithLabel(name).WithColor(c) : part.WithLabel(name);
