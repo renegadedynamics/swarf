@@ -764,6 +764,30 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         Edit(s =>
         {
+            var notes = _notes.Count;
+            try
+            {
+                return Made(s, atEnd: false);
+            }
+            catch (AssistException) when (into is null && after is null && s.Graph.Nodes is [.., var last] && last.Operation != Flow.Assembly)
+            {
+                // With no place said it goes above an assembly that is the model (WorksOn). Where it is to use something made after that, it goes at the end.
+                _notes.RemoveRange(notes, _notes.Count - notes);
+                try
+                {
+                    return Made(s, atEnd: true);
+                }
+                catch (AssistException)
+                {
+                    // Not for its place, then: what was wrong first is what is said.
+                }
+
+                throw;
+            }
+        });
+
+        AppState Made(AppState s, bool atEnd)
+        {
             AppState a;
             if (into is { } block)
             {
@@ -771,7 +795,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 {
                     var function = Addresses.FunctionNamed(s.Graph, block.TrimEnd(':')) ??
                                    throw new AssistException($"There is no function \"{block.TrimEnd(':')}\".");
-                    a = Commands.AddNode(s with { Editing = function.Id, Selected = null }, Registry, op.Id, settle: false);
+                    a = Commands.AddNode(s with { Editing = function.Id, Selected = null }, Registry, op.Id, settle: false, given: Given);
                 }
                 else
                 {
@@ -784,11 +808,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 // After a node in a function's body, that body is what is being edited: the new node goes there, and is
                 // the one selected afterwards (with the graph being edited, the selection would fall back to its last node).
                 var at = Addresses.Find(s.Graph, a1);
-                a = Commands.AddNode(s with { Selected = at, Editing = Tree.FunctionOf(s.Graph, at)?.Id }, Registry, op.Id, settle: false);
+                a = Commands.AddNode(s with { Selected = at, Editing = Tree.FunctionOf(s.Graph, at)?.Id }, Registry, op.Id, settle: false, given: Given, after: true);
             }
             else
             {
-                a = Commands.AddNode(s with { Selected = null, Editing = null }, Registry, op.Id, settle: false);
+                a = Commands.AddNode(s with { Selected = atEnd ? s.Graph.Nodes[^1].Id : null, Editing = null }, Registry, op.Id, settle: false, given: Given, after: atEnd);
             }
 
             // Never on to another node where the add didn't happen (the net under every edit refused it, or there was
@@ -816,7 +840,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             // rule 3): last, so it is the base given that is followed, not the one a new node would have guessed.
             a = Commands.TakePlace(a, Registry, added.Value);
             return a with { Editing = s.Editing, Selection = s.Selection };
-        });
+        }
 
         // A node named along the way, so that a row can name it (C7), is said: the new node's own guesses (a Cut's
         // target, two nodes up) and the nodes it took the place of name nodes as well as the references given.

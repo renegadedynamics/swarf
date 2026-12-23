@@ -218,10 +218,11 @@ public static partial class Commands
     /// build in, the body, then the tool, then Cut. The rest are the parameters' defaults; and a flow node's blocks.
     /// What nothing above fits is left missing, and the node says what it needs.
     /// </summary>
-    private static Node NewNode(AppState s, Registry registry, Operation op, Spot spot)
+    private static Node NewNode(AppState s, Registry registry, Operation op, Spot spot, WorksOn? works = null)
     {
         var graph = s.Graph;
-        var lead = Chains.Lead(graph, registry, op, spot);
+        // Where what it works on is said (a part's shape), that or nothing: never the next that fits.
+        var lead = works?.On is not { } only ? Chains.Lead(graph, registry, op, spot) : WorksOn.Fits(op, only.Gives) ? only : null;
         var arguments = new List<(string Name, Argument Argument)>();
         // A closed shape is a profile, never a path (a Sweep after a sketch of faces): it fills the profile, and the lead is
         // left for the maker, saying what it needs.
@@ -231,6 +232,20 @@ public static partial class Commands
         {
             arguments.Add((profile.Name, lead!.Reference));
             lead = null;
+        }
+        else if (lead is null && works?.On is { } shape)
+        {
+            if (WorksOn.GivenPicks(op, works.Picked))
+            {
+                // The edges or faces picked on it, for a lead that takes those and not the shape (a Sweep's path): the choice of them follows.
+                profile = op.Lead!;
+                arguments.Add((profile.Name, Selectors.Make(Selectors.Selecting(works.Picked!.Value), null, shape.Reference)));
+            }
+            else if (WorksOn.BaseBesideLead(op) is { } body && body.Accepts(shape.Gives))
+            {
+                profile = body;
+                arguments.Add((body.Name, shape.Reference)); // a Hole's target, its place still to say
+            }
         }
 
         foreach (var p in op.Parameters)
@@ -404,40 +419,45 @@ public static partial class Commands
     /// <param name="settle">Whether the node takes its base's place for everything below it now. An assistant sets
     /// its arguments first, and then calls <see cref="TakePlace"/>.</param>
     /// <param name="stem">What a name made for the node starts with, in place of its operation's.</param>
-    public static AppState AddNode(AppState s, Registry registry, string operation, bool settle = true, string? stem = null)
+    /// <param name="given">Which inputs the caller sets itself after the add (an assistant), by name.</param>
+    /// <param name="after">Whether the caller asked for it after the selected node in words (an assistant), which an assembly too then has it after.</param>
+    public static AppState AddNode(AppState s, Registry registry, string operation, bool settle = true, string? stem = null, Func<string, bool>? given = null, bool after = false)
     {
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
-        // With an assembly or a part selected, a part goes in that assembly; anything an assembly doesn't hold goes just before
-        // it, where its parts can place it (Flow.Misplaced).
-        if (AssemblyHere(s) is { } assembly)
+        if (op.Id == Flow.Part)
         {
-            if (op.Id == Flow.Part && assembly.Node.Id == s.Selected)
+            // A part goes in the assembly selected, or beside the part selected.
+            if (AssemblyHere(s) is not { } assembly)
+            {
+                return s with { Refusal = NoAssembly };
+            }
+
+            if (assembly.Node.Id == s.Selected)
             {
                 return AddInto(s, registry, operation, assembly.Node.Id, Flow.BlocksOf(Flow.Assembly)[0], settle, stem);
             }
-
-            if (assembly.Node.Id != s.Selected && Flow.Misplaced(op, Flow.Assembly) is not null)
-            {
-                // What works on a solid works on the selected part's shape, after the node that makes it.
-                if (PartPicks.IsPart(s, s.Selected!.Value) && s.ResultOf(s.Selected.Value) is PlacedValue && WorksOnAPart(registry, operation))
-                {
-                    return PartPicks.Shape(s, s.Selected.Value) is { } made ? AddNode(Select(s, made.Node), registry, operation, settle, stem)
-                        : s with { Refusal = PartPicks.Refusal(PartPicks.Problem(s, s.Selected.Value)) };
-                }
-
-                var before = NewNode(s, registry, op, Spot.Above(assembly));
-                return Added(s, registry, s.Graph.InsertBefore(assembly.Node.Id, before), before, settle, stem);
-            }
         }
-        else if (op.Id == Flow.Part)
+
+        // What it works on, where a part or an assembly has a say in it.
+        var works = WorksOn.For(s, registry, op, given, after);
+        if (works.Refusal is { } refused)
         {
-            return s with { Refusal = NoAssembly };
+            return s with { Refusal = refused };
+        }
+
+        s = works.State;
+        if (works.Above is { } above)
+        {
+            var before = NewNode(s, registry, op, Spot.Above(above));
+            var put = Added(s, registry, s.Graph.InsertBefore(above.Node.Id, before), before, settle, stem);
+            // Where it went is what a maker means by it, and that no part places it yet is the next step, not something to be told.
+            return put.Told is { } told && (told with { Unused = [.. told.Unused.Where(id => id != before.Id)] }) is var rest ? put with { Told = rest.Any ? rest : null } : put;
         }
 
         // With several selected, below the last of them (Below).
         if (Below(s) is { } place)
         {
-            var node = NewNode(s, registry, op, Spot.AfterNode(place));
+            var node = NewNode(s, registry, op, Spot.AfterNode(place), works);
             return Added(s, registry, s.Graph.InsertAfter(place.Node.Id, node), node, settle, stem);
         }
 
@@ -447,10 +467,12 @@ public static partial class Commands
         return Added(s, registry, graph, added, settle, stem);
     }
 
-    /// <summary>Whether an operation, added with a part of an assembly selected, works on that part's shape: it leads with a solid, or with
-    /// the edges or faces of one (a Fillet). Not one that leads with a sketch, as the nearest above the assembly is meant.</summary>
-    public static bool WorksOnAPart(Registry registry, string operation) =>
-        operation != Flow.Part && registry.Find(operation)?.Lead is { } lead && (lead.Kind == ValueKind.Part || Chain.IsSelection(lead.Kind) || lead.AlsoAccepts.Contains(ValueKind.Part));
+    /// <summary>Adds a node of an operation as the palette does (<see cref="AddNode"/>), and begins choosing its edges or faces where it needs them, the
+    /// picks made before it kept where they are on what it works on (<see cref="WorksOn"/>).</summary>
+    public static AppState AddOn(AppState s, Registry registry, string operation, Choose.Search? search = null) =>
+        OperationOf(s.Graph, registry, operation) is { } op && WorksOn.For(s, registry, op) is { Refusal: null } on
+            ? Choose.Added(on.State, AddNode(s, registry, operation), registry, search)
+            : AddNode(s, registry, operation);
 
     /// <summary>Why a part can't be added: there is no assembly there to put it in.</summary>
     public const string NoAssembly = "Nothing was added: a part goes in an assembly. Select an assembly, or add one first.";
@@ -745,7 +767,12 @@ public static partial class Commands
     // A new sketch just added (selected in `added`) given a starter's drawing, and named for its shape.
     private static AppState Starting(AppState s, AppState added, string kind, int sides)
     {
-        if (ReferenceEquals(added, s) || added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.Sketch } node)
+        if (ReferenceEquals(added.Graph, s.Graph))
+        {
+            return added; // refused, and why is said
+        }
+
+        if (added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.Sketch } node)
         {
             return s;
         }
@@ -968,7 +995,11 @@ public static partial class Commands
         // the function being edited. Several copied land together, in their order.
         var nodes = Tree.Nodes(s);
         var after = Below(s);
-        var neighbour = after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
+        // Beside an assembly, as anything added: parts go in the one selected, and shapes just above it, where its parts can place them.
+        var assembly = WorksOn.Beside(s, registry);
+        var held = assembly?.Node.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes;
+        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.All(n => n.Operation == Flow.Part);
+        var neighbour = into ? held!.Count > 0 ? held[^1].Id : null : after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
         var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var free = new FreeNames(taken);
@@ -981,7 +1012,10 @@ public static partial class Commands
             graph = graph.WithFunction(function);
         }
 
-        graph = after is not null ? graph.InsertAllAfter(after.Node.Id, copies)
+        graph = into ? copies.Aggregate(graph, (g, c) => g.InsertInto(assembly!.Node.Id, Flow.BlocksOf(Flow.Assembly)[0], g[assembly!.Node.Id].Blocks[0].Nodes.Count, c))
+            : assembly is not null && (after is null || after.Node.Id == assembly.Node.Id) && !clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.Assembly)
+                ? copies.Aggregate(graph, (g, c) => g.InsertBefore(assembly.Node.Id, c))
+            : after is not null ? graph.InsertAllAfter(after.Node.Id, copies)
             : s.Editing is { } f ? copies.Aggregate(graph, (g, c) => g.InsertIntoFunction(f, g.Function(f)!.Body.Count, c)) : copies.Aggregate(graph, (g, c) => g.Append(c));
         if (Moves.BlockProblem(graph, registry) is { } misplaced)
         {

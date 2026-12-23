@@ -277,8 +277,9 @@ public sealed class AssemblyPickTests
     {
         var (s, over, other, assembly) = await Two();
         s = Pick(s, over, ElementKind.Edge, 0, 1);
-        var on = PartPicks.OnShape(s, out var problem)!;
-        Assert.Null(problem);
+        var works = WorksOn.For(s, Assembled.Registry, Assembled.Registry.Find("op.fillet")!);
+        Assert.Null(works.Refusal);
+        var on = works.State;
         Assert.Equal((Lid.Id, 2), (on.Selected!.Value, on.Picked.Count));
         Assert.All(on.Picked, p => Assert.Equal(Lid.Id.Value, p.Item));
 
@@ -303,8 +304,7 @@ public sealed class AssemblyPickTests
         s = Pick(s, part, ElementKind.Edge, 0);
         Assert.Null(Views.PicksPanel.Read(s).Picks);
         Assert.Contains("no one step to add this to", Views.PicksPanel.Read(s).Problem);
-        Assert.Null(PartPicks.OnShape(s, out var problem));
-        Assert.Contains("bolt 1's shape is made by a loop", problem);
+        Assert.Contains("bolt 1's shape is made by a loop", WorksOn.For(s, Assembled.Registry, Assembled.Registry.Find("op.fillet")!).Refusal);
         var after = Commands.AddNode(s, Assembled.Registry, "op.fillet");
         Assert.Same(s.Graph, after.Graph);
         Assert.Contains("Nothing was added: bolt 1's shape", after.Refusal);

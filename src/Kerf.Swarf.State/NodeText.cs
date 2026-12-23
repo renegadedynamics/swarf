@@ -350,6 +350,11 @@ public static class NodeText
         var offs = Core.Graphs.HandingOn.Offs(graph, registry);
         var nodes = node.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes ?? [];
         var (parts, off) = (nodes.Count(n => n.Operation == Flow.Part), nodes.Count(n => n.Operation == Flow.Part && offs.ContainsKey(n.Id)));
+        if (offs.ContainsKey(node.Id))
+        {
+            return AssemblyValue.Count(parts); // off itself, which its row shows: its parts aren't why
+        }
+
         var count = AssemblyValue.Count(parts - off) + (off == 0 ? "" : $", {off} suppressed");
         return AssemblyShapes.Grounded(node, offs.ContainsKey) switch
         {

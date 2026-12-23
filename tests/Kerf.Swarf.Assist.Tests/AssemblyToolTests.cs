@@ -41,6 +41,27 @@ public sealed class AssemblyToolTests
     }
 
     [Fact]
+    public async Task A_shape_added_at_the_end_goes_above_the_assembly_and_a_step_says_which_shape()
+    {
+        var (w, t) = await Made();
+        await t.Add("part.box", name: "lid", cancellationToken: Token);
+        // An input said is what it works on, wherever the assembly is.
+        await t.Add("op.fillet", Args(("edges", "edges(@tray: .ParallelTo(Axis.Z))"), ("radius", "2 mm")), name: "rounded", cancellationToken: Token);
+        Assert.Equal(["tray", "pin", "lid", "rounded", "box"], w.State.Graph.Nodes.Select(n => n.Name));
+        Assert.DoesNotContain("ERROR", await t.Check(Token));
+        Assert.Contains("box is an assembly", (await Assert.ThrowsAsync<AssistException>(() => t.Add("op.fillet", Args(("radius", "2 mm")), cancellationToken: Token))).Message);
+    }
+
+    [Fact]
+    public async Task A_step_of_a_shape_made_after_the_assembly_goes_after_that_shape()
+    {
+        var (w, t) = await Made();
+        await t.Add("sketch.drawn", after: "box", name: "outline", cancellationToken: Token);
+        await t.Add("op.extrude", Args(("profile", "@outline"), ("distance", "3 mm")), name: "raised", cancellationToken: Token);
+        Assert.Equal(["tray", "pin", "box", "outline", "raised"], w.State.Graph.Nodes.Select(n => n.Name));
+    }
+
+    [Fact]
     public async Task What_goes_nowhere_else_is_refused_and_the_print_check_says_to_check_a_shape()
     {
         var (w, t) = await Made();

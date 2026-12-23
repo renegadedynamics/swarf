@@ -22,10 +22,6 @@ public sealed partial class MainView
     private void Starter(string kind)
     {
         var into = _into;
-        if (NoShapeForPicks())
-        {
-            return;
-        }
 
         void Make(int sides)
         {
@@ -51,27 +47,9 @@ public sealed partial class MainView
             "Polygon", Icons.PenLine, () => Make(n)))], "How many sides? 6 unless you choose…");
     }
 
-    // Whether what is picked is on a part of an assembly whose shape no one node makes: refused, saying so, for what would be made on
-    // the picks, never made somewhere else.
-    private bool NoShapeForPicks()
-    {
-        if (_into is not null || PartPicks.OnShape(Store.State, out var problem) is not null)
-        {
-            return false;
-        }
-
-        Store.Dispatch(s => s with { Refusal = PartPicks.Refusal(problem!) });
-        return true;
-    }
-
     private void Add(string operation)
     {
         var into = _into;
-        if ((operation == Core.Operations.Flow.Sketch || Commands.WorksOnAPart(Store.Registry, operation)) && NoShapeForPicks())
-        {
-            return;
-        }
-
         if (operation == Core.Operations.Flow.Sketch)
         {
             // A new sketch starts empty and opens in sketch mode (D11 of docs/format-4.md); with one face of a solid
@@ -85,7 +63,7 @@ public sealed partial class MainView
             Store.Dispatch(s =>
             {
                 var added = into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation);
-                return added.Selected is { } id && added.Graph.Find(id)?.Node.Operation == Core.Operations.Flow.Sketch ? SketchCommands.Enter(added, id) : added;
+                return !ReferenceEquals(added.Graph, s.Graph) && added.Selected is { } id && added.Graph.Find(id)?.Node.Operation == Core.Operations.Flow.Sketch ? SketchCommands.Enter(added, id) : added;
             });
             return;
         }
@@ -100,12 +78,8 @@ public sealed partial class MainView
 
         // A node that needs edges or faces chosen (a Fillet's, a Shell's: any selector with no rule yet) puts the view
         // straight into choosing them (D7 of docs/format-4.md), the picks made before it kept where they fit.
-        Store.Dispatch(s =>
-        {
-            // Picks on a part of an assembly are picks on its shape, and the node goes after that.
-            var on = into is null && Commands.WorksOnAPart(Store.Registry, operation) ? PartPicks.OnShape(s, out _) ?? s : s;
-            return Choose.Added(on, into is { } b ? Commands.AddInto(on, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(on, Store.Registry, operation), Store.Registry, Store.Search);
-        });
+        Store.Dispatch(s => into is { } b ? Choose.Added(s, Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block), Store.Registry, Store.Search)
+                                          : Commands.AddOn(s, Store.Registry, operation, Store.Search));
     }
 
     /// <summary>Opens the palette with a search typed (the guide's screenshots).</summary>

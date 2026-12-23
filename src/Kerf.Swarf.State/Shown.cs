@@ -588,9 +588,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         s.Graph.Find(id) is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.Assembly && s.ResultOf(owner.Id) is AssemblyValue assembly
             ? assembly.Parts.FirstOrDefault(p => p.Node == id) : null;
 
-    /// <summary>The view's item for the part an assembly keeps still, where a node gives an assembly and one is grounded.</summary>
+    /// <summary>The view's item for the part an assembly keeps still, where a node gives an assembly, itself or as a group's shape, and one is grounded.</summary>
     public static string? Grounded(AppState s, NodeId id) =>
-        s.ResultOf(id) is AssemblyValue { Grounded: { } grounded } ? s.Graph.Find(id)?.Node.Operation == Flow.Assembly ? grounded.Value : $"{id.Value}/{grounded.Value}" : null;
+        Exports.Assembled(s, id) is { Grounded: { } grounded } ? WholeOf(s, id)?.Items.FirstOrDefault(i => i.Part?.Node == grounded)?.Id : null;
 
     /// <summary>The list or group this shape is focused among, while focused.</summary>
     public NodeId? FocusedAmong { get; init; }
