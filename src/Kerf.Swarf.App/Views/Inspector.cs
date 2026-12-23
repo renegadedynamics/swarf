@@ -838,11 +838,7 @@ public sealed partial class Inspector : UserControl
 
             case PartValue part:
                 PartProperties(part.Part);
-                foreach (var figure in part.Figures)
-                {
-                    _properties.Children.Add(Property(figure.Name, figure.Text(S.Graph.Settings.Show)));
-                }
-
+                FiguresOf(part.Figures);
                 Warnings(node, part);
                 break;
             case SketchValue sketch:
@@ -868,6 +864,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Faces, edges", $"{all.Faces().Count}, {all.Edges().Count}"));
                 _properties.Children.Add(Property("Open boundary", S.Graph.Settings.Show(new NumberValue(surface.Boundary.Sum(e => e.Length), Dimension.Length))));
                 _properties.Children.Add(Property("Volume", "none: a surface encloses nothing"));
+                FiguresOf(surface.Figures);
                 Warnings(node, surface);
                 break;
             }
@@ -1141,6 +1138,15 @@ public sealed partial class Inspector : UserControl
         keep.Margin = new Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
         ToolTip.SetTip(keep, "This is meant to be another one: it's kept as a copy, and not warned of");
         return new WrapPanel { Orientation = Orientation.Horizontal, Name = "PartAgainAnswers", Children = { inPlace, keep } };
+    }
+
+    // What the node found of what it made (a sweep's turn, a loft's bulge), a line each.
+    private void FiguresOf(IReadOnlyList<Core.Values.Figure> figures)
+    {
+        foreach (var figure in figures)
+        {
+            _properties.Children.Add(Property(figure.Name, figure.Text(S.Graph.Settings.Show)));
+        }
     }
 
     private void PartProperties(Part part)
