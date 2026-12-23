@@ -10117,17 +10117,28 @@ close enclose a solid.**
   faces, with the faces picked; and **Through points**, under More options.
 - **How close it must come isn't an input.** It is a hundred-thousandth of the loop's size (0.0003 mm for 30 mm), Kerf's own bound: a looser
   one would only make a patch that no longer closes. Past it, it is refused. The node always says how far off its edges it is, off its points, along how many
-  edges it carries on and within what angle, and how far it rises. Past 0.001 mm, which only a loop over 100 mm across allows, it warns (`swarf.patch-off`).
-  It carries on to within 0.1°.
-- **It faces up;** else towards +X, else +Y; and where it carries on faces, the way they do. So Thicken's Out and Split's Top don't hang on the order
-  of the picks.
-- **One that folds back over itself is warned of** (`swarf.patch-folds`), as Kerf checks only some of its ways of making one; one that passes
-  through itself is refused (`swarf.patch-crosses`); and one that swells past its loop, and past its points, by more than three quarters
+  edges it carries on and within what angle, and how far it rises past them. Past 0.001 mm, which only a loop of about 100 mm or more allows (one 85 mm across did), it warns
+  (`swarf.patch-off`). It carries on to within 0.1°.
+- **What it rises is the surface's, not its edges'.** It is measured by the boxes Kerf works out exactly, straight out from the loop, so a wave or a crest of an
+  edge is never read as a rise. A patch that goes more than half way round has no one way straight out from it, and the node says that instead.
+- **It faces up;** else towards +X, else +Y; where it carries on faces, the way they do; and where it goes more than half way round, as a C-shaped wall does, outwards,
+  away from its own middle, as the outside of a solid does. So Thicken's Out and Split's Top don't hang on the order of the picks. A patch that none of these
+  decides (an even twist round an axis) is warned of (`swarf.patch-side-unsure`), as its side then does go by how its edges were drawn.
+- **Swarf looks every curved patch over itself,** as Kerf checks only some of its ways of making one, in steps of about 10° of its bending, up to 60,000 of them. A fold or a
+  crossing narrower than a step, or in the strip a step wide along the edges of a patch of five sides or more, isn't seen; one bent too finely for those steps is said not to have been checked
+  (`swarf.patch-not-checked`). One that folds back over itself is warned of (`swarf.patch-folds`). A fold is judged where it is: the surface comes nearly
+  to a crease and faces the other way past it. A wall that bends round, however far, is none, as its loop seen straight on crosses itself; a patch with neither
+  faces nor points to send it there that faces back over a loop that doesn't cross itself is one, however gently it turns. One that passes through itself is refused (`swarf.patch-crosses`); and one that swells past its loop, and past its points, by more than three quarters
   of the loop's width is warned of (`swarf.patch-swells`; a half ball is half).
+- **Try for bounds the whole of a Patch,** Kerf's making it and Swarf's looking it over, and is 2 minutes unless chosen, not the 20 seconds of other features: a plain
+  loop of five sides takes 2 to 12. Out of time, it is refused (`swarf.patch-out-of-time`), never shown unchecked.
+- **An item that is off is said,** of the edges, the faces to carry on, the points and an Enclose's faces, in a list inside a list too, by its place in its own list
+  (`swarf.patch-item-off`, `swarf.enclose-item-off`). A list of points with none in it is said to be (`swarf.patch-no-points`).
 - **Enclose makes a solid of faces that meet edge to edge all round** (`op.enclose`): surfaces, sketches of closed shapes, and faces picked
   on solids. Which way each faces doesn't matter. It has the Result of an Extrude. A solid itself is refused, in words: its faces can be picked.
-- **A gap is an error, saying where and how wide** (`swarf.enclose-open`), however narrow, down to a millionth of a millimetre, under which Kerf joins the edges. An opening, where a face is
-  missing, is told from a gap, and a face that joins no other is named. Nothing closes a gap by itself: a solid closed over one isn't what was drawn.
+- **A gap is an error, saying where and how wide** (`swarf.enclose-open`), however narrow, down to a millionth of a millimetre, under which Kerf joins the edges. Edges that run
+  beside each other more than 0.01 mm apart could be a gap or the two sides of a narrow face left out (a ring), so both are said. A wider opening, where a face is
+  missing, is told from these and said beside them, and a face that joins no other is named. Nothing closes a gap by itself: a solid closed over one isn't what was drawn.
 - **One face given twice is one face; two that lie on each other are refused** (`swarf.enclose-twice`), as which closes the solid can't be told. Two separate
   solids, or one inside another, are refused: Enclose makes one, with no space inside it.
 

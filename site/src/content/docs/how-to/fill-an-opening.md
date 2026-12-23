@@ -42,7 +42,12 @@ walls first.
 ## How close it came
 
 The inspector says how far the patch is off its edges and its points, along how many edges it carries on, and how far it
-rises. A patch must come within a hundred-thousandth of the loop's size (0.0003 mm for a loop 30 mm across), or it's an error.
+rises past its edges. A patch must come within a hundred-thousandth of the loop's size (0.0003 mm for a loop 30 mm across), or it's an error.
+
+A patch faces up, or the way the faces it carries on do. One that bends more than half way round, such as a C-shaped wall, faces outwards.
+That's the side a **Thicken** set to **Out** adds to.
+
+Most patches take a few seconds. If one is refused because the time ran out, choose a longer **Try for** under **More options**.
 
 ## If it goes wrong
 
@@ -51,9 +56,12 @@ rises. A patch must come within a hundred-thousandth of the loop's size (0.0003 
   **Fillet** first, or move the points nearer the level of the edges.
 - **"The patch folds back over itself"** (a warning): the loop has a corner that turns inwards. Fill it in two parts, with an edge drawn across
   from that corner.
+- **"The patch is too finely shaped to look over closely"** (a warning): Swarf couldn't check it for folds or for places where it passes
+  through itself. Look it over in the view, or fill the loop in parts.
 - **"The patch swells … past its loop"** (a warning): the faces it carries on send it far out. Add a point to hold it in.
 - **"The faces don't close, so they enclose nothing":** the message says whether there's a gap, where it is and how wide, or an
-  opening where a face is missing. Fill an opening with a Patch of its edges.
+  opening where a face is missing. Fill an opening with a Patch of its edges. A thin strip can be either: if you left out a narrow face,
+  such as the ring round a step, pick it and add it to the List.
 - **"Two of the faces lie one on the other":** take one out of the list. Two solids that touch each have a face there.
 
 The [Patch](/swarf/reference/operations/features/op-patch/) and [Enclose](/swarf/reference/operations/features/op-enclose/) references list every
