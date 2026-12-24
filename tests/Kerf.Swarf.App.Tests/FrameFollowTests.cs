@@ -211,11 +211,10 @@ public sealed class FrameFollowTests
         Assert.NotEqual(held, at64);
         await d.Do(s => Length(72)(Length(70)(s)));
         Assert.NotEqual(at64, d.Held());
-        // The gap C34 names: turned over and made longer before the turn was worked out, it is compared over both at once, and here that says
-        // nothing. (Said one day, so much the better: C34 and the node's help then say less.)
-        Assert.Equal("", await d.Do(s => Length(74)(Turn(180)(s))));
+        // Turned over and made longer before the turn was worked out, it is compared over both at once, and the turn is said all the same (it
+        // went unsaid until 23 December 2026; other such pairs may still, as C34 and the node's help say).
+        Assert.Contains(Over, await d.Do(s => Length(74)(Turn(180)(s))));
         // What is doubted stands through any number of them.
-        Assert.Contains(Over, await d.Do(Turn(0)));
         Assert.StartsWith(Standing, await d.Do(Length(76)));
         var doubted = d.Held();
         Assert.StartsWith(Standing, await d.Do(s => Zero("y")(Length(80)(Length(78)(s)))));
@@ -472,15 +471,18 @@ public sealed class FrameFollowTests
         Assert.DoesNotContain(d.State.ResultOf(Hinge.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged); // both at once
         Assert.Equal("", await Sets(d, "disc", 10));
 
-        // One of the pick's alone, the frame having nothing to say itself: its hole's cutter turned about itself, which C14 tells by where its seam is.
-        (d, _) = await Ringed(4);
+        // One of the pick's alone, the frame having nothing to say itself: the bore through a disc's middle goes, and what is nearest there is
+        // then the disc's own round side, about the same point.
+        var disc = Assembled.N("part.cylinder", ("diameter", Assembled.Mm(60)), ("height", Assembled.Mm(8)), ("align", Word("centre"))).WithName("disc");
+        Node[] bored = [.. Hole("bore", 0, 0, 5)];
+        var pocket = Assembled.Box("pocket", 8, 6, 20).WithArgument("align", Word("centre"));
+        var there = Assembled.N("op.move", ("shape", Assembled.Ref(pocket)), ("by", Literals.Vector(5, 16, 0))).WithName("there");
+        var cuts = Cut(disc, [.. bored, there]);
+        var lid = Assembled.Part("lid", cuts[^1]);
+        var hinge = Frame(lid, ".Where(GeomType.Cylinder).Near(0, 0, 0)", "plus-z") with { Id = Hinge.Id };
+        d = await Document.Of(Graph.Of([disc, .. bored, pocket, there, .. cuts, Assembled.Assembly("box", lid, hinge)]));
         Assert.Equal("", d.Says());
-        await d.Do(s =>
-        {
-            var pin = s.Graph.EveryNode().Single(n => n.Name == "ring0 pin");
-            var turned = Assembled.N("op.rotate", ("shape", Assembled.Ref(pin)), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", Assembled.Deg(90)));
-            return Commands.Edit(s, s.Graph.InsertAfter(pin.Id, turned).Replace(s.Graph.EveryNode().Single(n => n.Name == "ring0").WithArgument("shape", Assembled.Ref(turned))));
-        });
+        await d.Do(s => Commands.Edit(s, s.Graph.Replace(s.Graph[bored[1].Id].WithArgument("by", Literals.Vector(100, 0, 0)))));
         Assert.Contains(d.State.ResultOf(Hinge.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
         Assert.StartsWith(pick, await Sets(d, "disc", 9));
         Assert.StartsWith(pick, await Sets(d, "disc", 10));

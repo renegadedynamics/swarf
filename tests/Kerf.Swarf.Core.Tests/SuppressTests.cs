@@ -327,7 +327,9 @@ public sealed class SuppressTests
         Assert.Contains("// 2 steps were suppressed in Swarf, and left out here as the model is without them: hole, size.", code, StringComparison.Ordinal);
         Assert.Contains("// drilled is off with hole, which is suppressed: left out, handing on what it works on.", code, StringComparison.Ordinal);
         Assert.Contains("// peg is off with size, which is suppressed, and hands nothing on: left out.", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("double size", code, StringComparison.Ordinal); // no longer a parameter of Build
+        // No longer a parameter of Build, as it is with nothing off (the code carried has a size of its own, given no value).
+        Assert.Contains("double size = ", CSharpExport.Export(graph), StringComparison.Ordinal);
+        Assert.DoesNotContain("double size = ", code, StringComparison.Ordinal);
         var built = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
         Assert.Equal(PartOf(results[round.Id]).Volume, built.Volume, 6);
     }
