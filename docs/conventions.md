@@ -3223,7 +3223,8 @@ written inline in an argument.
         that found nothing. One rule covers them all. Once more than one change has been made to what the selector's shape is made from since the memory was true, it is marked `missed`; and from
         then on nothing found is no proof. It stays quiet only where the part is plainly as it was: every corner and round edge remembered in its place and made as it was, sizes free, with the chosen elements and
         those like them where they were, and no more of any. Otherwise it says that the selection couldn't be followed through those changes and to check it, and that stands as any other warning does. Changes that come to
-        one figure set are one (a length typed twice), and those that undo one another none. The mark is in the file, and undo takes it back with its edit. Of a file opened with its part already in error, one change is taken to have been made before.
+        one figure set are one (a length typed twice), and those that undo one another none. The mark is in the file, and undo takes it back with its edit. Of a file opened, whose selection
+        isn't worked out yet or can't be, one change is taken to have been made before: what it holds is of the graph before the last edit saved. So an edit made before the opened part is worked out is asked about.
         **A selector's own node suppressed**, or in a suppressed group, misses nothing: its shape is worked out all the same, so what it would select is, and the memory goes along with that. Nothing shows it.
       - **An assistant's edit, and the command line's**, are edits like any other: each waits for the graph before it to be worked out, so each is
         compared by itself, however many a call or a script makes. **A file opened** compares with what it holds, which is the graph before the last edit saved; opening changes nothing in it.
