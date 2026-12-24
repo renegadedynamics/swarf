@@ -40,14 +40,14 @@ public static class Placing
     /// face slid right off the one it is on.
     /// </summary>
     public static Part Placed(Part shape, ShapeList<Face> face, Part target, ShapeList<Face> against, string how, double turn,
-                              double slideX, double slideY, double along, double gap, bool flip)
+                              double slideX, double slideY, double along, double gap, bool flip, string? facePoints = null, string? againstPoints = null)
     {
         if (SamePart(shape, target, against))
         {
             throw new Refused(SamePartCode, SamePartSaid, SamePartTry);
         }
 
-        var landing = Land(face, against, how, turn, slideX, slideY, along, gap, flip);
+        var landing = Land(face, against, how, turn, slideX, slideY, along, gap, flip, facePoints, againstPoints);
         var placed = (Part)(landing.Location * shape);
         if (Overlap(placed, target) is { } said)
         {
@@ -142,10 +142,10 @@ public static class Placing
     /// code and words, where a face isn't one face, isn't flat (On it, Flush with it) or round (Axes in line).
     /// </summary>
     public static Landing Land(ShapeList<Face> face, ShapeList<Face> against, string how, double turn, double slideX, double slideY,
-                               double along, double gap, bool flip)
+                               double along, double gap, bool flip, string? facePoints = null, string? againstPoints = null)
     {
         var (mine, theirs) = (One(face, "Face"), One(against, "Against"));
-        return how == "axes" ? Axes(mine, theirs, turn, along, flip) : Faces(mine, theirs, how == "flush", turn, slideX, slideY, gap, flip);
+        return how == "axes" ? Axes(mine, theirs, turn, along, flip, facePoints, againstPoints) : Faces(mine, theirs, how == "flush", turn, slideX, slideY, gap, flip);
     }
 
     // One face; none is the selector's own failure, as the graph says it where the selector is worked out.
@@ -201,17 +201,19 @@ public static class Placing
     }
 
     // Axes in line.
-    private static Landing Axes(Face mine, Face theirs, double turn, double along, bool flip)
+    private static Landing Axes(Face mine, Face theirs, double turn, double along, bool flip, string? facePoints, string? againstPoints)
     {
-        if (RoundAxis(mine) is not { } a || RoundAxis(theirs) is not { } b)
+        if (RoundAxis(mine) is not { } mineLine || RoundAxis(theirs) is not { } theirLine)
         {
             throw new Refused("swarf.place-not-round",
                 $"Axes in line puts a round face's axis on another's, and {(RoundAxis(mine) is null ? "the Face" : "the face it goes against")} isn't a cylinder's or a cone's.",
                 "Pick round faces (a peg's side and a hole's); for flat faces, choose On it or Flush with it.");
         }
 
-        var (ap, ad) = a;
-        var (bp, bd) = b;
+        // Each axis the way it was picked: the part is turned to put them in line pointing the same way, so one that turned round at
+        // a hair's tilt would turn the part right over.
+        var (ap, ad) = Of(KeptWays.Of(mineLine, facePoints, "The Face's axis"));
+        var (bp, bd) = Of(KeptWays.Of(theirLine, againstPoints, "The axis of the face it goes against"));
         var w = bd * (flip ? -1 : 1);
         var turned = Turn(ad, w, turn);
         var (c, t) = (V.Of(Centre(mine)), V.Of(Centre(theirs)));
@@ -235,18 +237,14 @@ public static class Placing
         };
     }
 
-    // A round face's axis, pointed by Swarf's rule (D10: up, else towards +X, else +Y); null for any other face.
-    private static (V Point, V Direction)? RoundAxis(Face face)
-    {
-        if (face.GeometryKind is not (GeometryKind.Cylinder or GeometryKind.Cone) || face.AxisOfRotation is not { } axis)
-        {
-            return null;
-        }
+    // A round face's axis, running either way along it; null for any other face.
+    private static Axis3D? RoundAxis(Face face) => face.GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone ? face.AxisOfRotation : null;
 
-        var d = V.Of(axis.Direction).Unit;
-        var reversed = System.Math.Abs(d.Z) > 1e-9 ? d.Z < 0 : System.Math.Abs(d.X) > 1e-9 ? d.X < 0 : d.Y < 0;
-        return (V.Of(axis.Origin), reversed ? -d : d);
-    }
+    private static (V Point, V Direction) Of(Axis3D axis) => (V.Of(axis.Origin), V.Of(axis.Direction).Unit);
+
+    /// <summary>Whether a round face's axis still points the way kept for it, so that it is the other face's that doesn't.</summary>
+    public static bool Told(ShapeList<Face> face, string? points) =>
+        points is not null && face.Count == 1 && RoundAxis(face[0]) is { } axis && KeptWays.Along(V.Of(axis.Direction).Vector, points) is not null;
 
     /// <summary>A face's centre: the centre of its area, which no rebuilding of the face moves.</summary>
     public static Point3D Centre(Face face) => face.Center(CenterOf.Mass) ?? throw new InvalidOperationException("Kerf gave a face no centre of area, which every face has.");

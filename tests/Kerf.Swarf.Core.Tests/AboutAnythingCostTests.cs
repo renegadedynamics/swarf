@@ -42,7 +42,7 @@ public sealed class AboutAnythingCostTests(ITestOutputHelper output)
 
             var bore = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("align", Choice("centre")));
             var drilled = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(bore)));
-            var aboutBore = Node("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(100)), ("axis", Select("select.faces", Ref(drilled), ".Where(GeomType.Cylinder)")),
+            var aboutBore = Node("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(100)), ("axis", Pointing(Select("select.faces", Ref(drilled), ".Where(GeomType.Cylinder)"), "plus-z")),
                 ("result", Choice(result)), ("target", Ref(drilled)));
             timings.Add(($"ring about a bore, {result}", await Time(plate, bore, drilled, c, pin, aboutBore)));
 

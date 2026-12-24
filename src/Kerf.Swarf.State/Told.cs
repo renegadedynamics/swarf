@@ -189,7 +189,10 @@ public static class Telling
     /// A reference to a block's owner from inside it is worded as anywhere (<see cref="Argument"/>): "what test works on
     /// (plate)".</summary>
     public static string Given(Graph graph, Registry registry, NodeId node, Argument argument) =>
-        Argument(graph, registry, node, argument is Selector selector ? selector.Of : argument);
+        Argument(graph, registry, node, Picks(argument) is { } selector ? selector.Of : argument);
+
+    // The selector an input is given, straight in or as the edge or the face an axis is taken from.
+    private static Selector? Picks(Argument? argument) => (AxisWays.Taken(argument)?.From ?? argument) as Selector;
 
     /// <summary>
     /// What an input is given, in a message, from the node that has it: as its row writes it, but for a reference to an
@@ -574,7 +577,7 @@ public static class Telling
             // What this input will use: as the edit writes it for this node (a case's nodes may hand on different bases).
             // Where a word says what the operation does to it, the shape alone ("fillet1 will round plate"); where the
             // input is named, a selector whole, or "raised's faces will be plate" would call a solid faces.
-            var given = change.Now is Selector selected && parameter?.Verb is null
+            var given = Picks(change.Now) is { } selected && parameter?.Verb is null
                 ? $"{Selectors.Describe(selected.Steps, selected.Selects, graph)} of {Argument(graph, registry, change.Node, selected.Of)}"
                 : change.Now is { } now ? Given(graph, registry, change.Node, now)
                 : told.Base is null ? "something else" : Given(graph, registry, change.Node, told.Base);
@@ -592,7 +595,7 @@ public static class Telling
             var was = change.Was is null or NodeReference or Call or Selector or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
             // A selector stays when what it referred to goes (D4): it isn't missing, its shape is (or a number one of its
             // steps took). Said as it is: "top will have no shape to select of".
-            var selector = change.Now is Selector kept
+            var selector = Picks(change.Now) is { } kept
                 ? (BuiltIn.IsSelectorNode(graph[change.Node].Operation) ? Name(graph, change.Node) : Input(change, parameter),
                    kept.Of is Missing ? "no shape to select of" : "a step with no number to go by")
                 : ((string Who, string Lacks)?)null;

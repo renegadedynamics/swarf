@@ -30,6 +30,9 @@ internal static class Sel
     /// <summary>Faces of a shape, by steps written as the tools write them.</summary>
     public static Selector Faces(Argument of, string steps) => Selectors.Make(Selects.Faces, SelectorSteps.Parse(steps), of);
 
+    /// <summary>An axis taken from an edge or a face written in, and which way it points, as a pick is held.</summary>
+    public static Call Pointing(Selector from, string points) => AxisWays.Written(from.Selects == Selects.Edges, from, AxisWays.Way(points));
+
     /// <summary>What a rule selects of a box standing on the XY plane, centred over the origin (as a Box node makes one,
     /// D13), as a selector remembers it, element by element (D6): what a test expects a selector of such a box to
     /// remember.</summary>

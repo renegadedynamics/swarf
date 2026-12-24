@@ -184,6 +184,11 @@ public static class CSharpExport
             parts.Add($"FrameNormal = {A(frameNormal)}");
         }
 
+        if (e.Line is { } line)
+        {
+            parts.Add($"Line = {A(line)}");
+        }
+
         return $"new({e.Count}, [{string.Join(", ", e.Types.Select(StringLiteral))}])\n{indent}{{\n" + string.Concat(parts.Select(x => $"{indent}    {x},\n")) + $"{indent}}}";
     }
 
@@ -511,7 +516,7 @@ public static class CSharpExport
                 // that the selector has a rule, always holds here: one with none isn't exported.
                 var full = body.Cases.Count >= CaseMap.Most ? $", {StringLiteral(body.Cases.Last!)}" : "";
                 remembered.Append($"        // {Said(where)}: what it selected for each call and pass, by Swarf's way to it\n");
-                remembered.Append($"        public static readonly Instance.{(frames ? "FrameCases" : "Cases")} Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full})");
+                remembered.Append($"        public static readonly Instance.{(frames ? "FrameCases" : "Cases")} Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full}{(!frames && AxisSources.Has(writer.Graph, body) ? ", axis: true" : "")})");
                 if (cases.Count == 0)
                 {
                     remembered.Append(";\n");
@@ -563,6 +568,12 @@ public static class CSharpExport
                   "PlaneBetween(", "AxisAlong(", "DirectionOf("))
         {
             Group("Frames", "A face as a plane, an edge or a round face as an axis, and a sketch's own plane carried (D10).", ExportedSource.Only(Planes.ExportedCode, Uses()));
+        }
+
+        // Which way along a line an axis or a frame points, as it was given (C34): after both, which use it.
+        if (Calls("KeptWays."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.KeptWays.cs", "KeptWays", "Swarf's rule for which of the two ways along a line is meant, kept as it was picked (C9, C34).");
         }
 
         // Swarf's box seam (C32), where anything above reads a shape's box: the box, or a refusal where Kerf can't bound it,
@@ -617,7 +628,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "FrameMemory", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "FrameMemory", "KeptWays", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2538,15 +2549,16 @@ public static class CSharpExport
             }
 
             // A face where a plane goes is its frame, an edge or a round face where an axis goes its axis (D10), by the
-            // same rule as the graph's, written into the class (Planes.ExportedCode).
+            // same rule as the graph's, written into the class (Planes.ExportedCode). With no way said an axis is refused, as the
+            // graph refuses it: Axis of an edge and Axis of a face say one (KeptWays).
             var items = Items(value);
             return (value, (parameter.Kind, value.Shape.Kind) switch
             {
                 // Where the faces may be cut along as they are, the operation's own C# tells one flat face from the rest.
                 (ValueKind.Plane, ValueKind.Faces) when parameter.TakesFaces => (items, value.Shape),
                 (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({items})", new Shape(ValueKind.Plane)),
-                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items})", new Shape(ValueKind.Axis)),
-                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),
+                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items}, null)", new Shape(ValueKind.Axis)),
+                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items}, null)", new Shape(ValueKind.Axis)),
                 _ => (items, value.Shape),
             });
         }
@@ -2894,7 +2906,16 @@ public static class CSharpExport
                     string Taken(Argument argument)
                     {
                         var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
-                        var written = Value(argument, false, context, nodes, index, where).Expression;
+                        var taken = Value(argument, false, context, nodes, index, where);
+                        var written = taken.Expression;
+                        // An edge or a face given for a step's axis is its axis: either way along it for ParallelTo, as parallel
+                        // has no way round; refused, as the graph refuses it, where the step goes along it.
+                        if (name is not ("take" or "faces" or "point" or "count" or "node") && taken.Shape.IsSelection && taken.Shape.Kind is ValueKind.Edges or ValueKind.Faces)
+                        {
+                            var either = steps.Steps.Any(step => step is ParallelStep p && ReferenceEquals(p.To, argument));
+                            written = $"{(taken.Shape.Kind == ValueKind.Edges ? "EdgeAxis" : "FaceAxis")}({Items(taken)}, {(either ? "KeptWays.Either" : "null")})";
+                        }
+
                         // A maker reached by a path (a list's item by its number) is the node it reaches, written in place,
                         // typed, as the graph judges it by that node.
                         if (name == "node" && argument is PathReference && Reached(argument) is { } item && _shapes.ContainsKey(item))
@@ -2935,7 +2956,7 @@ public static class CSharpExport
                     {
                         Remembered.Add((where, expect, null));
                         // The shape as written once for the selector: its own C#, cast to ModelShape where its kind isn't known.
-                        selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\")";
+                        selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\"{(AxisSources.Has(_graph, selector) ? ", axis: true" : "")})";
                     }
                     else if (!inBlock)
                     {

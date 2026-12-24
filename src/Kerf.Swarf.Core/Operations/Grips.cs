@@ -496,7 +496,8 @@ public static class GripsOf
 
         double Number(string name) => i[name] is NumberValue n ? n.Number : 0;
         var flip = i["flip"] is BooleanValue { Boolean: true };
-        var landing = Placing.Land(face.Faces, against.Faces, how, Number("turn"), Number("slide-x"), Number("slide-y"), Number("along"), Number("gap"), flip);
+        var landing = Placing.Land(face.Faces, against.Faces, how, Number("turn"), Number("slide-x"), Number("slide-y"), Number("along"), Number("gap"), flip,
+            (i["face-points"] as ChoiceValue)?.Choice, (i["against-points"] as ChoiceValue)?.Choice);
         var at = landing.At;
         static IReadOnlyList<GripSnap> Named(IEnumerable<(double Value, string Name)> named) => [.. named.Select(n => new GripSnap(n.Value, n.Name))];
         Grip Arrow(Vector3D way, double value, IReadOnlyList<GripSnap> snaps) => new(GripKind.Along, Plus(at, Times(way, -value)), way) { Snaps = snaps };

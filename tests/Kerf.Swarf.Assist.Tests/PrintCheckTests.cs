@@ -340,6 +340,8 @@ public sealed class PrintCheckTests : IDisposable
         ["op.rotate", "shape=@last", "axis=Z", "angle=90 deg"], ["op.move", "shape=@last", "by=(5 mm, 0 mm, 0 mm)"],
         ["op.mirror", "shape=@last", "plane=XY", "result=new"], ["op.mirror", "shape=@last", "plane=XZ", "result=new"],
         ["op.mirror", "shape=@last", "plane=YZ", "result=new"], ["op.scale", "shape=@last", "factor=0.5"], ["op.scale", "shape=@last", "factor=2"],
+        // About an edge of the part itself, whose way is written in as it is given.
+        ["op.rotate", "shape=@last", "axis=edges(@last: .ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First())", "angle=90 deg"],
     ];
 
     [Fact]

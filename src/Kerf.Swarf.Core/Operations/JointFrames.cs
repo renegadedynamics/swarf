@@ -13,8 +13,8 @@ namespace Kerf.Swarf.Core.Operations;
 /// <para>
 /// <b>A kept way</b> (<see cref="Directed"/>) says which of the two ways along a line is meant: the one nearer +X, say, of the
 /// shape as it is drawn. <b>Zero from</b> (<see cref="Across"/>) says where a turn about Z is counted from: a way laid flat across
-/// it. Both turn smoothly as the shape does, and where they can't tell they refuse, saying what to choose instead. Neither knows
-/// anything of joints, so another input that turns something about a line could keep its way by them.
+/// it. Both turn smoothly as the shape does, and where they can't tell they refuse, saying what to choose instead. An axis taken
+/// from an edge or a face keeps its way by the same rule (<see cref="KeptWays"/>).
 /// </para>
 /// </summary>
 public static class JointFrames
@@ -22,7 +22,7 @@ public static class JointFrames
     // <exported>
     /// <summary>How near a line may come to square to its kept way, or a frame's Z to the way its zero is from, in degrees, and
     /// still be told: any nearer and a hair's change would turn it right round.</summary>
-    public const double Least = 5;
+    public const double Least = KeptWays.Least;
 
     /// <summary>The way out of the solid, where what is picked has one.</summary>
     public const string Out = "out";
@@ -82,9 +82,7 @@ public static class JointFrames
     public static Vector3D Directed(Vector3D along, string way, string part, string what, string input = "Points", string code = BadWay)
     {
         var d = Unit(along);
-        var near = d.Dot(Way(way));
-        return System.Math.Abs(near) >= System.Math.Sin(Least * System.Math.PI / 180) ? d * System.Math.Sign(near)
-            : throw new Refused(code, $"{Capital(what)} on {part} runs along {Words(d)}, within {Least}° of square to {Named(way)}, so {Named(way)} doesn't say which way along it is meant.", Choose(d, input));
+        return KeptWays.Along(along, way) ?? throw new Refused(code, $"{Capital(what)} on {part} runs along {Words(d)}, within {Least}° of square to {Named(way)}, so {Named(way)} doesn't say which way along it is meant.", Choose(d, input));
     }
 
     /// <summary>
@@ -204,29 +202,20 @@ public static class JointFrames
 
     /// <summary>The shape's own X, Y or Z that a line runs nearest along, as a kept way: what is offered when one has to be chosen.
     /// Always the plus one, as which way the line itself runs is only how it happened to be made.</summary>
-    public static string Nearest(Vector3D d)
-    {
-        // Of ways as near as each other to rounding, the first, so a line at 45° isn't told one way today and another tomorrow.
-        return "plus-" + System.Linq.Enumerable.MaxBy(["x", "y", "z"], k => System.Math.Round(System.Math.Abs(Axis(k).Dot(d)), 6));
-    }
+    public static string Nearest(Vector3D d) => "plus-" + KeptWays.Nearest(d);
 
     private static string Choose(Vector3D d, string input)
     {
         var way = Nearest(d);
-        return $"Set {input} to {Named(way)}, or to {Named("minus-" + way[^1])} for the other way.";
+        // In the words an axis's way is said in (KeptWays), where it is the one way the frame has to say.
+        return $"{(input == "Points" ? "Point it" : "Point its zero")} towards {Named(way)}, or towards {Named("minus-" + way[^1])} for the other way.";
     }
 
-    private static Vector3D Way(string way) => Axis(way[^1..]) * (way.StartsWith("minus", System.StringComparison.Ordinal) ? -1 : 1);
+    private static Vector3D Way(string way) => KeptWays.Way(way);
 
-    private static Vector3D Axis(string name) => name switch
-    {
-        "x" => new Vector3D(1, 0, 0),
-        "y" => new Vector3D(0, 1, 0),
-        "z" => new Vector3D(0, 0, 1),
-        _ => throw new System.ArgumentException($"No way {name}."),
-    };
+    private static Vector3D Axis(string name) => KeptWays.Axis(name);
 
-    private static string Named(string way) => (way.StartsWith("minus", System.StringComparison.Ordinal) ? "−" : "+") + way[^1..].ToUpperInvariant();
+    private static string Named(string way) => KeptWays.Named(way);
 
     // "an elliptical edge", "a flat face": what was picked, where it won't do.
     private static string What(object item)
@@ -247,11 +236,7 @@ public static class JointFrames
 
     private static string Capital(string words) => char.ToUpperInvariant(words[0]) + words[1..];
 
-    private static string Words(Vector3D d)
-    {
-        string N(double x) => (System.Math.Round(x, 3) + 0.0).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return $"({N(d.X)}, {N(d.Y)}, {N(d.Z)})";
-    }
+    private static string Words(Vector3D d) => KeptWays.Words(d);
 
     private static Vector3D V(Direction3D d) => new(d.X, d.Y, d.Z);
 

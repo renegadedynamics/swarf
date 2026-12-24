@@ -129,8 +129,9 @@ public static class HandingOn
         parameter is null || parameter.Kind == ValueKind.Any || gives == ValueKind.Any || parameter.Accepts(gives);
 
     /// <summary>Whether the references inside an inline call are each a use of their own, handed on one by one: a
-    /// vector's numbers are. Any other call is an expression, used whole: half a sum means nothing, so it is lost.</summary>
-    public static bool HandsInto(Call call) => Literals.IsVector(call);
+    /// vector's numbers are, and the edge or the face an axis is taken from, which keeps its rule and its way as one written
+    /// straight in does. Any other call is an expression, used whole: half a sum means nothing, so it is lost.</summary>
+    public static bool HandsInto(Call call) => Literals.IsVector(call) || BuiltIn.AxisFrom(call.Operation) is not null;
 
     /// <summary>
     /// Whether a node can be suppressed: a step of the model, at a level a delete hands on from (the graph, a group, a

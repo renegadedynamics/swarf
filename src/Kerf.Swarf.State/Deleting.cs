@@ -274,7 +274,8 @@ public static class Deleting
                             continue;
                         }
 
-                        now ??= p is null or { HasDefault: false, Optional: false } ? null : Gone(user, p, value);
+                        // The edge or the face of an axis written in is what the maker gave the axis: said what it was, not left out.
+                        now ??= p is null || p is { HasDefault: false, Optional: false } && BuiltIn.AxisFrom(call.Operation) is null ? null : Gone(user, p, value);
                         arguments = now is null ? arguments.Remove(name) : arguments.SetItem(name, now);
                         (handedAny, lostAny) = (handedAny || wasHanded, lostAny || lost);
                     }

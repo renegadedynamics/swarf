@@ -57,13 +57,14 @@ public static class PlaneArguments
             ? start
             : new Call(Offset, 1, Node.Args(("plane", start), ("distance", distance)));
 
-    /// <summary>Whether an argument is a selector, directly or as a plane moved along its normal: where the inspector's
-    /// steps and the picks change it.</summary>
-    public static Selector? SelectorIn(Argument? argument) => Split(argument).Base as Selector;
+    /// <summary>The selector in an argument, written straight in, as a plane moved along its normal, or as the edge or the face an
+    /// axis is taken from: where the inspector's steps and the picks change it.</summary>
+    public static Selector? SelectorIn(Argument? argument) => AxisWays.Taken(argument) is (var from, _) ? from as Selector : Split(argument).Base as Selector;
 
-    /// <summary>The argument with the selector in it replaced, keeping any distance it is moved by.</summary>
+    /// <summary>The argument with the selector in it replaced, keeping any distance it is moved by, and any way it points.</summary>
     public static Argument WithSelector(Argument? argument, Selector selector) =>
-        Split(argument) is (Selector, { } distance) ? Join(selector, distance) : selector;
+        AxisWays.Taken(argument) is (Selector, var points) ? AxisWays.Written(selector.Selects == Core.Selection.Selects.Edges, selector, points)
+        : Split(argument) is (Selector, { } distance) ? Join(selector, distance) : selector;
 
     /// <summary>The operation that moves an axis, keeping its direction, to pass through a point.</summary>
     public const string AxisThrough = "axis.through";
@@ -88,6 +89,9 @@ public static class PlaneArguments
                 return nameBefore ? own.Text : own.Words;
             case Selector selector when nameBefore:
                 return Selectors.Written(graph, from, selector);
+            // Taken from an edge or a face, and which way it points.
+            case Call when AxisWays.Taken(argument) is (var taken, var points):
+                return points is null ? Part(taken) : $"{Part(taken)} towards {(AxisWays.KeyOf(points) is { } way ? KeptWays.Named(way) : Part(points))}";
             case Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var axis) && c.Arguments.TryGetValue("point", out var point):
                 return $"{Part(axis)} through {Expressions.Write(graph, from, point)}";
             case Call { Operation: Offset } c when Split(c) is ({ } start, { } distance):
@@ -132,6 +136,7 @@ public static class PlaneArguments
             return derived is { } now ? $"{own.Words}: {Planes.Describe(now, graph.Settings.Length)}" : own.Words;
         }
 
+        start = AxisWays.Taken(start)?.From ?? start;
         var said = start switch
         {
             Literal { Value: PlaneValue { Key: { } key } } => key,
@@ -185,17 +190,18 @@ public static class PlaneArguments
                                                   s.ResultOf(Tree.Meant(s.Graph, node, given.Node) ?? given.Node) is SketchValue { Frame: { } plane } =>
                 new AxisValue(Planes.OwnAxis(plane, own.Part)),
             Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var inner) => Derived(s, node, inner) is { } a ? new AxisValue(a) : null,
-            Selector selector => Selectors.Selection(s, node, selector),
+            Call when AxisWays.Taken(argument) is (var from, var points) && Way(points) is { } way => AxisWays.Now(s, node, from) switch
+            {
+                EdgesValue e => Planes.AxisOfEdges(e.Edges, "Axis", way),
+                FacesValue f => Planes.AxisOfFaces(f.Faces, "Axis", way),
+                _ => null,
+            },
             NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node, r.Node) ?? r.Node),
             _ => null,
         };
-        return value switch
-        {
-            AxisValue a => a.Axis,
-            EdgesValue e => (Planes.AxisOfEdges(e.Edges, "Axis") as AxisValue)?.Axis,
-            FacesValue f => (Planes.AxisOfFaces(f.Faces, "Axis") as AxisValue)?.Axis,
-            _ => null,
-        };
+        return (value as AxisValue)?.Axis; // an edge or a face with no way said is no axis yet
+
+        string? Way(Argument? points) => AxisWays.KeyOf(points) ?? (points is NodeReference r && s.ResultOf(Tree.Meant(s.Graph, node, r.Node) ?? r.Node) is ChoiceValue { Choice: var chosen } ? chosen : null);
     }
 
     // A selector's words as one face or edge, since a plane or an axis is one: "top faces of plate" is "the top face of

@@ -192,8 +192,8 @@ public sealed partial class Inspector
                 if (combo.SelectedItem is Source chosen && chosen != current)
                 {
                     _store.Dispatch(s => chosen.Node is { } target
-                        ? Commands.Reference(s, Registry, node.Id, p.Name, target, chosen.Path)
-                        : Commands.SetArgument(s, node.Id, p.Name, chosen.Make!()));
+                        ? Commands.Reference(s, Registry, node.Id, p.Name, target, chosen.Path, pickedAnew: true)
+                        : Commands.SetArgument(s, node.Id, p.Name, chosen.Make!(), pickedAnew: true));
                 }
             };
             panel.Children.Add(combo);

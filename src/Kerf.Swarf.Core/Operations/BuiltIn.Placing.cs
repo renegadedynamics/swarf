@@ -27,6 +27,18 @@ public static partial class BuiltIn
     /// <summary>The refusal of a placement against a part made from the part placed (two parts each placed on the other).</summary>
     public const string PlaceCycle = "swarf.place-cycle";
 
+    /// <summary>Which way the axis of the face placed, and of the face it goes against, points, for Axes in line.</summary>
+    public const string PlaceFacePoints = "face-points", PlaceAgainstPoints = "against-points";
+
+    // One of those: the axes are put in line pointing the same way, so each face's way is what says which way round the part goes in.
+    private static Parameter PlaceWay(string name, string display, string whose) => new(name, display, ValueKind.Choice)
+    {
+        Choices = WayChoices, Optional = true, NotGiven = "not given: refused, saying which to choose", OnlyWhen = new UsedWhen("how", ["axes"]), Tucked = true,
+        Documentation = $"Which of the two ways along it {whose} axis points, as the nearest of X, Y and Z, plus or minus: the two axes are put in line " +
+                        $"pointing the same way. Picking the face sets it, and it is kept as the model changes, so the part never turns over by itself. Within " +
+                        $"{NumberValue.Format(KeptWays.Least)}° of square to it, it can't be told any more, and the placement says so. To turn the part over, use Flip.",
+    };
+
     private static Operation PlaceAgainstOperation() => new()
     {
         Id = PlaceAgainst, DisplayName = "Place against", Category = "Placing", Icon = "move-3d", NameStem = "placed",
@@ -92,6 +104,8 @@ public static partial class BuiltIn
                 Documentation = "Turns the part over: On it then faces the same way (into the other part), Flush with it faces the other way, " +
                                 "and Axes in line points the part's axis the other way along the line.",
             },
+            PlaceWay(PlaceFacePoints, "Face points", "the Face's"),
+            PlaceWay(PlaceAgainstPoints, "Against points", "the other face's"),
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("face", carriesOn: "face"),
@@ -106,9 +120,11 @@ public static partial class BuiltIn
             var faces = how != "axes";
             var axes = how is null or "axes";
             return $"Placing.Placed({e.Of("face")}, {e["face"]}, {e.Of("against")}, {e["against"]}, {(how is null ? e["how"] : Results.String(how))}, {e["turn"]}, " +
-                   $"{Or("slide-x", faces)}, {Or("slide-y", faces)}, {Or("along", axes)}, {Or("gap", faces)}, {e["flip"]})";
+                   $"{Or("slide-x", faces)}, {Or("slide-y", faces)}, {Or("along", axes)}, {Or("gap", faces)}, {e["flip"]}{(axes ? $", {Way(e, PlaceFacePoints)}, {Way(e, PlaceAgainstPoints)}" : "")})";
         },
     };
+
+    private static string? PlaceWay(Inputs i, string name) => i.All.FirstOrDefault(p => p.Key == name).Value is ChoiceValue { Choice: var way } ? way : null;
 
     private static RigidTransform? PlaceAgainstTransform(Inputs i)
     {
@@ -121,7 +137,7 @@ public static partial class BuiltIn
         try
         {
             var landing = Placing.Land(face.Faces, against.Faces, i.Choice("how"), i.Number("turn"), Number("slide-x"), Number("slide-y"), Number("along"),
-                Number("gap"), ((BooleanValue)i["flip"]).Boolean);
+                Number("gap"), ((BooleanValue)i["flip"]).Boolean, PlaceWay(i, PlaceFacePoints), PlaceWay(i, PlaceAgainstPoints));
             return new RigidTransform(landing.M, landing.T);
         }
         catch (Refused)
@@ -152,11 +168,16 @@ public static partial class BuiltIn
         try
         {
             landing = Placing.Land(face.Faces, against.Faces, i.Choice("how"), i.Number("turn"), Number("slide-x"), Number("slide-y"), Number("along"),
-                Number("gap"), ((BooleanValue)i["flip"]).Boolean);
+                Number("gap"), ((BooleanValue)i["flip"]).Boolean, PlaceWay(i, PlaceFacePoints), PlaceWay(i, PlaceAgainstPoints));
         }
         catch (Refused refused)
         {
-            return ErrorValue.Of(refused) with { Input = refused.Code == "swarf.place-one-face" ? "face" : null };
+            return ErrorValue.Of(refused) with
+            {
+                Input = refused.Code == "swarf.place-one-face" ? "face"
+                    : refused.Code == KeptWays.BadAxis ? Placing.Told(face.Faces, PlaceWay(i, PlaceFacePoints)) ? PlaceAgainstPoints : PlaceFacePoints
+                    : null,
+            };
         }
 
         var placed = (Part)(landing.Location * shape);

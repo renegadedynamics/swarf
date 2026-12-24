@@ -121,7 +121,7 @@ public sealed class AboutAnythingTests
             var drilled = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(at)));
             var pin = Box(2, 2, 2);
             var placed = Node("op.move", ("shape", Ref(pin)), ("by", Vector(cx + 10, 0, 10)));
-            var axis = Select("select.faces", Ref(drilled), ".Where(GeomType.Cylinder)");
+            var axis = Pointing(Select("select.faces", Ref(drilled), ".Where(GeomType.Cylinder)"), "plus-z");
             var ring = Node("op.pattern-circle", ("shape", Ref(placed)), ("count", Plain(4)), ("axis", axis));
             var made = PartOf((await Run(plate, bore, at, drilled, pin, placed, ring))[ring.Id]);
             Near(32, made.Volume, "four pins");
@@ -133,11 +133,11 @@ public sealed class AboutAnythingTests
     public async Task A_flat_face_given_as_an_axis_is_its_normal_through_its_centre_pointing_up()
     {
         // The top face of a box centred on the origin, 10 mm on a side: the line x = y = 0, pointing up (+Z); the bottom
-        // face gives the same line, the same way (D10's pointing rule), though its normal is out of the solid, down.
+        // face gives the same line, the same way (the way kept, +Z), though its normal is out of the solid, down.
         var box = Box(10, 10, 10);
         foreach (var steps in new[] { ".GroupBy(Axis.Z).Last()", ".GroupBy(Axis.Z).First()" })
         {
-            var axis = Node("axis.of-face", ("face", Select("select.faces", Ref(box), steps)));
+            var axis = Node("axis.of-face", ("face", Select("select.faces", Ref(box), steps)), ("points", Choice("plus-z")));
             var value = Assert.IsType<AxisValue>(await Last(box, axis));
             Near(1, value.Axis.Direction.Z, "up");
             Near(0, value.Axis.Origin.X, "x");
@@ -155,7 +155,7 @@ public sealed class AboutAnythingTests
         foreach (var (spacing, spread) in new[] { (10.0, "between"), (20.0, "whole") })
         {
             var box = Box(10, 10, 10);
-            var top = Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()");
+            var top = Pointing(Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()"), "plus-z");
             var row = PartOf(await Last(box, Node("op.pattern-line", ("shape", Ref(box)), ("count", Plain(3)), ("direction", top), ("spacing", Mm(spacing)),
                 ("spacing-is", Choice(spread)))));
             Near(3000, row.Volume, "volume");
@@ -413,6 +413,6 @@ public sealed class AboutAnythingTests
 
         var disc = Node("part.cylinder", ("diameter", Mm(30)), ("height", Mm(4)), ("align", Choice("centre")));
         var peg = Node("op.move", ("shape", Box(2, 2, 2) is var p ? Ref(p) : Up), ("by", Vector(10, 0, 3)));
-        await Same(disc, p, peg, Node("op.pattern-circle", ("shape", Ref(peg)), ("count", Plain(5)), ("axis", Select("select.faces", Ref(disc), ".GroupBy(Axis.Z).Last()"))));
+        await Same(disc, p, peg, Node("op.pattern-circle", ("shape", Ref(peg)), ("count", Plain(5)), ("axis", Pointing(Select("select.faces", Ref(disc), ".GroupBy(Axis.Z).Last()"), "plus-z"))));
     }
 }

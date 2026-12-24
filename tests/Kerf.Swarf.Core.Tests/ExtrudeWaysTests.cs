@@ -158,12 +158,13 @@ public sealed class ExtrudeWaysTests
     }
 
     // The Z axis leant over towards X by an angle, by an edge of a turned box.
-    private static (Node Box, Node Leaning, Selector Edge) Lean(double degrees, bool flip = false)
+    private static (Node Box, Node Leaning, Call Edge) Lean(double degrees, bool flip = false)
     {
         var box = Box(2, 2, 10);
         var leaning = Node("op.rotate", ("shape", Ref(box)), ("axis", AxisOf("Y")), ("angle", Deg(flip ? degrees + 180 : degrees)));
         var x = Math.Cos(degrees * Math.PI / 180);
-        return (box, leaning, Select("select.edges", Ref(leaning), string.Create(System.Globalization.CultureInfo.InvariantCulture, $".Near({x}, 1, {-Math.Sin(degrees * Math.PI / 180)})")));
+        var edge = Select("select.edges", Ref(leaning), string.Create(System.Globalization.CultureInfo.InvariantCulture, $".Near({x}, 1, {-Math.Sin(degrees * Math.PI / 180)})"));
+        return (box, leaning, Pointing(edge, degrees > 80 ? "plus-x" : "plus-z"));
     }
 
     [Theory]

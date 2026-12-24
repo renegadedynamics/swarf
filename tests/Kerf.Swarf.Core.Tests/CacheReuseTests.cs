@@ -116,7 +116,7 @@ public sealed class CacheReuseTests
         {
             // A block standing on the bed: its bottom left edge, along Y, lies in XY, where the square is drawn beside it.
             var b = Node("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
-            var axis = Node("axis.of-edge", ("edge", Edge(b, ".ParallelTo(Axis.Y).GroupBy(Axis.X).First().GroupBy(Axis.Z).First()")));
+            var axis = Node("axis.of-edge", ("edge", Edge(b, ".ParallelTo(Axis.Y).GroupBy(Axis.X).First().GroupBy(Axis.Z).First()")), ("points", Choice("plus-y")));
             var s = Rect(4, 4);
             var placed = Node("op.move", ("shape", Ref(s)), ("by", Vector(10, 0, 0)));
             var turned = Node("op.revolve", ("sketch", Ref(placed)), ("axis", Ref(axis)), ("angle", Deg(90)));

@@ -48,6 +48,7 @@ public sealed class SelectorTextTests
         await tools.Add("sketch.place", Args(("sketch", "@disc"), ("plane", top)), name: "placed", cancellationToken: Token);
         await tools.Add("op.split", Args(("shape", "@block"), ("plane", top + " - 2 mm")), name: "halved", cancellationToken: Token);
         await tools.Add("op.rotate", Args(("shape", "@block"), ("axis", "faces(@bore: .Where(GeomType.Cylinder))")), name: "turned", cancellationToken: Token);
+        Assert.IsType<PartValue>(w.ResultOf(Named(w, "turned").Id)); // added with its edge or face given at once, its way is written in with it
         await tools.Add("op.sweep", Args(("sketch", "@disc"), ("path", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last())")),
             name: "swept", cancellationToken: Token);
         await tools.Add("select.edges", Args(("select", upright)), name: "uprights", cancellationToken: Token);
@@ -145,8 +146,8 @@ public sealed class SelectorTextTests
         { "placed", "plane", "faces(@block: .GroupBy(Axis.Y).Last())", "faces(@block: .GroupBy(Axis.Y).Last())" },
         { "placed", "plane", "faces(@block: .GroupBy(Axis.Y).Last()) + 2 mm", "faces(@block: .GroupBy(Axis.Y).Last()) + 2 mm" },
         { "halved", "plane", "faces(@design.body: .GroupBy(Axis.Z).Last()) - 1 mm", "faces(@design.body: .GroupBy(Axis.Z).Last()) - 1 mm" },
-        { "turned", "axis", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last())", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last())" },
-        { "turned", "axis", "faces(@bore: .Where(GeomType.Cylinder)) through (3 mm, 4 mm, 0 mm)", "faces(@bore: .Where(GeomType.Cylinder)) through (3 mm, 4 mm, 0 mm)" },
+        { "turned", "axis", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last())", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()) towards +Y" },
+        { "turned", "axis", "faces(@bore: .Where(GeomType.Cylinder)) through (3 mm, 4 mm, 0 mm)", "faces(@bore: .Where(GeomType.Cylinder)) towards +Z through (3 mm, 4 mm, 0 mm)" },
         { "swept", "path", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last())", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last())" },
         { "work", "face", "faces(@block: .GroupBy(Axis.X).First())", "faces(@block: .GroupBy(Axis.X).First())" },
         { "pivot", "edge", "edges(@block: .ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last())", "edges(@block: .ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last())" },

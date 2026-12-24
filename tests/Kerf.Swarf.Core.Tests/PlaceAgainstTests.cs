@@ -216,7 +216,7 @@ public sealed class PlaceAgainstTests
             var peg = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)), ("align", Choice("centre")));
             var away = Moved(peg, 100, 0, 0);
             var place = Place(Select("select.faces", Ref(away), ".Where(GeomType.Cylinder)"), Select("select.faces", Ref(holed), ".Where(GeomType.Cylinder)"),
-                ("how", Choice("axes")));
+                ("how", Choice("axes")), ("face-points", Choice("plus-z")), ("against-points", Choice("plus-z")));
             var results = await Run(plate, drill, at, holed, peg, away, place);
             Mapped(PartOf(results[away.Id]), PartOf(results[place.Id]), p => (p.X - 100 + hx, p.Y + hy, p.Z));
             Assert.Empty(Own(results[place.Id]));
@@ -234,7 +234,7 @@ public sealed class PlaceAgainstTests
         var peg = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(30)), ("align", Choice("centre")));
         var away = Moved(peg, 100, 0, 0);
         var place = Place(Select("select.faces", Ref(away), ".Where(GeomType.Cylinder)"), Select("select.faces", Ref(holed), ".Where(GeomType.Cylinder)"),
-            ("how", Choice("axes")));
+            ("how", Choice("axes")), ("face-points", Choice("plus-z")), ("against-points", Choice("plus-z")));
         var warning = Assert.Single(Own((await Run(plate, drill, holed, peg, away, place))[place.Id]));
         Assert.Equal(Placing.Overlaps, warning.Code);
         Assert.Contains("282.743 mm³", warning.Message);
@@ -352,7 +352,7 @@ public sealed class PlaceAgainstTests
         var cone = Node("part.cone", ("diameter", Mm(10)), ("tip", Mm(4)), ("height", Mm(20)), ("align", Choice("centre")));
         var away = Moved(cone, 100, 0, 0);
         var place = Place(Select("select.faces", Ref(away), ".Where(GeomType.Cone)"), Select("select.faces", Ref(holed), ".Where(GeomType.Cylinder)"),
-            ("how", Choice("axes")));
+            ("how", Choice("axes")), ("face-points", Choice("plus-z")), ("against-points", Choice("plus-z")));
         var results = await Run(plate, drill, at, holed, cone, away, place);
         var lift = 10 - 20.0 / 3 * 9 / 7;
         Mapped(PartOf(results[away.Id]), PartOf(results[place.Id]), p => (p.X - 106, p.Y + 4, p.Z + lift));

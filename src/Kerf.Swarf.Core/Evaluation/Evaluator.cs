@@ -1646,7 +1646,9 @@ public sealed class Evaluator
             {
                 if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call or Selector)
                 {
-                    inline.AddRange(values[p].Warnings.Where(w => w.RaisedAt is null && !value.Warnings.Contains(w)).Select(w => w.After(operation.Parameters[p].DisplayName)));
+                    // An axis taken from an edge or a face, written into an input, is that input's: "Axis: …", not "Axis: Edge: …".
+                    var written = within.Length > 0 && operation.Parameters[p].Name == BuiltIn.AxisFrom(operation.Id);
+                    inline.AddRange(values[p].Warnings.Where(w => w.RaisedAt is null && !value.Warnings.Contains(w)).Select(w => written ? w : w.After(operation.Parameters[p].DisplayName)));
                 }
             }
 
@@ -1998,7 +2000,9 @@ public sealed class Evaluator
                 {
                     // A failed input: an inline call's own error says what failed; another node's says not run (C10),
                     // naming the failure's root as its cause (D17).
-                    return ([], sources[p] == "" ? error : ErrorValue.NotRun(sources[p], error));
+                    // An axis written in from an edge or a face is refused by its own Points, or its edge: here that is this input.
+                    return ([], sources[p] != "" ? ErrorValue.NotRun(sources[p], error)
+                        : error.Input is not null && error.Code is KeptWays.BadAxis or "swarf.not-an-axis" ? error with { Input = operation.Parameters[p].Name } : error);
                 }
 
                 // A group goes where a shape goes as its shape (Flow.ShapeOf); one with none says so.
@@ -2740,7 +2744,7 @@ public sealed class Evaluator
                     }
 
                     // An edge or a round face given for an axis stands for its axis (D10), as anywhere an axis goes.
-                    if (Planes.Convert(given, parameter) is var converted && !ReferenceEquals(converted, given))
+                    if (Planes.Convert(given, parameter, steps.Steps.Any(s => s is ParallelStep p && ReferenceEquals(p.To, argument))) is var converted && !ReferenceEquals(converted, given))
                     {
                         if (converted is ErrorValue notConverted)
                         {
@@ -2845,7 +2849,7 @@ public sealed class Evaluator
         {
             if (scope.Way is not { } way)
             {
-                return BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
+                return BuiltIn.Remembered(selection, selector.Expect, selector.Selects, AxisSources.Has(graph, selector));
             }
 
             var entry = selector.Cases[way];
@@ -2867,7 +2871,7 @@ public sealed class Evaluator
                 };
             }
 
-            var value = BuiltIn.Remembered(selection, entry?.Expect, selector.Selects);
+            var value = BuiltIn.Remembered(selection, entry?.Expect, selector.Selects, AxisSources.Has(graph, selector));
             // Where a rule had nothing to choose (a made curve's start is its own) there is nothing to check.
             if (entry is { AsMade: true, Expect.Types: not ["made"] } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
             {

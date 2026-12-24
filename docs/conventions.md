@@ -2241,14 +2241,42 @@ its normal, as a box's top face does, and an axis `Z` or `Z through (5, 0, 0) mm
   wherever that is exact: kept by Regions, Offset, Round corners and a Boolean of sketches on one plane; carried by
   Place, Move and Rotate, mapped as its points are (`Planes.Carried`); passed on by a function's result, a loop's pass
   and a list's or a group's node. Only sketches on different planes combined have none (C22).
-- **An axis taken from geometry points one stated way** (`Planes.Pointed`), never the way the model's history built it:
-  of the two ways along the line, the one going up (+Z); for a level line (within 1e-9), the one towards +X; failing
-  that, +Y. So a hole drilled down and one drilled up, a cylinder and its mirror image, and an edge whichever way its
-  curve runs, give the same axis. A positive angle turns anticlockwise seen from the axis's tip, as about X, Y and Z;
-  Rotate, Revolve and Pattern round a circle take a negative angle for the other way (Revolve's and the pattern's
-  from −360° to 360°, not 0). No axis Swarf makes points along −X, −Y or −Z, and none is written so: an axis reads
-  `Z`, `Z through (5, 0, 0) mm` or in words, and the inspector says which way a derived one points ("the axis of the
-  cylinder face of bore, pointing up (+Z)"). The export's `Pointed` helper does the same.
+- **An axis taken from an edge or a face keeps the way it ran when it was picked** (the owner, 23 December 2026: every axis
+  input, Rotate's and all others'; where the way can't be told any more, an error). It was worked out afresh each time, so a
+  level edge tilted by a hair turned a Rotate right round, unsaid. How, *proposed* (23 December 2026):
+  - *The way is a choice in the file.* `axis.of-edge` and `axis.of-face` have **Points** (`points`: `plus-x` to `minus-z`), and
+    an edge or a face picked where an axis goes is written in as one of them, inline: `{"axis.of-edge": {"edge": …, "points":
+    "plus-x"}}`. One mechanism for every operation with an axis, and nothing remembered unseen (C14, C24).
+  - *Picked, it is what it always was:* up (+Z); for a level line (within 1e-9), towards +X; failing that, +Y; then named as
+    the nearest of the six (`KeptWays.Picked`). The edit that gives the edge fills it in, whoever makes the edit: the app, an
+    assistant, a paste (`AxisWays.Filled`). Changing the rule that finds the edge, or its shape, keeps the way; picking again
+    says it anew, but for the very edge choosing began with, picked back or found by another rule, whose way comes back with it.
+    An assistant's `set` of a new edge or face is a pick.
+  - *An edge given before its shape is known* is given the way its pick remembers, or, where nothing remembers one (an edge of a
+    function's input), is owed it: written in when the edge is first worked out, as part of the same edit (`AxisWays.Known`), so a
+    maker is never shown an error they didn't earn. What is owed isn't saved.
+  - *None said is an error,* `swarf.axis-way`, naming the two ways to choose from: a file written by hand, or a node or an input
+    that gives edges reaching an axis. Never a guess. *Parallel to* an edge asks for none: it is the same either way.
+  - *Within 5° of square to its way* (a Joint frame's figure, `KeptWays.Least`) is the same error: there the next hair would turn
+    it round.
+  - *Carried past square in one step, it keeps the way it says,* which is then the other way along the line, and warns
+    (`swarf.selection-changed`). A selection of one straight edge or one cylinder's or cone's face remembers its line
+    (`Expectation.Line`, `"line"` in the file, either way along it), and where an axis is taken from it (`AxisSources`), a line 30° or
+    more from the remembered one is a change, as a flat face's frame is (`TurnAllowed`), answered the same ways: Remember, another
+    pick, or putting it back. It joins what else the selection says, in one warning, and the exported C# says it. A selection that
+    is no axis is never warned of by it. One remembered before this has no line, and at an axis says so until it is remembered.
+  - *What can't be told:* a line turned by 180° in one step, or to within 30° of that, is the same line to look at as one not
+    turned, so an axis along it may point the other way with nothing said.
+  - *A flat face's normal* is kept the same way: a plate's face tilted past level has the same flip.
+  - *The other way round* is one button beside the input, **Turn it round**; a negative angle still does it too.
+  - *Place against's Axes in line* takes two round faces, not an axis, and keeps both the same way (C15's entry has it).
+  - *Not changed:* the way a path of picked open edges runs, and where a thread starts on its axis, are rules of their own.
+  - X, Y, Z, a sketch's own axes and one an `axis.*` node works out from points keep their own rules. The export carries
+    `KeptWays`, so a program with its numbers changed turns and refuses as the graph does.
+  A positive angle turns anticlockwise seen from the axis's tip, as about X, Y and Z; Rotate, Revolve and Pattern round a
+  circle take a negative angle for the other way (Revolve's and the pattern's from −360° to 360°, not 0). An axis reads `Z`,
+  `Z through (5, 0, 0) mm` or in words, and the inspector says which way a derived one points ("the axis of the cylinder face
+  of bore, pointing up (+Z)"). The tools write it `edges(@plate: …) towards +X`.
 - **What the tools print of a plane or an axis, they read back to the same argument:** `XY - (1 mm + 2 mm)`, `work + 3
   mm` (a node by its bare name, as they print it, or `@work`), `faces(@block: .GroupBy(Axis.X).Last())` (in the tools'
   text a plane's or an axis's selector is written as they read it; the graph's row says it in words), and `Z through
@@ -5037,6 +5065,10 @@ written inline in an argument.
     stays beside), **Axes in line** (two round faces' axes one line, centre on centre along it). Edge on edge, corner
     on corner and end on end are the slides' named positions, not pairs. Edge-with-edge and point-on-point pairs are
     not built.
+  - **Axes in line keeps the way each axis ran when its face was picked** (*proposed*, 23 December 2026, with D10): **Face
+    points** and **Against points** (`face-points`, `against-points`), tucked, filled in as the pair is made. Worked out afresh,
+    a peg in a level hole turned right over when either tilted by a hair. None said, or within 5° of square to it, is
+    `swarf.axis-way`. **Flip** is still what turns the part over.
   - **The turn rule** (*changed* after the reviews, 22 and 23 November 2026): **turned as little as possible**, the
     shortest arc from the face's normal (axis) to where it must point; but **wherever it must turn more than 142.5°** (the
     normals within 37.5° of opposite: a lid put on by its top, onto a level face or a roof of 30° or 35°), **first turned
@@ -7556,11 +7588,11 @@ translation of it.
   held. Anything else is refused by what it is (`swarf.frame-pick`).
 - **Kept ways.** What has no way out of the solid is a line with two ways along it. Kerf runs one whichever way it was made: a hole's circle starts at
   its cutter's seam, and its axis runs as the cutter's did. So the node says which, as the one nearer plus or minus X, Y or Z of the shape as it is drawn, and
-  within 5° of square to that it is an error saying what to choose instead (`swarf.frame-way`). C9's rule for an axis (`Planes.Pointed`) turns a level one round at a hair's tilt,
+  within 5° of square to that it is an error saying what to choose instead (`swarf.frame-way`). C9's rule for an axis as it was (worked out afresh) turned a level one round at a hair's tilt,
   so a frame never uses it. A frame made from a pick has its ways written in, always the plus one.
 - **Zero from** is the part's own X, Y or Z laid flat across the way it points, or an edge or a flat face of the part. It turns smoothly as the shape does, where the rule for a
   face's X jumps. Within 5° of the way it points it is an error naming the one to use (`swarf.frame-zero`).
-- *Written for any input that turns something about a line,* and used by none yet: whether they are all to keep their way is the owner's to say.
+- *Written for any input that turns something about a line* (`KeptWays`): since 23 December 2026 every axis taken from an edge or a face uses it (D10, in C9's place).
 - **It remembers** where it was and which way it pointed (C14), and up to 40 of the part's own **places** (`FrameMemory`): its corners, the centres of its round edges, its balls and
   its cones' tips, each with its size, how it looks from outside, which way round it was made, and whether it is of what was picked.
 - **What it says comes of one question:** which motion puts those places where the part has them now? It says so when
@@ -9785,7 +9817,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   as the first does), `plane.of-sketch` (a sketch's own plane, as `SketchValue.Frame` carries it), `axis.along` (a
   point and a direction), `axis.of-sketch` (a named sketch's vertical or horizontal, for any operation; Revolve's
   `{"sketch": "y"}` still means its own sketch's), and **a flat face where an axis goes is its normal, through its
-  centre**, pointed by D10's rule (up, else +X, else +Y), so either face of a plate gives the same line the same way
+  centre**, picked by D10's rule (up, else +X, else +Y) and then kept, so either face of a plate gives the same line the same way
   (`axis.of-face`, "Axis of a face", takes either kind). A sketch's line is an axis as an edge of the sketch selected.
 - **Pattern in a line** takes a `direction` and a `spacing` (signed: negative runs the other way) in place of `step`,
   which is refused naming them; and `spacing-is`, tucked under More options, **Between copies** (`between`, the

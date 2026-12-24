@@ -113,10 +113,54 @@ public static partial class BuiltIn
         new(name, display, ValueKind.Axis) { Default = AxisValue.Named(key) };
 
     /// <summary>What the guide says of the way a turn about an axis goes, and which way a derived axis points (D10):
-    /// stated, so a maker who wants the other way knows to give a negative angle.</summary>
+    /// stated, so a maker who wants the other way knows how to have it.</summary>
     internal const string Turning = "A positive angle turns anticlockwise, seen from the axis's tip. X, Y and Z point along +X, +Y and +Z; an " +
-                                    "axis from an edge or a round face points up (+Z), or for a level one towards +X, or else +Y, however the " +
-                                    "model was built. For the other way, give a negative angle.";
+                                    "axis picked from an edge or a face points up (+Z), or for a level one towards +X, or else +Y, and keeps that way " +
+                                    "when the model changes. For the other way, turn it round or give a negative angle.";
+
+    /// <summary>The operations that take an axis from an edge and from a face, and say which way along it is meant.</summary>
+    public const string AxisOfEdgeId = "axis.of-edge", AxisOfFaceId = "axis.of-face";
+
+    /// <summary>The input of those that says which way.</summary>
+    public const string AxisPoints = "points";
+
+    /// <summary>What an axis of an edge or a face is taken from: the input's name; null for any other operation.</summary>
+    public static string? AxisFrom(string operation) => operation switch
+    {
+        AxisOfEdgeId => "edge",
+        AxisOfFaceId => "face",
+        _ => null,
+    };
+
+    /// <summary>
+    /// The input that says which way along its line an edge or a face given for another input points, on an operation that has one
+    /// (<see cref="KeptWays"/>): an Axis of an edge's or of a face's Points, and Place against's two for Axes in line. Null where the
+    /// input's way isn't asked. An axis input itself has none: an edge given there is written in as an Axis of an edge.
+    /// </summary>
+    public static string? WayBeside(string operation, string? input) => (operation, input) switch
+    {
+        (AxisOfEdgeId, "edge") or (AxisOfFaceId, "face") => AxisPoints,
+        (PlaceAgainst, "face") => PlaceFacePoints,
+        (PlaceAgainst, "against") => PlaceAgainstPoints,
+        _ => null,
+    };
+
+    // Filled when the edge or the face is picked, and never guessed where it isn't: without it the axis is refused, by what the line is
+    // now, so it can't be one of the inputs that are simply missing.
+    private static Parameter AxisWay(string what) => new(AxisPoints, "Points", ValueKind.Choice)
+    {
+        Choices = WayChoices, Optional = true, NotGiven = "not given: refused, saying which to choose",
+        Documentation = $"Which of the two ways along it the axis points: the one nearer X, Y or Z, plus or minus. Picking {what} sets it, and it is kept as the " +
+                        $"model changes. Where the line comes within {NumberValue.Format(KeptWays.Least)}° of square to it, it can't be told any more, and the axis says so.",
+    };
+
+    // The axis refused by its way is refused at Points; by what it was given, there.
+    private static Value WayOf(Value axis, string input) => axis is ErrorValue error ? error with { Input = error.Code == KeptWays.BadAxis ? AxisPoints : input } : axis;
+
+    private static string? Way(Inputs i) => i.Given(AxisPoints) ? i.Choice(AxisPoints) : null;
+
+    private static string Way(ExportInputs e, string input = AxisPoints) =>
+        e.Literal(input) is ChoiceValue { Choice: var way } ? Results.String(way) : e.Given(input) ? e[input] : "null";
 
     /// <summary>What the guide and the inspector say of a plane parameter's normals, which are Kerf's.</summary>
     private const string Normals = "XY's normal is +Z, XZ's is −Y and YZ's is +X, as Kerf has them; a face's is out of the solid.";
@@ -170,26 +214,26 @@ public static partial class BuiltIn
 
     private static Operation AxisOfEdge() => new()
     {
-        Id = "axis.of-edge", DisplayName = "Axis of an edge", Category = PlanesCategory, Icon = "move-right", NameStem = "axis",
-        Documentation = "The axis along one straight edge. Where an axis goes an edge can be given as it is; this names it once, to use in " +
-                        "several nodes. " + Turning,
-        Parameters = [new Parameter("edge", "Edge", ValueKind.Edges) { Documentation = "One straight edge: pick it in the view." }],
+        Id = AxisOfEdgeId, DisplayName = "Axis of an edge", Category = PlanesCategory, Icon = "move-right", NameStem = "axis",
+        Documentation = "The axis along one straight edge. An edge picked where an axis goes is one of these, written in there; as a node it has a name, to use in " +
+                        "several. " + Turning,
+        Parameters = [new Parameter("edge", "Edge", ValueKind.Edges) { Documentation = "One straight edge: pick it in the view." }, AxisWay("the edge")],
         Output = ValueKind.Axis,
         Chain = Chain.None,
-        Evaluate = i => About(Planes.AxisOfEdges(i.Edges("edge").Edges, "Edge"), "edge"),
-        Export = e => $"EdgeAxis({e["edge"]})",
+        Evaluate = i => WayOf(Planes.AxisOfEdges(i.Edges("edge").Edges, "Edge", Way(i)), "edge"),
+        Export = e => $"EdgeAxis({e["edge"]}, {Way(e)})",
     };
 
     private static Operation AxisOfFace() => new()
     {
-        Id = "axis.of-face", DisplayName = "Axis of a face", Category = PlanesCategory, Icon = "circle-dot", NameStem = "axis",
+        Id = AxisOfFaceId, DisplayName = "Axis of a face", Category = PlanesCategory, Icon = "circle-dot", NameStem = "axis",
         Documentation = "The axis of one cylinder's or cone's face (a hole's, a boss's, a shaft's), or one flat face's normal, the line square to " +
-                        "it through its centre. Where an axis goes a face can be given as it is; this names it once, to use in several nodes. " + Turning,
-        Parameters = [new Parameter("face", "Face", ValueKind.Faces) { Documentation = "One cylinder's or cone's face, or one flat face: pick it in the view." }],
+                        "it through its centre. A face picked where an axis goes is one of these, written in there; as a node it has a name, to use in several. " + Turning,
+        Parameters = [new Parameter("face", "Face", ValueKind.Faces) { Documentation = "One cylinder's or cone's face, or one flat face: pick it in the view." }, AxisWay("the face")],
         Output = ValueKind.Axis,
         Chain = Chain.None,
-        Evaluate = i => About(Planes.AxisOfFaces(i.Faces("face").Faces, "Face"), "face"),
-        Export = e => $"FaceAxis({e["face"]})",
+        Evaluate = i => WayOf(Planes.AxisOfFaces(i.Faces("face").Faces, "Face", Way(i)), "face"),
+        Export = e => $"FaceAxis({e["face"]}, {Way(e)})",
     };
 
     private static Operation AxisThrough() => new()

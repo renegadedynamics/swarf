@@ -55,7 +55,7 @@ public sealed class AssemblyToolTests
         await t.Set("box.axis", Args(("points", "minus-z")), cancellationToken: Token);
         Assert.Contains("a frame at (0, 0, 5) mm, pointing along (0, 0, -1), its X along (1, 0, 0), in its part as that is drawn", await t.Remember("box.axis", cancellationToken: Token));
         Assert.DoesNotContain("WARNING", await t.Describe("box.axis", Token));
-        Assert.Contains("Set Points to", (await t.Set("box.axis", Args(("points", "out")), cancellationToken: Token)) + await t.Describe("box.axis", Token));
+        Assert.Contains("Point it towards", (await t.Set("box.axis", Args(("points", "out")), cancellationToken: Token)) + await t.Describe("box.axis", Token));
         Assert.NotNull(w.State.Graph);
     }
 
