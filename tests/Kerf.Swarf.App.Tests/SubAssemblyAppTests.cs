@@ -379,14 +379,16 @@ public sealed class SubAssemblyAppTests
         Assert.DoesNotContain("Nothing", asked);
         Assert.Contains(frame, asked);
         var after = Commands.DeleteNode(s, Flap.Id, Assembled.Registry);
-        Assert.Contains(frame, Telling.Text(after.Graph, Assembled.Registry, plan.Told)!);
+        Assert.Contains(frame, Telling.Text(after.Graph, Assembled.Registry, after.Told!)!);
 
         // The hinge's own joint: nothing uses it, but its flap stands by it.
         plan = Deleting.Plan(s.Graph, Assembled.Registry, inner)!;
         Assert.True(plan.Asks);
         asked = Question(s, inner);
         Assert.Contains("flap will have no joint to hold it, so hinge can't be made until it has one", asked);
-        Assert.Contains("flap has no joint to hold it", Telling.Text(Commands.DeleteNode(s, inner, Assembled.Registry).Graph, Assembled.Registry, plan.Told)!);
+        var unheld = Commands.DeleteNode(s, inner, Assembled.Registry);
+        Assert.Contains("flap has no joint to hold it", Telling.Text(unheld.Graph, Assembled.Registry, unheld.Told!)!);
+        Assert.True(new Told { Unheld = [Flap.Id] }.Any); // said where the delete did nothing else too
         var without = await Assembled.Evaluated(Commands.DeleteNode(s, inner, Assembled.Registry).Graph, Box.Id);
         Assert.IsType<ErrorValue>(without.ResultOf(Hinge.Id));
 

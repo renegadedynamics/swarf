@@ -171,7 +171,7 @@ public sealed record Told
     public string? Said { get; init; }
 
     public bool Any => Said is not null || InPlace is not null || Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
-                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0 || Unfollowed.Count > 0;
+                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0 || Unfollowed.Count > 0 || Unheld.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
