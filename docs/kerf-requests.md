@@ -673,6 +673,9 @@ Booleans with it #189 and its mesh #191. Refused: the end of a D-shaped bar move
 default join #184. Slow: `FillOutline` on many splines #185, and ties joined to a swept rail #190. Asked for: a sweep level across and square to its path #186, and several
 thicknesses in one hollow #187. Easily misread: a vertex's `Position` #188.
 
+Found while building Move faces, on 0.13.0: `OffsetFaces` moves a face through another face or body and calls the result valid #192 (silent wrong: Swarf looks for crossings itself), refuses a
+block with a thread in its bore after 16 to 25 s #193, and refuses some free-form sides and solids with a cavity #194.
+
 ### 140. Distance misses that a shape is inside a compound
 
 **What:** `Shape.Distance` to an outer compound, which is what a `Part`'s `Shape` is, gives the distance to its surface with `IsInside` false and no diagnostics when the first shape is
