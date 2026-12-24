@@ -808,34 +808,43 @@ public sealed class PerCaseStateTests
         // pass a selector remembers: the edit with its structural pass (Cases.Kept), the save's check (GraphCheck), and
         // what may be owed (Selectors.MayOwe). Working the model out again after it is the evaluator's, and runs every pass
         // whatever the edit, so it is left out here.
-        async Task<TimeSpan> Edits(int count)
+        // The first edit after the model settled is measured by itself: it brings what every pass remembers up to what it then gave (C14, 24
+        // December 2026), once, so it costs in proportion to them (some 16 microseconds each), and the rest must not.
+        async Task<(TimeSpan First, TimeSpan Later)> Edits(int count)
         {
             var spare = N("value.number", ("value", Mm(1))).WithName("spare");
             var store = await Opened(Looped(count, out _, out _) is var g ? g with { Nodes = g.Nodes.Push(spare) } : null!);
             Assert.Equal(count, SelectorOf(store.State.Graph, "rounded").Cases.Count);
             var s = store.State;
             var clock = Stopwatch.StartNew();
-            for (var i = 0; i < 100; i++)
+            var first = TimeSpan.Zero;
+            for (var i = 0; i <= 100; i++)
             {
                 s = Commands.SetArgument(s, spare.Id, "value", Mm(2 + i));
                 Assert.Null(Core.Files.GraphFile.Problem(s.Graph));
                 Selectors.MayOwe(s.Graph);
+                if (i == 0)
+                {
+                    first = clock.Elapsed;
+                    clock.Restart();
+                }
             }
 
-            return clock.Elapsed;
+            return (first, clock.Elapsed);
         }
 
         await Edits(200); // warm
         // The quickest of each, measured again while it looks slow: a busy machine slows some runs, a real cost slows every one.
-        var (two, five) = (TimeSpan.MaxValue, TimeSpan.MaxValue);
-        bool Same() => five < two * 1.5 + TimeSpan.FromMilliseconds(50);
+        var (two, five) = ((First: TimeSpan.MaxValue, Later: TimeSpan.MaxValue), (First: TimeSpan.MaxValue, Later: TimeSpan.MaxValue));
+        bool Same() => five.Later < two.Later * 1.5 + TimeSpan.FromMilliseconds(20) && five.First < two.First * 2.5 * 1.5 + TimeSpan.FromMilliseconds(50);
         for (var run = 0; run < 2 || (run < 8 && !Same()); run++)
         {
             (two, five) = (Min(two, await Edits(2000)), Min(five, await Edits(5000)));
         }
 
-        static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
-        TestContext.Current.TestOutputHelper?.WriteLine($"100 edits: {two.TotalMilliseconds:F0} ms at 2,000 cases, {five.TotalMilliseconds:F0} ms at 5,000");
+        static (TimeSpan First, TimeSpan Later) Min((TimeSpan First, TimeSpan Later) a, (TimeSpan First, TimeSpan Later) b) =>
+            (a.First < b.First ? a.First : b.First, a.Later < b.Later ? a.Later : b.Later);
+        TestContext.Current.TestOutputHelper?.WriteLine($"The first edit: {two.First.TotalMilliseconds:F1} ms at 2,000 cases, {five.First.TotalMilliseconds:F1} ms at 5,000; the 100 after it: {two.Later.TotalMilliseconds:F1} and {five.Later.TotalMilliseconds:F1} ms");
         Assert.True(Same(), $"{five} at 5,000 against {two} at 2,000");
     }
 
