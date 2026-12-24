@@ -27,6 +27,8 @@ public sealed class FrameFollowTests
     private static readonly Node Box = Assembled.Assembly("box", Lid, Hinge);
     private static readonly Graph Model = Graph.Of([Plate, .. Holes, .. Cuts, Turned, Box]);
 
+    private static Literal Plain(double n) => new(new NumberValue(n, Dimension.None));
+
     private static Literal Word(string choice) => new(new ChoiceValue(choice));
 
     private static Node[] Hole(string name, double x, double y, double diameter)
@@ -529,5 +531,33 @@ public sealed class FrameFollowTests
         Assert.Contains(Over, d.Says());
         Assert.Equal("", d.Says(copy));
         Assert.Equal("", await d.Do(Length(66), copy));
+    }
+
+    [Fact]
+    public async Task A_part_made_larger_and_turned_at_once_isnt_given_a_turn_it_didnt_make()
+    {
+        var plate = Assembled.Box("plate", 80, 60, 6).WithArgument("align", Word("centre"));
+        Node[] holes = [.. Hole("a", -30, -20, 6), .. Hole("b", 0, -20, 6), .. Hole("c", -30, 20, 6), .. Hole("d", 30, -20, 6)];
+        var cuts = Cut(plate, holes);
+        var notch = Assembled.Box("notch", 20, 20, 60).WithArgument("align", Word("centre"));
+        var there = Assembled.N("op.move", ("shape", Assembled.Ref(notch)), ("by", Literals.Vector(30, 20, 0))).WithName("notch there");
+        var notched = Assembled.N("op.cut", ("target", Assembled.Ref(cuts[^1])), ("tool", Assembled.Ref(there))).WithName("notched");
+        var scale = Assembled.N("op.scale", ("shape", Assembled.Ref(notched)), ("factor", Plain(1))).WithName("scale");
+        var turned = Assembled.N("op.rotate", ("shape", Assembled.Ref(scale)), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", Assembled.Deg(0))).WithName("turned");
+        var lid = Assembled.Part("lid", turned);
+        var graph = Graph.Of([plate, .. holes, .. cuts, notch, there, notched, scale, turned, Assembled.Assembly("box", lid, Frame(lid, ".Where(GeomType.Plane).GroupBy(Axis.Z).Last()") with { Id = Hinge.Id })]);
+        AppState Larger(AppState s) => Commands.SetArgument(s, scale.Id, "factor", Plain(1.5));
+        AppState Quarter(AppState s) => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(-90));
+
+        // Two changes seen as one: that it was turned is said, and not about which axis, which would be a guess and was the wrong one.
+        var d = await Document.Of(graph);
+        var said = await d.Do(s => Quarter(Larger(s)));
+        Assert.Contains("turned or mirrored", said);
+        Assert.DoesNotContain("about X", said);
+
+        // Each by itself is told.
+        d = await Document.Of(graph);
+        Assert.Equal("", await d.Do(Larger));
+        Assert.Contains("90° about Z", await d.Do(Quarter));
     }
 }

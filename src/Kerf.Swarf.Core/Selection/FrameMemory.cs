@@ -274,7 +274,8 @@ public abstract class FrameMemory : PartPlaces
 
             if (Turns is [var found, ..])
             {
-                Turned = found.Mirrored ? "mirrored" : TurnWords(Times(found.Fit.Turn, Undone(frame)), found.Angle);
+                // With less than half back of the places there still are the like of, which turn it was is a guess: made larger and turned at once, say.
+                Turned = !found.Fit.Most ? "turned or mirrored" : found.Mirrored ? "mirrored" : TurnWords(Times(found.Fit.Turn, Undone(frame)), found.Angle);
                 Swapped = Exchanged(then.Marks.Select((m, i) => (m.Outline, Made: Stills.Any(s => s.Found[i].Made))).Where(m => m.Outline).All(m => m.Made));
             }
 

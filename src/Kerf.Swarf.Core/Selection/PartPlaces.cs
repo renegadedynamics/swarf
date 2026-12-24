@@ -306,7 +306,7 @@ public abstract class PartPlaces
         public Whole Kept => _kept?.Value ?? this;
 
         /// <summary>Whether another shape's places are just these.</summary>
-        internal bool Lies(Whole other, double near) => Marks.Count == other.Marks.Count && Marks.All(m => other.Marks.Any(n => Lies(n, m, near)));
+        internal bool Lies(Whole other, double near, bool sized = true) => Marks.Count == other.Marks.Count && Marks.All(m => other.Marks.Any(n => Lies(sized ? n : n with { Size = m.Size }, m, near)));
 
         /// <summary>Whether every place of this shape was one of those remembered of another.</summary>
         internal bool IsOf(Whole then, double near) => All.All(m => then.Marks.Any(n => Lies(m, n, near)));
@@ -642,6 +642,15 @@ public abstract class PartPlaces
     internal sealed record Fit(double[][] Turn, double[] By, (int Place, bool Made)[] Found)
     {
         public int Worth { get; } = Found.Sum(f => (f.Place * f.Place * 2) + (f.Made ? 1 : 0));
+
+        /// <summary>How many places are back where this puts them.</summary>
+        public int Back { get; } = Found.Count(f => f.Place == 3);
+
+        /// <summary>Whether that tells how the part lies: three places or more, and half of those it still has the like of; or all, of a part with fewer.</summary>
+        public bool Told => Back == Found.Length || (Back >= 3 && Most);
+
+        /// <summary>Whether it puts back at least half of the places the part still has the like of.</summary>
+        public bool Most => 2 * Back >= Found.Count(f => f.Place > 0);
     }
 
     // ----- In words
