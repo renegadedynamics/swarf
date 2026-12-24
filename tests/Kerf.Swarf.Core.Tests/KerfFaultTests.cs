@@ -105,7 +105,7 @@ public sealed class KerfFaultTests
         Assert.Equal("fillet.failed", kerf.Code);
         Assert.StartsWith(own + " While trying a larger size", kerf.Detail, StringComparison.Ordinal);
         Assert.EndsWith(fault.Message, kerf.Detail, StringComparison.Ordinal);
-        Assert.Equal("a corner at (0, 0, 0)", Assert.Single(kerf.Where).Description);
+        Assert.Equal("a corner at (0, 0, 0) mm", Assert.Single(kerf.Where).Description);
     }
 
     [Fact]

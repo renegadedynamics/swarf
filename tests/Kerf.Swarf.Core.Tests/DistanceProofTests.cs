@@ -15,7 +15,8 @@ namespace Kerf.Swarf.Core.Tests;
 /// must say what decides where Kerf didn't prove it, and is given Kerf's figures to say it with. Figures by hand: two 10 mm
 /// cubes 10.2 apart centre to centre are 0.2 apart, proved to within 1e-7 from Kerf 0.10.0-offline.8 (its decision 11305: in
 /// closed form; it was a thousandth, 0.0002), and from offline.12 to 1.00004e-7, as the gaps Kerf proves between the faces'
-/// edges and their pcurves are added (its decision 11601); a cone of radius 5 on its base beside a cube is 0.2 off at its
+/// edges and their pcurves are added (its decision 11601), and from 0.13.0 to 2e-7 exactly, as a part is
+/// measured as the solid it holds (its decision 3471); a cone of radius 5 on its base beside a cube is 0.2 off at its
 /// base's rim, and keeps about a thousandth, as Kerf searches a cone against a face that faces it (from offline.12 what the
 /// search proved, 0.000198787, where it was the share, 0.0002: its decisions 11901 to 11906, whose search along a core is
 /// first order against a cone); a Ø5.8 peg in a Ø6 hole is 0.1 off, and tilted by 1e-5 rad Kerf finds it 0.0999 off
@@ -40,11 +41,10 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         var apart = Assert.NotNull(Checks.Proof(MeasureOperations.Distance(A.Shape, B.Shape, cancellationToken: TestContext.Current.CancellationToken)));
         Assert.True(apart.Proved);
         Assert.Equal(0.2, apart.Found, 9);
-        // The truth is 0.2 exactly: the least proved is under it, and within 1e-7 and the edges' proved gaps (4e-12) of it.
-        Assert.InRange(apart.Least, 0.2 - 1.0001e-7, 0.2 - 1e-7);
-        // The allowance is 1.00004e-7 (the edges' gaps added, Kerf 0.10.0-offline.12), said rounded up: never "0.0000001",
-        // which would claim more than Kerf proved.
-        Assert.Equal("Kerf proves a distance to within 0.000000101 mm", InWords.Plain(apart.Said));
+        // The truth is 0.2 exactly: the least proved is under it, and within 2e-7 of it.
+        Assert.InRange(apart.Least, 0.2 - 2.0001e-7, 0.2 - 2e-7);
+        // The allowance is 2e-7 (1.00004e-7 until Kerf 0.13.0), and is said as it is; one a hair over would be said rounded up.
+        Assert.Equal("Kerf proves a distance to within 0.0000002 mm", InWords.Plain(apart.Said));
 
         // Searched, a cone against a face it faces is proved only to about a thousandth of the figure: the least proved is
         // under the truth, 0.2, by 0.000198787.
@@ -61,7 +61,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
     public void A_line_drawn_exactly_where_Kerf_proves_a_distance_in_closed_form_is_settled_by_Kerf_alone()
     {
         // A plate's side 3.6 from an axis (a least wall of 1 mm beyond M5's 2.6), a boss's cylinder of radius 3.6 round it, and
-        // two cubes 0.2 apart (the least gap): each proved to 1e-7, inside Checks.AtTheLine, so a check at the line is
+        // two cubes 0.2 apart (the least gap): each proved to 1e-7, or 2e-7 against a solid, inside Checks.AtTheLine, so a check at the line is
         // settled by Kerf's proof, never sent to a check of its own.
         var axis = (Kerf.Topology.Shape)global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value;
         var side = new Box(7.2, 20, 10).Shape.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().X - 3.6) < 1e-9);
@@ -70,7 +70,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         {
             var apart = Checks.Measured(a, b);
             Assert.True(apart.Proved);
-            Assert.True(apart.Found - apart.Least <= 2e-7, $"proved to within {apart.Found - apart.Least}");
+            Assert.True(apart.Found - apart.Least <= 2.0001e-7, $"proved to within {apart.Found - apart.Least}");
             Assert.True(apart.Settles(line - Checks.AtTheLine));
             Assert.False(Checks.Near(a, b, line - Checks.AtTheLine, _ => throw new InvalidOperationException("settled by Kerf: never asked")));
         }
