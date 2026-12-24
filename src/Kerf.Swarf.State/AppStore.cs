@@ -875,7 +875,7 @@ public sealed class AppStore
         {
             // The shown graph has settled and nothing it holds is waited for any longer: its results, held back while
             // the answer was on its way, are shown as they are, warning where nothing is remembered.
-            Dispatch(s => Commands.WithResults(s, settled.Graph, Said(settled.Results), evaluating: false, settled.Selections), results: true);
+            Dispatch(s => AxisWays.Known(Commands.WithResults(s, settled.Graph, Said(settled.Results), evaluating: false, settled.Selections), Registry), results: true);
         }
 
         Idled();

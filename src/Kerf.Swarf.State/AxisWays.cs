@@ -112,13 +112,20 @@ public static class AxisWays
     /// A state whose results have just come, with the way of each edge and face it is owed (<see cref="AppState.WaysOwed"/>) written
     /// in where it is now known: a part of the edit that gave them, so no undo step, and in each graph of the history that holds one,
     /// as a selector's memory is filled (<see cref="Selectors.Filled(AppState, Func{Graph, Graph})"/>). The results shown stay those of
-    /// the graph as it was, and it is worked out again. The same state if nothing owed is known.
+    /// the graph as it was, and it is worked out again. While one is still to come, what is refused for want of it is shown as being
+    /// worked out, not as an error. The same state if nothing is owed.
     /// </summary>
     public static AppState Known(AppState s, Registry registry)
     {
-        if (s.WaysOwed.Count == 0 || s.Stale || !ReferenceEquals(s.ResultsOf, s.Graph))
+        if (!ReferenceEquals(s.ResultsOf, s.Graph) ||
+            !s.WaysOwed.Any(o => s.Graph.Find(o.Key.Node)?.Node is { } n && n.Arguments.GetValueOrDefault(o.Key.Input) is { } now && Selectors.SameButRemembered(now, o.Value) && PointsOf(n, o.Key.Input) is null))
         {
             return s;
+        }
+
+        if (s.Stale)
+        {
+            return s with { Results = Held(s.Results) }; // a selection may still be the one of the edit before
         }
 
         var known = new Dictionary<(NodeId Node, string Input), (Argument Owed, Func<Node, Node> Fill)>();
@@ -144,7 +151,7 @@ public static class AxisWays
 
         if (known.Count == 0)
         {
-            return s;
+            return s.Evaluating ? s with { Results = Held(s.Results) } : s;
         }
 
         var filled = Selectors.Filled(s, graph =>
@@ -159,8 +166,13 @@ public static class AxisWays
 
             return graph;
         });
-        return filled with { ResultsOf = s.ResultsOf, Settled = s.Settled, Evaluating = true };
+        return filled with { Results = Held(s.Results), ResultsOf = s.ResultsOf, Settled = s.Settled, Evaluating = true };
     }
+
+    // Results without those refused for want of a way that is on its way, nor those not run for it.
+    private static IReadOnlyDictionary<NodeId, Value> Held(IReadOnlyDictionary<NodeId, Value> results) =>
+        results.Values.Any(v => v is ErrorValue { Code: KeptWays.BadAxis })
+            ? results.Where(r => r.Value is not ErrorValue { Code: KeptWays.BadAxis or ErrorValue.NotRunCode }).ToDictionary(r => r.Key, r => r.Value) : results;
 
     /// <summary>
     /// A state whose edit gave an input the edge or the face it already had, with nothing said of its way: given again is picked again,
