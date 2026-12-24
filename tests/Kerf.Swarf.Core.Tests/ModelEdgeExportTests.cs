@@ -330,7 +330,7 @@ public sealed class ModelEdgeExportTests
         Assert.Equal(ConstrainedSketches.FollowFlipped, warned.Code);
         var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, values));
         Assert.Equal("Refused", thrown.InnerException!.GetType().Name); // Swarf's one refusal, written into the code
-        Assert.Equal("swarf.sketch-follow-flipped: rib now runs the other way from how it was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): " +
+        Assert.Equal("swarf.sketch-follow-flipped: rib now runs the other way from how it was drawn, its start, at (2.5, 0) mm, to the right of its end, at (-2.5, 0) mm: " +
                      "its length went through nothing as the sketch followed its model edges.", thrown.InnerException!.Message);
     }
 }

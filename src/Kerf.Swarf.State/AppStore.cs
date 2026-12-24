@@ -1191,7 +1191,7 @@ public sealed class AppStore
                     Warnings = [.. value.Warnings, new Notice(EvaluatorFailed, "Swarf couldn't work out what this selected in the graph it was made in, so nothing is remembered.")
                     {
                         Try = "This is a fault in Swarf: please report it, with the file. Then check the selection, and remember it.",
-                        Detail = failure.Message,
+                        Detail = InWords.NotKerfs(failure.Message),
                     }],
                 };
             }
@@ -1207,7 +1207,7 @@ public sealed class AppStore
                     Warnings = [.. value.Warnings, new Notice(EvaluatorFailed, "Swarf couldn't work this sketch out in the graph it was owed by, so where its model edges are isn't remembered.")
                     {
                         Try = "This is a fault in Swarf: please report it, with the file. Then open the sketch and draw, add or delete something, which stores where its model edges are.",
-                        Detail = failure.Message,
+                        Detail = InWords.NotKerfs(failure.Message),
                     }],
                 };
             }
@@ -1550,7 +1550,7 @@ public sealed class AppStore
                         results[node.Id] = new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")
                         {
                             Try = "This is a fault in Swarf: please report it, with the file.",
-                            Detail = e.Message,
+                            Detail = InWords.NotKerfs(e.Message),
                         };
                     }
                 }

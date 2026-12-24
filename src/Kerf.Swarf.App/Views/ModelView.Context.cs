@@ -309,7 +309,7 @@ public sealed partial class ModelView
     /// left out, never taking the step down with it: the step is shown, the problem said, and it is forgotten, so the next
     /// result is tried afresh.
     /// </summary>
-    private static async Task<(List<SceneItem> Items, string? Problem)> ContextScene(Shown shown)
+    private static async Task<(List<SceneItem> Items, string? Problem)> ContextScene(Shown shown, Core.Values.NumberUnit unit)
     {
         var items = new List<SceneItem>();
         foreach (var other in shown.Context)
@@ -352,7 +352,7 @@ public sealed partial class ModelView
 
                 Meshes.Remove(other.Shape);
                 Console.Error.WriteLine($"Swarf view: the rest of the model couldn't be meshed. {e}");
-                return ([], $"Kerf: {e.Message}");
+                return ([], $"Kerf: {Core.Values.InWords.Kerfs(e.Message, unit)}");
             }
         }
 

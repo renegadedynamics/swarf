@@ -75,7 +75,7 @@ public static partial class BuiltIn
                         new Notice(MirrorSame, $"The mirror may be the solid itself: it has the solid's volume and box, and whether it fills the same space as the solid isn't known, " +
                                                "as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (Kerf's warning is shown with this node's).")
                         {
-                            Try = MirrorSameTry,
+                            Try = InWords.Fixed(MirrorSameTry),
                         },
                     ],
                 };
@@ -88,10 +88,10 @@ public static partial class BuiltIn
                     Warnings =
                     [
                         .. result.Warnings.Where(w => w.Code != JoinNothing),
-                        new Notice(MirrorSame, $"The mirror is the solid itself: the plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, cuts it into " +
+                        new Notice(MirrorSame, $"The mirror is the solid itself: the plane, {Planes.Describe(plane)}, cuts it into " +
                                                "two halves that mirror each other, so mirroring changes nothing.")
                         {
-                            Try = MirrorSameTry,
+                            Try = InWords.Fixed(MirrorSameTry),
                         },
                     ],
                 }
@@ -194,7 +194,7 @@ public static partial class BuiltIn
             var shape = i.Part("shape");
             var places = Enumerable.Range(1, count - 1).Select(n => Placement.Translation(new Vector3D(n * step * d.X, n * step * d.Y, n * step * d.Z))).ToList();
             return Patterned(i, shape, places, [.. places.Select(p => (Shape)(p * shape).Shape)],
-                "Give a Spacing that moves each copy clear of the last: 0 mm leaves every copy where the solid is.",
+                InWords.Fixed("Give a Spacing that moves each copy clear of the last: 0 mm leaves every copy where the solid is."),
                 "Check Count, Direction and Spacing against the target: the copies run from the solid itself, the Spacing apart, and each must meet " +
                 "the target to do anything to it. Give a smaller Count or Spacing, or make the target bigger.",
                 Checks.Spread.Line(i.Axis("direction"), step), overlap => RowApart(overlap, spacing, count, whole));
@@ -388,10 +388,10 @@ public static partial class BuiltIn
         var what = whole ? "Spacing, first to last," : "Spacing";
         var given = whole ? c * (count - 1) : c;
         var said = clear is { Least: true, InDoubt: false }
-            ? $"The least {what} that stands them apart is {Checks.Figure(sign * given)} mm"
+            ? $"The least {what} that stands them apart is {InWords.Figure(sign * given, Checks.Figure(sign * given), 4, up: sign > 0)} mm"
             : clear.Least
-                ? $"A {what} of {Checks.Figure(sign * given)} mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too)"
-                : $"A {what} of {Checks.Figure(sign * given)} mm or more stands them apart, as the solid is {Checks.Figure(c)} mm long along the Direction";
+                ? $"A {what} of {InWords.Figure(sign * given, Checks.Figure(sign * given), 4, up: sign > 0)} mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too)"
+                : $"A {what} of {InWords.Figure(sign * given, Checks.Figure(sign * given), 4, up: sign > 0)} mm or more stands them apart, as the solid is {InWords.Figure(c, Checks.Figure(c), 4)} mm long along the Direction";
         if (!whole)
         {
             return said + ".";

@@ -63,6 +63,12 @@ public sealed class PrintPanel : UserControl
 
         store.Changed += (before, after) =>
         {
+            // The document's unit changed: the words said again in it, whether or not they are out of date.
+            if (before.Graph.Settings.Length != after.Graph.Settings.Length && (Report is not null || Said is not null))
+            {
+                Show();
+            }
+
             if (Report is not { } r)
             {
                 return;
@@ -92,7 +98,10 @@ public sealed class PrintPanel : UserControl
     public bool Running => _running is not null;
 
     /// <summary>Why the last run gave no report, said: cancelled, nothing to check, the part couldn't be meshed.</summary>
-    public string? Said { get; private set; }
+    public string? Said { get => InWords.In(_said, _store.State.Graph.Settings.Length); private set => _said = value; }
+
+    // Its words, their lengths carried (InWords).
+    private string? _said;
 
     /// <summary>Report a problem… (MainView.ReportAProblem), offered under a fault the check met (C23).</summary>
     public Action? ReportProblem { get; set; }
@@ -102,7 +111,7 @@ public sealed class PrintPanel : UserControl
     internal void Failed(string said)
     {
         (Said, Report) = (said, null);
-        Heard?.Invoke(Said);
+        Heard?.Invoke(Said!);
         Show();
     }
 
@@ -156,7 +165,7 @@ public sealed class PrintPanel : UserControl
             }
 
             (Report, Stale, _chosen) = (report, !ReferenceEquals(report.Graph, _store.State.Graph), null);
-            Heard?.Invoke($"Print checks: {report.Counted}.");
+            Heard?.Invoke($"Print checks: {report.In(_store.State.Graph.Settings.Length).Counted}.");
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -169,7 +178,7 @@ public sealed class PrintPanel : UserControl
         }
         catch (ShapeExportException e)
         {
-            Failed($"{e.Said} ({e.Code})");
+            Failed($"{e.Carrying} ({e.Code})");
         }
         catch (PrintCheckException e)
         {
@@ -192,7 +201,8 @@ public sealed class PrintPanel : UserControl
         _cancel.IsVisible = Running;
         _check.IsVisible = !Running;
         _body.Children.Clear();
-        var report = Report;
+        var unit = _store.State.Graph.Settings.Length;
+        var report = Report?.In(unit);
         _summary.Text = _progress ?? (report is null ? Said is null ? "" : "Not finished" : Stale ? $"{report.Counted}: out of date" : report.Counted);
         if (Said is { } said)
         {
@@ -225,15 +235,15 @@ public sealed class PrintPanel : UserControl
 
         // What was checked, which way up, and against what: each figure with where it comes from.
         var turned = report.Orientation.Turned ? report.Orientation.Said : "as drawn, its Z up, resting on its lowest point";
-        _body.Children.Add(Wrapped($"Checked: {Lower(report.What)}, {turned}, {PrintChecks.Mm(report.Size.X)} × {PrintChecks.Mm(report.Size.Y)} × {PrintChecks.Mm(report.Size.Z)} mm on the bed.", Tokens.Text));
-        _body.Children.Add(Wrapped($"Against {report.Printer.Describe()}. {(report.Printer.Chosen ? "Your printer's figures, kept on this machine." : "Swarf's figures: choose your printer with Bed on the view's bar, and change the figures below.")}", Tokens.Muted));
+        _body.Children.Add(Wrapped(InWords.In($"Checked: {Lower(report.What)}, {turned}, {PrintChecks.Mm(report.Size.X)} × {PrintChecks.Mm(report.Size.Y)} × {PrintChecks.Mm(report.Size.Z)} mm on the bed.", unit), Tokens.Text));
+        _body.Children.Add(Wrapped($"Against {report.Printer.Describe(unit)}. {(report.Printer.Chosen ? "Your printer's figures, kept on this machine." : "Swarf's figures: choose your printer with Bed on the view's bar, and change the figures below.")}", Tokens.Muted));
         if (report.Taken is { } taken)
         {
             // Which node was checked, where the model's end isn't the graph's last node: said, as an export says it.
             _body.Children.Add(Wrapped($"{taken.Message} ({taken.Code})", Tokens.Muted).Named("PrintChecksTaken"));
         }
 
-        if (report.Printer.Problem is { } problem)
+        if (report.Printer.ProblemIn(unit) is { } problem)
         {
             _body.Children.Add(Wrapped(problem, Tokens.Warning));
         }
@@ -321,9 +331,11 @@ public sealed class PrintPanel : UserControl
             Ui.OnCommit(box, () =>
             {
                 var typed = (box.Text ?? "").Trim().TrimEnd('°').Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim();
+                // The box is in millimetres, as its label says (a printer's figures are the machine's, not a document's), so why a
+                // figure typed in it can't be taken is said in them too.
                 if (!double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || PrintLimits.Problem(what, v) is { } why)
                 {
-                    Ui.Refuse(box, double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var given) ? PrintLimits.Problem(what, given) : $"the {what} is a number");
+                    Ui.Refuse(box, double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var given) ? InWords.Plain(PrintLimits.Problem(what, given)) : $"the {what} is a number");
                     return;
                 }
 

@@ -112,7 +112,7 @@ public static partial class BuiltIn
         {
             // Said by the figure that doesn't fit, with Kerf's words and its edges kept beneath.
             var failed = angle is { } a ? Kerf.Modeling.Operations.Chamfer(solid, edges, length, Angle.FromDegrees(a), face) : Kerf.Modeling.Operations.Chamfer(solid, edges, length, second, face);
-            return ErrorValue.From(failed) with { Message = tooLong.Said, Try = tooLong.Try, Unexplained = false };
+            return ErrorValue.From(failed) with { Message = tooLong.Carrying.Said, Try = tooLong.Carrying.Try, Unexplained = false };
         }
 
         // From Kerf 0.11 a chamfer by a length and an angle is at that angle to the first face wherever its faces meet, or

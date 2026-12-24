@@ -786,7 +786,22 @@ public sealed partial class ViewerSession
                                        .Aggregate(Bounds.Empty, (b, i) => b.Union(i.Bounds));
 
     /// <summary>Whether the model shown would print on the bed, by its size: none if there's no bed.</summary>
-    public BedFit BedFit => _bed is null ? BedFit.Fits : _fit ??= _bed.Check(ModelBounds);
+    public BedFit BedFit => _bed is null ? BedFit.Fits : _fit ??= JudgeBed is { } judge ? judge(_bed, ModelBounds) : _bed.Check(ModelBounds);
+
+    /// <summary>How the model is judged against the bed, where the host says it in its own words (a document's unit); null for
+    /// the bed's own (<see cref="PrinterBed.Check"/>), in millimetres.</summary>
+    public Func<PrinterBed, Bounds, BedFit>? JudgeBed
+    {
+        get => _judgeBed;
+        set
+        {
+            _judgeBed = value;
+            _fit = null;
+            Request();
+        }
+    }
+
+    private Func<PrinterBed, Bounds, BedFit>? _judgeBed;
 
     /// <summary>The time a still press takes to open the list of everything under the cursor.</summary>
     public static readonly TimeSpan LongPress = TimeSpan.FromMilliseconds(500);

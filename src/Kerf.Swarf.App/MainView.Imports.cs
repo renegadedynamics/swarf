@@ -18,6 +18,9 @@ namespace Kerf.Swarf.App;
 /// </summary>
 public sealed partial class MainView
 {
+    // The unit the document's words are in.
+    private Core.Values.NumberUnit LengthUnit => Store.State.Graph.Settings.Length;
+
     /// <summary>The document's folder on a disk, if it has one: what a file kept by path is relative to.</summary>
     private string? DocumentFolder => Files.CurrentPath is { } path ? Path.GetDirectoryName(path) : null;
 
@@ -33,7 +36,7 @@ public sealed partial class MainView
         }
         catch (ImportException e)
         {
-            ShowMessage($"{e.Said} ({e.Code})");
+            ShowMessage($"{e.In(LengthUnit).Said} ({e.Code})");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -81,7 +84,7 @@ public sealed partial class MainView
         }
         catch (ImportException e)
         {
-            ShowMessage($"{e.Said} ({e.Code})");
+            ShowMessage($"{e.In(LengthUnit).Said} ({e.Code})");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -127,14 +130,14 @@ public sealed partial class MainView
         }
         catch (ImportException e)
         {
-            ShowMessage($"{e.Said} ({e.Code})");
+            ShowMessage($"{e.In(LengthUnit).Said} ({e.Code})");
             return;
         }
 
         var imported = await Task.Run(() => Importing.Read(file, Store.Registry));
         if (Importing.Unread(imported) is { } problem)
         {
-            ShowMessage($"{problem.Message} Nothing was imported. ({problem.Code})");
+            ShowMessage($"{problem.In(LengthUnit).Message} Nothing was imported. ({problem.Code})");
             return;
         }
 
@@ -175,7 +178,7 @@ public sealed partial class MainView
             return (false, null);
         }
 
-        if (Importing.UnitsQuestion(file, read, Importing.LastUnits(Preferences), own) is not var (question, guess))
+        if (Importing.UnitsQuestion(file, read, Importing.LastUnits(Preferences), own, LengthUnit) is not var (question, guess))
         {
             return (true, null);
         }
@@ -312,7 +315,7 @@ public sealed partial class MainView
             }
             catch (ImportException e)
             {
-                ShowMessage($"{e.Said} ({e.Code})");
+                ShowMessage($"{e.In(LengthUnit).Said} ({e.Code})");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -369,7 +372,7 @@ public sealed partial class MainView
                 var worked = await Task.Run(() => Importing.Read(file, Store.Registry));
                 if (Importing.Unread(worked) is { } problem)
                 {
-                    ShowMessage($"{problem.Message} The file wasn't changed. ({problem.Code})");
+                    ShowMessage($"{problem.In(LengthUnit).Message} The file wasn't changed. ({problem.Code})");
                     return;
                 }
 
@@ -387,7 +390,7 @@ public sealed partial class MainView
         }
         catch (ImportException e)
         {
-            ShowMessage($"{e.Said} ({e.Code})");
+            ShowMessage($"{e.In(LengthUnit).Said} ({e.Code})");
         }
     }
 }

@@ -15,6 +15,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   the node is an error that says so. Where one change turns the line by 30° or more, it warns, as the axis may now point the other
   way along it; a line turned right round, by 180° in one change, looks the same and can't be told. Axis of an edge and Axis of a face have it as **Points**. A file written by hand has to say it.
   Place against's **Axes in line** keeps the way of both its faces the same, so a peg in a level hole no longer turns over.
+- **Messages speak your unit.** In a document in inches, every length and place in an error, a warning or a report is in
+  inches, in the app, at the command line and to Claude; until now they were in millimetres. Change the unit and they change
+  at once. A place says its unit too, "at (20, 0, 5) mm", in every document and in exported C#. Kerf's own words, quoted
+  after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
@@ -181,6 +185,12 @@ The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0
 Swarf 0.12.x is a fix on the same Kerf. 0.1.0, 0.2.0 and 0.11.0 were never released, so this one holds what they were
 to: what Kerf 0.12 changed first, then 0.11.0's and 0.2.0's work, then what the 0.1.0 candidates had. "Before" below
 means a development build or one of those candidates.
+
+### Known fault
+
+- **Check fit can miss an overlap where a part is a mesh.** With an imported mesh (an STL or a 3MF), it can say two parts are
+  apart, or only touch, when they overlap: two thin plates that overlap at a corner, for example. Don't rely on its
+  answer for a mesh; look at the parts together as well. Solids aren't affected. To be fixed in 0.13.0.
 
 ### Kerf 0.12: changed since development builds on Kerf 0.11
 

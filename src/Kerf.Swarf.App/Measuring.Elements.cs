@@ -112,7 +112,7 @@ public static partial class Measuring
             {
                 // In the seam's words: a box Kerf refused isn't one it can't bound (C32).
                 return (unknown.IsRefused ? $"not measured: Kerf refused to work out this {KindName(kind)}'s box" : $"not measured: Kerf can't bound this {KindName(kind)}",
-                    unknown.Fallback?.Message);
+                    Core.Values.InWords.Kerfs(unknown.Fallback?.Message, settings.Length));
             }
 
             switch (Classify(all[index], kind, index))
@@ -153,8 +153,8 @@ public static partial class Measuring
             // Kerf's own reason is the row's help, for whoever asks. A bug in Kerf is said as Kerf's (C10), with its code, so
             // Report a problem… is offered under it, as Measure says it.
             return threw == Core.KerfThrew.Bug
-                ? ($"not measured: Kerf met a fault of its own measuring this {KindName(kind)}, a bug in Kerf ({Core.KerfFaults.Fault})", e.Message)
-                : ($"not measured: Kerf couldn't measure this {KindName(kind)}", e.Message);
+                ? ($"not measured: Kerf met a fault of its own measuring this {KindName(kind)}, a bug in Kerf ({Core.KerfFaults.Fault})", Core.Values.InWords.Kerfs(e.Message, settings.Length))
+                : ($"not measured: Kerf couldn't measure this {KindName(kind)}", Core.Values.InWords.Kerfs(e.Message, settings.Length));
         }
     }
 

@@ -300,7 +300,7 @@ public sealed class JointFrameTests
         await Refuses(Frame(Of(End)), JointFrames.BadZero, "zero", "within 5° of lid's own X", "Set Zero from to Y.");
         await Refuses(Frame(Of(Top), at: "end"), JointFrames.BadPlace, "at", "a flat face", "Set Where to Its middle, or pick a straight edge.");
         await Refuses(Frame(Of("")), JointFrames.BadPick, "pick", "finds 7 faces", "Pick the one you mean on lid.");
-        await Refuses(Frame(Of(Top), zero: "pick", more: [("zero-pick", Of(".GroupBy(ShapeKey.Length).Last().GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()", true))]), JointFrames.BadZeroWay, "zero-points", "runs two ways", "Set Zero points to +X, or to −X for the other way.");
+        await Refuses(Frame(Of(Top), zero: "pick", more: [("zero-pick", Of(".GroupBy(ShapeKey.Length).Last().GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()", true))]), JointFrames.BadZeroWay, "zero-points", "runs two ways", "Point its zero towards +X, or towards −X for the other way.");
         await Refuses(Frame(Of(Top), zero: "pick", more: [("zero-pick", Of(Hole))]), JointFrames.BadZeroPick, "zero-pick", "a round face", "Pick a straight edge or a flat face, or set Zero from to X, Y or Z.");
         // What each of them says to do works.
         Assert.NotEqual(default, await Made(plate, Frame(Of(End), zero: "y")));
@@ -622,6 +622,21 @@ public sealed class JointFrameTests
         Assert.Equal(doubting, GraphFile.Write(GraphFile.Read(doubting)));
         Assert.Contains("isn't answered yet", Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(doubting.Replace("\"doubt\": \"turned over\"", "\"doubt\": \" \"", StringComparison.Ordinal))).Message);
         Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(doubting.Replace("\"doubt\": \"turned over\"", "\"doubt\": 3", StringComparison.Ordinal)));
+        // With a length in it, its words and its lengths in turn: read back whole, however each was rounded or marked.
+        var figures = $"It was {InWords.Figure(1 / 3.0, "0.33", 2)} mm × {InWords.CutDown(InWords.Figure(25.4, "25.4"))} mm, at {InWords.Alone($"({InWords.Figure(-5, "-5")}, 0)")}, \"by\" {InWords.RoundedUp(InWords.Figure(2.5, "2.5"))} mm.";
+        doubting = Doubting(figures, [1, 0, 0]);
+        Assert.Contains("\"doubt\": [\"It was \", {\"figure\": \"0.33\", \"mm\": 0.3333333333333333, \"places\": 2}, \" mm × \", ", doubting);
+        Assert.DoesNotContain(doubting, c => c is >= '\uFDD0' and <= '\uFDEF');
+        Assert.Equal(figures, GraphFile.Read(doubting)[new NodeId("hinge")].Taken!.Expect!.Framed!.Doubt);
+        Assert.Equal(doubting, GraphFile.Write(GraphFile.Read(doubting)));
+        Assert.Contains("Doubt = \"It was 0.33 mm × 25.4 mm, at (-5, 0)", CSharpExport.Export(GraphFile.Read(doubting)), StringComparison.Ordinal);
+        foreach (var (was, wrong) in new[] { ("\"places\": 2", "\"places\": -1"), ("\"places\": 2", "\"digits\": 2"), ("\"round\": \"up\"", "\"round\": \"off\""), ("\"as\": 1", "\"as\": 9"), ("\"mm\": 25.4", "\"mm\": 1e999"), ("\"mm\": 25.4", "\"mm\": 500"), ("\"figure\": \"0.33\"", "\"figure\": \"0.34\""), ("\"figure\": \"0.33\"", "\"figure\": \"a third\""), ("\"It was \"", "4"), ("\"It was \"", "\"It was \uFDD0\"") })
+        {
+            Assert.Contains(was, doubting);
+            Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(doubting.Replace(was, wrong, StringComparison.Ordinal)));
+        }
+
+        doubting = Doubting("turned over", [1, 0, 0]);
         Assert.Contains("a direction of length 1", Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(System.Text.RegularExpressions.Regex.Replace(doubting, "\"first-x\": *\\[[^\\]]*\\]", "\"first-x\": [2, 0, 0]"))).Message);
     }
 }

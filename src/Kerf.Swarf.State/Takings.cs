@@ -141,7 +141,7 @@ public static class Takings
 
     private static Selector Following(NodeId node, Selector taken, Func<SelectorPlace, Value?>? gave, bool picked)
     {
-        string? OfPick(string? way) => picked ? null : gave?.Invoke(new SelectorPlace(node, Pick) { Way = way })?.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged)?.Message;
+        string? OfPick(string? way) => picked ? null : gave?.Invoke(new SelectorPlace(node, Pick) { Way = way })?.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged)?.Carrying.Message;
         Expectation? Next(Expectation? then, string? way) => then?.Framed is { } was && Now(gave, node, way) is { } now && FrameMemory.Followed(was, now, OfPick(way)) is var held && !ReferenceEquals(held, was)
             ? then with { Framed = held } : then;
         var expect = Next(taken.Expect, null);

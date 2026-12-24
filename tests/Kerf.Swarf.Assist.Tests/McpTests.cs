@@ -188,11 +188,12 @@ public sealed class McpTests : IDisposable
     public async Task Swarf_mcp_finds_a_Swarf_opened_after_it_and_still_works_on_files()
     {
         var file = Path.Combine(_folder, "part.swarf");
-        await using var client = await StartSwarfMcp();
-        var before = await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
+        // It has hung a few times in hundreds of runs (24 December 2026), never saying where: so each step has a limit, and says which it was.
+        await using var client = await Step(StartSwarfMcp(), "starting swarf mcp");
+        var before = await Step(client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token).AsTask(), "show, with no Swarf open");
         Assert.True(before.IsError is true);
         Assert.Contains("Swarf isn't open", TextOf(before), StringComparison.Ordinal);
-        await client.CallToolAsync("new_graph", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token);
+        await Step(client.CallToolAsync("new_graph", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token).AsTask(), "new_graph");
 
         // The open graph as the app has it: a store changed on one UI thread alone, so that calls at once are safe.
         using var ui = new UiThread();
@@ -200,21 +201,36 @@ public sealed class McpTests : IDisposable
         await using var host = new AssistHost(() => live, _pipe);
         host.Start();
         // Several at once, as an assistant may send them: each lands once, over one connection.
-        var added = await Task.WhenAll(Enumerable.Range(1, 3).Select(i => client.CallToolAsync("add", new Dictionary<string, object?>
+        var added = await Step(Task.WhenAll(Enumerable.Range(1, 3).Select(i => client.CallToolAsync("add", new Dictionary<string, object?>
         {
             ["operation"] = "Cylinder", ["name"] = $"peg{i}", ["file"] = null,
-        }, cancellationToken: Token).AsTask()));
+        }, cancellationToken: Token).AsTask())), "three adds at once");
         Assert.All(added, a => Assert.True(a.IsError is null or false, TextOf(a)));
         Assert.Equal(["peg1", "peg2", "peg3"], live.State.Graph.Nodes.Select(n => n.Name).Order());
         Assert.Equal(1, host.Connected);
-        Assert.Contains("No node is selected", TextOf(await client.CallToolAsync("selection", new Dictionary<string, object?>(), cancellationToken: Token)), StringComparison.Ordinal);
-        Assert.IsType<ImageContentBlock>((await client.CallToolAsync("picture", new Dictionary<string, object?>(), cancellationToken: Token)).Content[0]);
+        Assert.Contains("No node is selected", TextOf(await Step(client.CallToolAsync("selection", new Dictionary<string, object?>(), cancellationToken: Token).AsTask(), "selection")), StringComparison.Ordinal);
+        Assert.IsType<ImageContentBlock>((await Step(client.CallToolAsync("picture", new Dictionary<string, object?>(), cancellationToken: Token).AsTask(), "picture")).Content[0]);
 
         // A call that names a file is the file's, never the open graph's.
-        var filed = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Sphere", ["file"] = file }, cancellationToken: Token);
+        var filed = await Step(client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Sphere", ["file"] = file }, cancellationToken: Token).AsTask(), "add, to a file");
         Assert.Contains("Added 1", TextOf(filed), StringComparison.Ordinal);
         Assert.Equal(3, live.State.Graph.Nodes.Count);
         Assert.Single((await GraphFiles.Load(file, Token)).Nodes);
+        await Step(host.DisposeAsync().AsTask(), "closing Swarf's door");
+        await Step(client.DisposeAsync().AsTask(), "ending swarf mcp");
+    }
+
+    private static async Task<T> Step<T>(Task<T> task, string what)
+    {
+        await Step((Task)task, what);
+        return await task;
+    }
+
+    private static async Task Step(Task task, string what)
+    {
+        var limit = TimeSpan.FromSeconds(90) * Machine.Slower;
+        Assert.True(await Task.WhenAny(task, Task.Delay(limit, Token)) == task, $"stuck at: {what} (over {limit.TotalSeconds} s)");
+        await task;
     }
 
     [Fact]

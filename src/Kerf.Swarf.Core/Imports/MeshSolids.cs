@@ -89,8 +89,8 @@ public static class MeshSolids
         {
             var largest = System.Linq.Enumerable.Max(made.Value, s => s.LargestTolerance);
             var tolerance = System.Linq.Enumerable.Max(made.Value, s => s.PlanarTolerance);
-            findings.Add(new Said("swarf.mesh-faces-merged", $"{Took(op)} merged the flat triangles of {who} into faces, each within {MergeWarning:0.###} mm of its plane.", null,
-                Invariant($"Merged to within {tolerance:G3} mm of their planes: {raised} {(raised == 1 ? "face's" : "faces'")} corners are off its plane by up to {largest:G3} mm."), false, Note: true));
+            findings.Add(new Said("swarf.mesh-faces-merged", $"{Took(op)} merged the flat triangles of {who} into faces, each within {/*<*/Values.InWords.Figure(MergeWarning, $"{MergeWarning:0.###}")/*>*//*=MergeWarning:0.###=*/} mm of its plane.", null,
+                Invariant($"Merged to within {/*<*/Values.InWords.Figure(tolerance, Invariant($"{tolerance:G3}"))/*>*//*=tolerance:G3=*/} mm of their planes: {raised} {(raised == 1 ? "face's" : "faces'")} corners are off its plane by up to {/*<*/Values.InWords.Figure(largest, Invariant($"{largest:G3}"))/*>*//*=largest:G3=*/} mm."), false, Note: true));
         }
 
         // Each solid its own, in Kerf's order, as a part of several bodies holds them.
@@ -209,7 +209,7 @@ public static class MeshSolids
             "mesh.inside-out" => new Said("swarf.mesh-inside-out", $"{Capital(named)} was inside out ({Count("piece faced", "pieces faced")} in); {took} took it turned round.",
                 "Nothing is wrong with the solid. To quiet this, turn the mesh's triangles round (flip normals) in a mesh program and import it again.", null, false),
             "mesh.faces-merged" => new Said("swarf.mesh-faces-merged",
-                Invariant($"{took} merged the flat triangles of {named} into faces whose corners are up to {Value("largest") ?? 0:G3} mm off their planes ({Counted("faces", "face", "faces")}), more than Swarf's {MergeWarning:0.###} mm."),
+                Invariant($"{took} merged the flat triangles of {named} into faces whose corners are up to {/*<*/Values.InWords.Figure(Value("largest") ?? 0, Invariant($"{Value("largest") ?? 0:G3}"))/*>*//*=Value("largest") ?? 0:G3=*/} mm off their planes ({Counted("faces", "face", "faces")}), more than Swarf's {/*<*/Values.InWords.Figure(MergeWarning, $"{MergeWarning:0.###}")/*>*//*=MergeWarning:0.###=*/} mm."),
                 "Sizes measured on those faces may be off by that much. Where that matters, use a mesh made more exactly, or measure the mesh itself.", null, false),
             "mesh.cavity-ambiguous" => new Said("swarf.mesh-cavity-ambiguous",
                 $"A cavity of {named} lies inside {Count("piece", "pieces")} of it that overlap there; {took} made it the cavity of the smallest alone.",

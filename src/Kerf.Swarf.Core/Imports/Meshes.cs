@@ -147,19 +147,27 @@ public sealed record MeshHealth
     public string? VolumeWhyNot { get; init; }
 
     /// <summary>The volume as said beside it: "6,000 mm³", "6,000 mm³ (4 triangles turned round to face out)".</summary>
-    public string? VolumeSaid => Volume is { } v
-        ? $"{v.ToString("#,0.###", CultureInfo.InvariantCulture)} mm³" +
+    public string? VolumeSaid => Values.InWords.Plain(CarryingVolume);
+
+    // The same with its figures carried (InWords).
+    private string? CarryingVolume => Volume is { } v
+        ? $"{Values.InWords.Figure(v, v.ToString("#,0.###", CultureInfo.InvariantCulture))} mm³" +
           // Kerf's bound on its rounding, where it reaches what is shown (a thousandth of a mm³): said, never hidden in the figure.
-          (VolumeError >= 0.0005 ? $" (± {VolumeError.ToString("#,0.###", CultureInfo.InvariantCulture)})" : "") +
+          (VolumeError >= 0.0005 ? $" (± {Values.InWords.Alone(Values.InWords.Figure(VolumeError, VolumeError.ToString("#,0.###", CultureInfo.InvariantCulture)), 3)})" : "") +
           (VolumeTurned is { } turned ? $" ({turned})" : "")
         : null;
 
     /// <summary>What a maker reads: the count, the size, and what is wrong or that nothing is.</summary>
-    public string Said
+    public string Said => Values.InWords.Plain(Carrying);
+
+    /// <summary>The same in a document's unit.</summary>
+    public string SaidIn(Values.NumberUnit unit) => Values.InWords.In(Carrying, unit);
+
+    internal string Carrying
     {
         get
         {
-            static string N(double x) => x.ToString("#,0.###", CultureInfo.InvariantCulture);
+            static string N(double x) => Values.InWords.Figure(x, x.ToString("#,0.###", CultureInfo.InvariantCulture));
             static string Count(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n.ToString("#,0", CultureInfo.InvariantCulture)} {many}";
             var parts = new List<string>
             {
@@ -167,7 +175,7 @@ public sealed record MeshHealth
                 $"{N(Size.X)} × {N(Size.Y)} × {N(Size.Z)} mm",
             };
             parts.AddRange(Faults);
-            if (VolumeSaid is { } volume)
+            if (CarryingVolume is { } volume)
             {
                 parts.Add(volume);
             }

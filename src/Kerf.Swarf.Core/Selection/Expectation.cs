@@ -1115,7 +1115,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     internal static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
 
     internal static string Point(double[] p, string separator = ", ") =>
-        (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => (Math.Round(x, 2) is var r && r == 0 ? 0 : r).ToString(System.Globalization.CultureInfo.InvariantCulture))) +
+        (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => /*<*/Values.InWords.Figure(x, /*>*/(Math.Round(x, 2) is var r && r == 0 ? 0 : r).ToString(System.Globalization.CultureInfo.InvariantCulture)/*<*/, 2)/*>*/)) +
         (separator == ", " ? ")" : "");
 
     public bool Equals(Expectation? other) =>

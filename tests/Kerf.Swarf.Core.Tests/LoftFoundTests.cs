@@ -606,7 +606,7 @@ public sealed class LoftFoundTests
         Assert.True(results[loft.Id] is PartValue, (results[loft.Id] as ErrorValue)?.Message);
         var part = Assert.IsType<PartValue>(results[loft.Id]);
         var said = Assert.Single(part.Warnings, w => w.Code == "modeling.loft-overshoot").Message;
-        var match = System.Text.RegularExpressions.Regex.Match(said, @"^The loft strays past its sections between sections \d and \d, the most near \((-?[\d.]+)(?: mm)?, (-?[\d.]+)(?: mm)?, (-?[\d.]+)(?: mm)?\)\.");
+        var match = System.Text.RegularExpressions.Regex.Match(said, @"^The loft strays past its sections between sections \d and \d, the most near \((-?[\d.]+)(?: mm)?, (-?[\d.]+)(?: mm)?, (-?[\d.]+)(?: mm)?\) mm\.");
         Assert.True(match.Success, said);
         var at = new Point3D(Figure(1), Figure(2), Figure(3));
         Assert.True(part.Part.Faces().Min(f => ((Shape)f).DistanceTo(at)) < 0.01, said); // a place on the solid itself

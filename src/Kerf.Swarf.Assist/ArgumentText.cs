@@ -352,7 +352,7 @@ public static partial class ArgumentText
         }
         catch (SelectorException e)
         {
-            throw new AssistException($"These steps can't be read: {e.Message} Write them as Kerf does, such as .GroupBy(Axis.Z).Last().");
+            throw new AssistException($"These steps can't be read: {InWords.In(e.Carrying.Message, graph.Settings)} Write them as Kerf does, such as .GroupBy(Axis.Z).Last().");
         }
 
         return new Given(Selectors.Make(of, steps, shape));

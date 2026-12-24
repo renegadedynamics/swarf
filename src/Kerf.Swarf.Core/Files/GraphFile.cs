@@ -9,7 +9,7 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Files;
 
 /// <summary>A <c>.swarf</c> file that can't be read, saying where and why.</summary>
-public sealed class GraphFileException(string message) : Exception(message)
+public sealed class GraphFileException(string message) : Exception(InWords.Plain(message)) // in millimetres: a file refused has no document to say it in
 {
     /// <summary>Whether it is a limit of the file's, not a fault: what is nested more deeply than a file holds
     /// (<see cref="GraphFile.MaxDepth"/>). A maker can build it; the edit that would is refused, saying what to do.</summary>
@@ -712,6 +712,22 @@ public static partial class GraphFile
         }
     }
 
+    // What was said of a frame and isn't answered: text, or where a length is in it, its words and its lengths in turn (Doubted).
+    private static void WriteDoubt(Sink w, string doubt)
+    {
+        var pieces = InWords.Pieces(doubt);
+        if (pieces is [{ Millimetres: null } only])
+        {
+            w.WriteString("doubt", only.Text);
+            return;
+        }
+
+        static string Text(string s) => $"\"{JsonEncodedText.Encode(s, System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\"";
+        w.WritePropertyName("doubt");
+        w.WriteRawValue(() => $"[{string.Join(", ", pieces.Select(p => p.Millimetres is not { } mm ? Text(p.Text)
+            : $"{{\"figure\": {Text(p.Text)}, \"mm\": {Number(mm)}, \"places\": {p.Places}{(p.Up is { } up ? $", \"round\": \"{(up ? "up" : "down")}\"" : "")}{(p.Alone == 0 ? "" : $", \"as\": {p.Alone}")}}}"))}]", 2);
+    }
+
     // What a selector selected (D6), its fields into an object already begun: "expect", or a case's.
     private static void WriteExpectation(Sink w, Selection.Expectation expect)
     {
@@ -760,7 +776,7 @@ public static partial class GraphFile
 
             if (held.Doubt is { } doubt)
             {
-                w.WriteString("doubt", doubt);
+                WriteDoubt(w, doubt);
             }
 
             w.WritePropertyName("shape");
@@ -1967,8 +1983,47 @@ public static partial class GraphFile
             })])
         {
             FirstX = held.TryGetProperty("first-x", out _) ? Three(held, "first-x", here) : null, FirstZ = held.TryGetProperty("first-z", out _) ? Three(held, "first-z", here) : null,
-            Doubt = held.TryGetProperty("doubt", out var doubt) ? Text(doubt, $"{here}, its \"doubt\"") : null,
+            Doubt = held.TryGetProperty("doubt", out var doubt) ? Doubted(doubt, $"{here}, its \"doubt\"") : null,
         }) with { Count = Int(e, "count", where) };
+    }
+
+    // What was said of a frame and isn't answered: text, or where a length is in it, a list of its words and its lengths, each as it
+    // reads in millimetres (figure) and as it is (mm), so it is said in the unit the document has when it is shown.
+    private static string Doubted(JsonElement e, string where)
+    {
+        if (e.ValueKind == JsonValueKind.String)
+        {
+            return InWords.Joined([new(e.GetString()!)]) ?? throw new GraphFileException($"{where}: it holds a character no text has.");
+        }
+
+        if (e.ValueKind != JsonValueKind.Array)
+        {
+            throw new GraphFileException($"{where}: it is text, or a list of text and lengths.");
+        }
+
+        var pieces = e.EnumerateArray().Select((p, i) =>
+        {
+            var here = $"{where}, piece {i + 1}";
+            if (p.ValueKind == JsonValueKind.String)
+            {
+                return new InWords.Piece(p.GetString()!);
+            }
+
+            if (p.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{here}: it is text, or a length: its figure and its mm.");
+            }
+
+            Fields(p, here, "figure", "mm", "places", "round", "as");
+            bool? up = !p.TryGetProperty("round", out _) ? null : String(p, "round", here) switch
+            {
+                "up" => true,
+                "down" => false,
+                _ => throw new GraphFileException($"{here}: \"round\" is up or down."),
+            };
+            return new InWords.Piece(String(p, "figure", here), Number(Property(p, "mm", here, JsonValueKind.Number), here), Int(p, "places", here), up, p.TryGetProperty("as", out _) ? Int(p, "as", here) : 0);
+        }).ToList();
+        return InWords.Joined(pieces) ?? throw new GraphFileException($"{where}: it holds a length that can't be read.");
     }
 
     // What a selector selected, element by element (D6): each element whole, its type, a point on it, its size, its length

@@ -149,6 +149,6 @@ public static class Sections
     }
 
     // A distance as a maker reads it: up to three places, no trailing zeros, and never "0" for one that isn't.
-    private static string Figure(double x) => (x < 0.001 ? x : System.Math.Round(x, 3)).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Figure(double x) => /*<*/Values.InWords.Figure(x, /*>*/(x < 0.001 ? x : System.Math.Round(x, 3)).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
     // </exported>
 }

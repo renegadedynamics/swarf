@@ -101,10 +101,10 @@ public static class BodyMeshes
     {
         if (!(settings.Millimetres >= ExportSettings.Finest))
         {
-            throw new ShapeExportException($"A tolerance of {Tolerance(settings)} is finer than Swarf meshes to (0.001 mm): it would take minutes and millions of triangles for nothing a printer can show.",
+            throw new ShapeExportException(InWords.Fixed($"A tolerance of {Tolerance(settings)} is finer than Swarf meshes to ({InWords.RoundedUp(InWords.Fixed("0.001 mm"))}): it would take minutes and millions of triangles for nothing a printer can show."),
                                            "swarf.export-too-fine")
             {
-                Try = "Choose a tolerance of 0.001 mm or more in the document's settings; 0.01 mm is finer than any printer shows.",
+                Try = InWords.Fixed("Choose a tolerance of 0.001 mm or more in the document's settings; 0.01 mm is finer than any printer shows."),
             };
         }
 
@@ -127,7 +127,7 @@ public static class BodyMeshes
                       $"{called} would take more than {MaxTriangles:N0} triangles at a tolerance of {Tolerance(settings)}.",
                       "swarf.export-too-fine")
                 {
-                    Try = "Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print.",
+                    Try = InWords.Fixed("Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print."),
                 }
                 : new ShapeExportException($"Kerf couldn't mesh {called}.", "swarf.export-not-meshed")
                 {
@@ -352,13 +352,13 @@ public static class BodyMeshes
     {
         if (!(x > 0))
         {
-            return "0 mm";
+            return InWords.Fixed("0 mm");
         }
 
         var places = Math.Clamp(3 - (int)Math.Floor(Math.Log10(x)), 0, 15);
         // Checks' rule for a bound: strict but for the double's own last units, so no slack carries it across.
         var cut = Operations.Checks.Rounded(x, places, up);
-        return cut.ToString("0." + new string('#', Math.Max(1, places)), System.Globalization.CultureInfo.InvariantCulture) + " mm";
+        return InWords.Figure(x, cut.ToString("0." + new string('#', Math.Max(1, places)), System.Globalization.CultureInfo.InvariantCulture), places, up) + " mm";
     }
 
     /// <summary>The most exact distances an STL's check of meeting bodies asks Kerf for, so a model of many bodies close
@@ -574,7 +574,7 @@ public static class BodyMeshes
     private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     /// <summary>A tolerance as a maker reads it: <c>0.01 mm</c>.</summary>
-    public static string Tolerance(ExportSettings settings) => $"{NumberValue.Format(settings.Millimetres)} mm";
+    public static string Tolerance(ExportSettings settings) => $"{InWords.Figure(settings.Millimetres, NumberValue.Format(settings.Millimetres), 4)} mm";
 
     /// <summary>How many edges aren't between exactly two triangles running opposite ways along them.</summary>
     internal static int OpenEdges(int[] triangles)
@@ -657,7 +657,7 @@ public static class BodyMeshes
         if (exact > 0 && double.IsFinite(area) && Math.Abs(Math.Abs(mesh.Volume) - exact) > 1.25 * settings.Millimetres * area + 1e-9 * exact)
         {
             notices.Add(new Notice("swarf.mesh-off-tolerance",
-                                   $"{called}'s mesh encloses {NumberValue.Format(Math.Abs(mesh.Volume))} mm³ where the solid holds {held.Said($"{NumberValue.Format(exact)} mm³")}: " +
+                                   $"{called}'s mesh encloses {InWords.Figure(Math.Abs(mesh.Volume), NumberValue.Format(Math.Abs(mesh.Volume)), 4)} mm³ where the solid holds {held.Said($"{InWords.Figure(exact, NumberValue.Format(exact), 4)} mm³")}: " +
                                    $"more than a tolerance of {Tolerance(settings)} accounts for, so somewhere the mesh is further off the true surface.")
             {
                 Try = "Look at the file in the slicer before printing; a finer tolerance may keep closer.",
@@ -675,7 +675,7 @@ public static class BodyMeshes
         if (settings.Millimetres < 4 * step)
         {
             notices.Add(new Notice("swarf.export-tolerance-unkept",
-                                   $"A tolerance of {Tolerance(settings)} is finer than STL, 3MF and glTF can hold this far from the origin (steps of about {NumberValue.Format(step)} mm), " +
+                                   $"A tolerance of {Tolerance(settings)} is finer than STL, 3MF and glTF can hold this far from the origin (steps of about {InWords.Figure(step, NumberValue.Format(step), 4)} mm), " +
                                    $"so {called}'s points are rounded by more than the tolerance.")
             {
                 Try = "Move the model nearer the origin, or choose a coarser tolerance.",

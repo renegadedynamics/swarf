@@ -64,7 +64,7 @@ public sealed class ErrorsAsDataTests
         Assert.True(error.DetailCountsGiven); // Kerf's "[2] … [3]" count among the edges given, Swarf's in the solid
         Assert.All(error.Where, p => Assert.Equal("edge", p.Kind));
         Assert.All(error.Where, p => Assert.NotNull(p.Shape));
-        Assert.Equal("edge 9, a 40 mm line at (0, -15, 10)", error.Where[0].Description);
+        Assert.Equal("edge 9, a 40 mm line at (0, -15, 10) mm", error.Where[0].Description);
         Assert.Contains("the most that fits is 15", error.Detail, StringComparison.Ordinal);
 
         // Kerf carries the most that fits as a number (its limit, Kerf 0.10.0), which Swarf says: never read from the words.
@@ -699,7 +699,7 @@ public sealed class ErrorsAsDataTests
         var box = Box(40, 30, 20);
         var draft = Node("op.draft", ("faces", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("angle", Deg(5)));
         var error = Explained((await Run(box, draft))[draft.Id], "modeling.draft-failed", "draft", "face 5", "5°");
-        Assert.Equal("face 5, a flat face of 1200 mm² at (0, 0, 10)", Assert.Single(error.Where).Description);
+        Assert.Equal("face 5, a flat face of 1200 mm² at (0, 0, 10) mm", Assert.Single(error.Where).Description);
     }
 
     [Fact]
@@ -805,7 +805,7 @@ public sealed class ErrorsAsDataTests
         var place = Assert.Single(said.Where);
         Assert.Equal(7, place.Number);
         Assert.Equal("tool", place.Input);
-        Assert.Equal("the tool's edge 7, a 5 mm line at (2.5, 0, -10)", place.Description);
+        Assert.Equal("the tool's edge 7, a 5 mm line at (2.5, 0, -10) mm", place.Description);
     }
 
     [Fact]
@@ -1153,7 +1153,7 @@ public sealed class ErrorsAsDataTests
         var kerfWords = new Regex(@"\b(Error!?|issue|diagnostic|d|i|x)\.Message\b|(?<![Ss]olution\.|Sketching)Diagnostics[^;]*\.Message\b|Select\(\w+ => \w+\.Message\)");
         // A statement that makes an error's or a warning's message, and any message it reads.
         var makes = new Regex(@"new (ErrorValue|Notice)\(|\bnew\(""swarf\.|with \{[^}]*\bMessage = ");
-        var reads = new Regex(@"\b(\w+)\.Message\b");
+        var reads = new Regex(@"\b(\w+)(?:\.Carrying)?\.Message\b"); // its Carrying: the same words with their lengths (InWords)
         // Statements reading a message that is Swarf's own, each with why.
         var allowed = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -1190,8 +1190,8 @@ public sealed class ErrorsAsDataTests
                     {
                         var who = m.Groups[1].Value;
                         // Swarf's own message, wrapped in more of Swarf's words: e with { Message = $"Item 2 failed: {e.Message}" }.
-                        var wrapped = Regex.IsMatch(statement, $@"\b{who} with \{{[^}}]*Message = [^;]*\b{who}\.Message\b");
-                        var detail = Regex.IsMatch(statement, $@"Detail = [^,}}]*\b{who}\.Message\b");
+                        var wrapped = Regex.IsMatch(statement, $@"\b{who} with \{{[^}}]*Message = [^;]*\b{who}(\.Carrying)?\.Message\b");
+                        var detail = Regex.IsMatch(statement, $@"Detail = [^,}}]*\b{who}(\.Carrying)?\.Message\b");
                         var said = who is "said"; // Explain's table's words
                         if (!wrapped && !detail && !said && !(allowed.ContainsKey(file) && statement.Contains("SelectorException", StringComparison.Ordinal)))
                         {

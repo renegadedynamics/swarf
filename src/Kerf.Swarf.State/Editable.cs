@@ -112,7 +112,7 @@ public static class Editable
         if (answer.Made is not { } made)
         {
             var refused = answer.Refused ?? new ErrorValue(Core.Values.FaultCodes.EditableFailed, "It couldn't be made editable, and Swarf can't say why: a fault in Swarf; please report it.");
-            return s with { Refusal = $"{refused.Message}{(refused.Try is { } t ? " " + t : "")} ({refused.Code}){Warnings(refused.Warnings)}" };
+            return s with { Refusal = $"{refused.Carrying.Message}{(refused.Carrying.Try is { } t ? " " + t : "")} ({refused.Code}){Warnings(refused.Warnings)}" };
         }
 
         var after = s.Graph.Replace(made.Sketch);
@@ -211,7 +211,7 @@ public static class Editable
     // What Kerf warned of in the work (EditableDrawing gathers it, as this work is no node's), said after the rest, each with
     // its code, never dropped.
     private static string Warnings(IReadOnlyList<Notice> warnings) =>
-        warnings.Count == 0 ? "" : " Kerf warned while making it: " + string.Join(" ", warnings.Select(w => $"{w.Message}{(w.Try is { } t ? " " + t : "")} ({w.Code})"));
+        warnings.Count == 0 ? "" : " Kerf warned while making it: " + string.Join(" ", warnings.Select(w => $"{w.Carrying.Message}{(w.Carrying.Try is { } t ? " " + t : "")} ({w.Code})"));
 
     // Whether two nodes keep one file: the same content kept in the document, or the same path.
     private static bool Same(FileValue a, FileValue b) =>

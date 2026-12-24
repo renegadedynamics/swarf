@@ -260,7 +260,7 @@ public static partial class BuiltIn
 
                 return null;
             default:
-                return new ErrorValue("swarf.not-curves", $"Regions takes curves and sketches, not {value.Summary}.");
+                return new ErrorValue("swarf.not-curves", $"Regions takes curves and sketches, not {value.Worded}.");
         }
     }
 
@@ -395,8 +395,8 @@ public static partial class BuiltIn
                                                   "can't turn a side that touches its axis where that side is a free-form curve (an ellipse's or a " +
                                                   "spline's), though it turns a line or an arc touching it.")
         {
-            Try = "Move the sketch a little off the axis (a hundredth of a millimetre is enough), or draw the part of it that meets the axis " +
-                  "with a line or an arc.",
+            Try = InWords.Fixed("Move the sketch a little off the axis (0.01 mm is enough), or draw the part of it that meets the axis " +
+                                "with a line or an arc."),
             Detail = ErrorValue.From(revolved).Message,
         };
     }
@@ -423,7 +423,7 @@ public static partial class BuiltIn
                 Warnings =
                 [
                     .. made.Warnings,
-                    new Notice(AxisOffThePlane, $"The Axis, {Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre)}, doesn't lie in the sketch's plane, so the " +
+                    new Notice(AxisOffThePlane, $"The Axis, {Planes.Describe(i.Axis("axis"))}, doesn't lie in the sketch's plane, so the " +
                                                 "sketch is swept round a line outside it.")
                     {
                         Try = "If that isn't meant, choose the sketch's vertical or the sketch's horizontal in the inspector, which lie in its plane wherever it is.",
@@ -448,7 +448,7 @@ public static partial class BuiltIn
         if (Planes.SquareTo(axis, sketch))
         {
             // The plane by name only where it has one the inspector shows (XY, XY + 10 mm); a face's plane is "its plane".
-            var on = Planes.Describe(plane, NumberUnit.Millimetre) is var words && !words.StartsWith("a plane", StringComparison.Ordinal) ? $" ({words})" : "";
+            var on = Planes.Describe(plane) is var words && !words.StartsWith("a plane", StringComparison.Ordinal) ? $" ({words})" : "";
             return new ErrorValue(NoVolume, $"The Axis, {named}, is square to the sketch's plane{on}, so turning the sketch about it makes no solid.")
             {
                 Try = ChooseAnother(sketch, plane, axis),
@@ -509,7 +509,7 @@ public static partial class BuiltIn
     // An axis as the inspector names it: one of the sketch's own by its words ("the sketch's vertical"), any other as it
     // reads (Y, Z through (5, 0, 0) mm).
     private static string Named(Inputs i) =>
-        i["axis"] is AxisValue { Said: { } said } ? said : Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre);
+        i["axis"] is AxisValue { Said: { } said } ? said : Planes.Describe(i.Axis("axis"));
 
     // The axes in the sketch's plane that it lies to one side of, offered by the names the inspector's Axis list shows:
     // the sketch's own first, which follow it onto another plane, then the standard axes that aren't one of those lines.

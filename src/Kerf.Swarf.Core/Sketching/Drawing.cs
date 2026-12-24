@@ -164,7 +164,7 @@ public sealed partial class Drawing
                 content = content[..equals].Trim();
                 if (value.Length == 0)
                 {
-                    return (null, $"Line {number}: nothing after \"=\": give a number's name, or a value such as 40 mm.");
+                    return (null, $"Line {number}: nothing after \"=\": give a number's name, or a value such as {Values.InWords.AsTyped("40 mm")}.");
                 }
             }
 
@@ -690,12 +690,12 @@ public sealed partial class Drawing
         "arc" => "arc end (40, 10) (40, 0) (40, 20)",
         "ellipse" => "ellipse oval (20, 10) (35, 10) 8",
         "spline" => "spline wave (0, 0) (10, 10) (20, -10) (30, 0)",
-        "major-radius" or "minor-radius" => $"{kind} oval = 15 mm",
+        "major-radius" or "minor-radius" => $"{kind} oval = {Values.InWords.AsTyped("15 mm")}",
         ModelEdges.Kind => "model-edge edge1",
-        "distance" or "hdistance" or "vdistance" => $"{kind} a.end b.start = 10 mm",
+        "distance" or "hdistance" or "vdistance" => $"{kind} a.end b.start = {Values.InWords.AsTyped("10 mm")}",
         "angle" => "angle bottom side = 30°",
         "arc-angle" => "arc-angle end = 180°",
-        _ => $"{kind} bottom = 40 mm",
+        _ => $"{kind} bottom = {Values.InWords.AsTyped("40 mm")}",
     };
 
     internal static Point2D? Point(string text)

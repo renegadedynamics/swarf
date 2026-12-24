@@ -415,7 +415,13 @@ public static class Planes
     /// A plane as a maker reads it, its lengths in <paramref name="unit"/>: <c>XY</c>, <c>XY + 5 mm</c> (a standard plane
     /// moved along its normal, which is how a box's top face reads), or where it is and which way it faces.
     /// </summary>
-    public static string Describe(Frame3D plane, NumberUnit unit)
+    public static string Describe(Frame3D plane, NumberUnit unit) => Described(plane, unit);
+
+    /// <summary>A plane as a message says it, its lengths carried (<see cref="InWords"/>).</summary>
+    public static string Describe(Frame3D plane) => Described(plane, null);
+
+    // In a unit; with none, its lengths carried.
+    private static string Described(Frame3D plane, NumberUnit? unit)
     {
         var (o, n) = (plane.Origin, plane.ZDirection);
         var along = o.X * n.X + o.Y * n.Y + o.Z * n.Z;
@@ -435,7 +441,12 @@ public static class Planes
     /// <summary>An axis as a maker reads it: <c>Z</c>, <c>Z through (5, 0, 0) mm</c>, or through where along which way.
     /// Only a standard axis's own way is written by its key, so what is printed reads back as the same axis: one along a
     /// standard axis the other way is said in words.</summary>
-    public static string Describe(Axis3D axis, NumberUnit unit)
+    public static string Describe(Axis3D axis, NumberUnit unit) => Described(axis, unit);
+
+    /// <summary>An axis as a message says it, its lengths carried (<see cref="InWords"/>).</summary>
+    public static string Describe(Axis3D axis) => Described(axis, null);
+
+    private static string Described(Axis3D axis, NumberUnit? unit)
     {
         var (p, d) = (axis.Origin, axis.Direction);
         // The point of the line nearest the origin, so the same line reads the same wherever its point was taken.
@@ -456,10 +467,12 @@ public static class Planes
 
     private static bool Same(Direction3D a, Direction3D b) => Math.Abs(a.X - b.X) < 1e-9 && Math.Abs(a.Y - b.Y) < 1e-9 && Math.Abs(a.Z - b.Z) < 1e-9;
 
-    private static string Length(double millimetres, NumberUnit unit) => unit.Show(unit.FromValue(millimetres));
+    private static string Length(double millimetres, NumberUnit? unit) =>
+        unit is null ? $"{InWords.Figure(millimetres, NumberValue.Format(millimetres), 4)} mm" : unit.Show(unit.FromValue(millimetres));
 
-    private static string Point(double x, double y, double z, NumberUnit unit) =>
-        $"({Clean(unit.FromValue(x))}, {Clean(unit.FromValue(y))}, {Clean(unit.FromValue(z))}){unit.Written}";
+    private static string Point(double x, double y, double z, NumberUnit? unit) => unit is null
+        ? $"({InWords.Figure(x, Clean(x), 4)}, {InWords.Figure(y, Clean(y), 4)}, {InWords.Figure(z, Clean(z), 4)}) mm"
+        : $"({Clean(unit.FromValue(x))}, {Clean(unit.FromValue(y))}, {Clean(unit.FromValue(z))}){unit.Written}";
 
     private static string Direction(double x, double y, double z) => $"({Clean(x)}, {Clean(y)}, {Clean(z)})";
 

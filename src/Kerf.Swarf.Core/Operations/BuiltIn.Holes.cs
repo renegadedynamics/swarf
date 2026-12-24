@@ -441,7 +441,7 @@ public static partial class BuiltIn
     {
         var row = ((ChoiceValue)i["insert"]).Row!;
         var said = new List<Notice>();
-        string F(double x) => NumberValue.Format(Math.Round(x, 2));
+        string F(double x) => InWords.Figure(x, NumberValue.Format(Math.Round(x, 2)), 2);
         var needed = row.Number("depth");
         if (!through && depth < needed - 1e-9)
         {
@@ -760,13 +760,13 @@ public static partial class BuiltIn
             // figure is then the most it can be too.
             var all = regions.Count == 1 ? regions[0] : Checks.Ask(regions[0].Add(regions.Skip(1).Select(r => r.Shape)), regions[0].Shape, regions[1].Shape).Sure;
             // "Up to" is a most, so rounded up at Format's four places, never said under it.
-            static string Most(double v) => NumberValue.Format(Checks.Rounded(v, 4, up: true));
+            static string Most(double v) => InWords.Figure(v, NumberValue.Format(Checks.Rounded(v, 4, up: true)), 4, up: true);
             // As Swarf shows every volume (Volumes): what a hole cuts from a shelled part has offset faces.
             var figures = Volumes.ForDecision(all is null ? regions : [all]);
             var cut = new Volumes.Figure(figures.Sum(f => f.Value), figures.All(f => f.Confirmed)) { Warnings = [.. figures.SelectMany(f => f.Warnings)] };
             var removed = all is null ? $"up to {Most(cut.Value)}"
                 : atMost ? $"up to {Most(cut.Value)}"
-                : NumberValue.Format(cut.Value);
+                : InWords.Figure(cut.Value, NumberValue.Format(cut.Value), 4);
             removed = cut.Said($"{removed} mm³");
             said = $"{Which(holes)} also cut{(holes.Count == 1 ? "s" : "")} away {removed} behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: {why}" +
                    (unmeasured.Count == 0 ? "" : $" {Which(unmeasured)} may cut away material there too: {unmeasuredSaid}");
@@ -910,7 +910,7 @@ public static partial class BuiltIn
 
         // Every figure to the hundredth; a least one a maker is told to give rounded up (LeastInWords), so it is accepted
         // when typed.
-        string F(double x) => NumberValue.Format(Math.Round(x, 2));
+        string F(double x) => InWords.Figure(x, NumberValue.Format(Math.Round(x, 2)), 2);
         var what = bored ? $"counterbore is {F(seat)} mm deep" : $"countersink is {F(seat)} mm deep to where it narrows to the hole";
         var thicker = $"make the target at least {LeastInWords(seat + LeastShoulder)} mm thick there";
         var lower = bored ? "; or choose Custom for Size and a shallower Counterbore depth, for a screw with a lower head" : "";
@@ -996,7 +996,8 @@ public static partial class BuiltIn
     /// places first, so arithmetic's last bit doesn't push a whole hundredth up (the cone of a 6.5 mm countersink at 90°
     /// works out as 3.2500000000000004, and is 3.25).
     /// </summary>
-    private static string LeastInWords(double x) => NumberValue.Format(Math.Ceiling(Math.Round(x * 100, 6)) / 100);
+    private static string LeastInWords(double x) =>
+        InWords.Figure(x, NumberValue.Format(Math.Ceiling(Math.Round(x * 100, 6)) / 100), 2, up: true);
 
     /// <summary>
     /// Sizes that would make a hole other than the one asked for, refused rather than cut (wrong must be loud): a head no
@@ -1008,7 +1009,7 @@ public static partial class BuiltIn
     private static ErrorValue? Refused(Inputs i, string kind, HoleSizing size, bool through, double depth)
     {
         // Every figure of a message to the hundredth, as its least one is.
-        static string F(double x) => NumberValue.Format(Math.Round(x, 2)) + " mm";
+        static string F(double x) => InWords.Figure(x, NumberValue.Format(Math.Round(x, 2)), 2) + " mm";
         // A least figure put in words rounded up, as every hole message does it (LeastInWords).
         static string AtLeast(double x) => LeastInWords(x) + " mm";
         if (kind == Insert)

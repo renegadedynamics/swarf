@@ -352,7 +352,7 @@ public sealed partial class SketchInput
 
                 if (given.Dimension != dimension && !(dimension == Dimension.Length && given.Dimension == Dimension.None))
                 {
-                    problem = $"its {name} needs {Kerf.Swarf.Core.Operations.Parameter.Describe(dimension)}, and {size.Key ?? SketchNodes.Typed(size.Typed!)} is {given.Summary}.";
+                    problem = $"its {name} needs {Kerf.Swarf.Core.Operations.Parameter.Describe(dimension)}, and {size.Key ?? InWords.AsTyped(SketchNodes.Typed(size.Typed!))} is {given.Worded}.";
                     return null;
                 }
 
@@ -770,7 +770,7 @@ public sealed partial class SketchInput
             var wanted = item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length;
             if (given.Dimension != wanted && !(written is not null && given.Dimension == Dimension.None && wanted == Dimension.Length))
             {
-                return (null, $"{item.Kind} needs {(wanted == Dimension.Angle ? "an angle" : "a length")}, and {text} is {given.Summary}.");
+                return (null, $"{item.Kind} needs {(wanted == Dimension.Angle ? "an angle" : "a length")}, and {InWords.AsTyped(text)} is {given.Worded}.");
             }
 
             value = given.Number;

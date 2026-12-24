@@ -21,7 +21,7 @@ public static partial class BuiltIn
     /// <summary>What the operation said, of a part by name.</summary>
     internal static ErrorValue InPart(ErrorValue error, string part) => error with
     {
-        Message = error.Message.Replace(ThisPart, part, StringComparison.Ordinal), Try = error.Try?.Replace(ThisPart, part, StringComparison.Ordinal),
+        Message = error.Carrying.Message.Replace(ThisPart, part, StringComparison.Ordinal), Try = error.Carrying.Try?.Replace(ThisPart, part, StringComparison.Ordinal),
     };
 
     // Which way along a line is meant (KeptWays): a frame's, and an axis's taken from an edge or a face.
@@ -125,6 +125,6 @@ public static partial class BuiltIn
     {
         FacesValue f => f.Faces,
         EdgesValue e => e.Edges,
-        _ => throw new ArgumentException($"A frame is taken from faces or edges, not {value.Summary}."),
+        _ => throw new ArgumentException($"A frame is taken from faces or edges, not {value.Worded}."),
     };
 }

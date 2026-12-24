@@ -1023,7 +1023,7 @@ public sealed partial class GraphPanel : UserControl
                 marked.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(marked, Dock.Left);
                 var figure = new DockPanel { Children = { marked, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Muted) }, Name = "VolumeWarned" };
-                ToolTip.SetTip(figure, Tip($"Kerf warned in measuring its volume:\n\n{string.Join("\n\n", volumeSaid.Select(n => n.Line))}"));
+                ToolTip.SetTip(figure, Tip($"Kerf warned in measuring its volume:\n\n{string.Join("\n\n", volumeSaid.Select(n => n.In(settings.Length).Line))}"));
                 return figure;
             default:
                 var text = Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Muted);
