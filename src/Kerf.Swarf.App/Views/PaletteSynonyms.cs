@@ -32,6 +32,8 @@ public static class PaletteSynonyms
 
         // ----- Assemblies
         ["asm.assembly"] = ["assemble", "components", "several parts", "put together", "product"],
+        ["asm.frame"] = ["mate connector", "joint origin", "coordinate system", "datum", "connector", "attachment point"],
+        ["asm.joint"] = ["mate", "constraint", "constrain", "hinge", "slider", "slide", "pivot", "revolute", "ball joint", "attach", "connect parts", "fasten", "mechanism", "motion"],
         ["asm.part"] = ["component", "instance", "occurrence", "place a part", "copy of a part"],
 
         // ----- Placing

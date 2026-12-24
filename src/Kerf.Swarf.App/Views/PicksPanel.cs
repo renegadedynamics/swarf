@@ -169,9 +169,26 @@ public sealed class PicksPanel : UserControl
             return;
         }
 
+        var (joint, noJoint) = picks is null ? Commands.ReadJoint(s) : default;
+        if (joint is not null)
+        {
+            var (first, said, _) = Commands.Mover(s, _store.Registry, joint);
+            var (moves, to) = first ? (joint.First, joint.Second) : (joint.Second, joint.First);
+            _panel.Children.Add(Ui.Text($"Join {Telling.Name(s.Graph, moves)} to {Telling.Name(s.Graph, to)}", Tokens.TextBody, weight: FontWeight.SemiBold));
+            _panel.Children.Add(Wrapped((said ?? $"{Telling.Name(s.Graph, moves)}, picked first, is the part that moves.") + " It goes to where the two picks meet, or stays where it is with one of the last three.", Tokens.Muted));
+            var joining = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
+            foreach (var action in PickActions.ForJoint(_store, joint))
+            {
+                joining.Children.Add(Action(action, Say));
+            }
+
+            _panel.Children.Add(joining);
+            return;
+        }
+
         if (picks is null)
         {
-            problem ??= ReadPair(s).Problem;
+            problem = noJoint ?? problem ?? ReadPair(s).Problem;
             if (problem is not null)
             {
                 _panel.Children.Add(Wrapped(problem, Tokens.Muted));

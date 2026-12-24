@@ -599,6 +599,7 @@ public sealed partial class Inspector : UserControl
         ValueKind.Assembly => "an assembly",
         ValueKind.Placed => "a part of an assembly",
         ValueKind.JointFrame => "a joint's frame",
+        ValueKind.Joint => "a joint",
         ValueKind.Any => "a value",
         _ => "a number",
     };
@@ -895,6 +896,11 @@ public sealed partial class Inspector : UserControl
                 break;
             case PlacedValue placed:
                 _properties.Children.Add(Property("Shape", placed.From ?? placed.Shape.Summary));
+                if (placed.ByJoints)
+                {
+                    _properties.Children.Add(Property("Placed by", placed.By ?? "joints"));
+                }
+
                 if (placed.Placed is PartValue there)
                 {
                     PartProperties(there.Part); // as it stands, so its size is along the assembly's axes
@@ -909,6 +915,20 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Points along", Along(frame.Shown.ZDirection)));
                 _properties.Children.Add(Property("Its X along", Along(frame.Shown.XDirection)));
                 Warnings(node, frame);
+                break;
+            case JointValue joint:
+                _properties.Children.Add(Property("Between", $"{joint.Move.PartName} and {joint.Against.PartName}"));
+                if (joint.Places is { } places)
+                {
+                    _properties.Children.Add(Property("Places", places));
+                }
+
+                foreach (var figure in joint.Figures)
+                {
+                    _properties.Children.Add(Property(figure.Name, $"{(figure.Free ? "free, shown at " : "")}{S.Graph.Settings.Show(figure.Value)}"));
+                }
+
+                Warnings(node, joint);
                 break;
             case GroupValue o:
                 // A group's shape (Flow.ShapeOf), then its named nodes (C8), one level: a nested one shows its summary.
@@ -1191,6 +1211,12 @@ public sealed partial class Inspector : UserControl
         else if (assembly.WhyNotGrounded is { } why)
         {
             _properties.Children.Add(Property("Grounded", $"nothing: {why}"));
+        }
+
+        if (assembly.Joints.Count > 0)
+        {
+            _properties.Children.Add(Property("Joints", assembly.Joints.Count.ToString(CultureInfo.InvariantCulture)));
+            _properties.Children.Add(Property("Free to move", assembly.Freedom == 0 ? "nothing: every joint's values are given" : $"{AssemblyValue.Degrees(assembly.Freedom)}: {assembly.FreeWords(S.Graph.Settings.Show)}"));
         }
 
         if (assembly.LeftOut.Count > 0)

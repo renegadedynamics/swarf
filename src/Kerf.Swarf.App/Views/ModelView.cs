@@ -788,6 +788,13 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
+        // The parts of an assembly are picked on together to join two of them (Commands.ReadJoint): Shift+click takes a face or an edge there.
+        if (_shown is { IsWhole: true } parts && modifiers.HasFlag(Modifiers.Shift) && pick.Top is { } struck && parts.Items.FirstOrDefault(i => i.Id == struck.Element.Item) is { Part: not null, Node: not null })
+        {
+            _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
+            return;
+        }
+
         // Several shapes shown together (a list, a group showing all): a pick would be on no one node's solid, so a
         // click selects the node it came from instead, where it can be picked on.
         if (_shown is { IsWhole: true } whole)
@@ -1678,7 +1685,7 @@ public sealed partial class ModelView : UserControl
         }
 
         // A point, marked on whatever shape is shown, as it has none of its own; a curve's start, on the curve.
-        if (!shown.IsWhole && Guides.Mark(s, node.Id, shown.Shape) is { } mark)
+        if ((!shown.IsWhole || s.ResultOf(node.Id) is Core.Values.JointValue) && Guides.Mark(s, node.Id, shown.Shape) is { } mark)
         {
             return (mark, $"{node.Id.Value}/guide", Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant));
         }
@@ -2263,7 +2270,7 @@ public sealed partial class ModelView : UserControl
 
         // While choosing, or with several shapes shown (where a click selects a node, not a pick), and over nothing: the
         // view's own menu.
-        if (s.Choosing is not null || _shown is { IsWhole: true } || pick.Top is not { } top)
+        if (s.Choosing is not null || (_shown is { IsWhole: true } && !(pick.Top is { } picked && s.Picked.Contains(picked.Element))) || pick.Top is not { } top)
         {
             MenuAsked?.Invoke(new ViewMenu(ViewMenuKind.View, at, null));
             return;

@@ -411,6 +411,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     text.AppendLine(CultureInfo.InvariantCulture, $"  Left out, as suppressed: {string.Join(", ", a.LeftOut)}.");
                 }
 
+                foreach (var joint in a.Joints)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"  {joint.Name}: {Joined(joint.Joint)}");
+                }
+
+                if (a.Joints.Count > 0)
+                {
+                    text.AppendLine(a.Freedom == 0 ? "  Nothing is free to move." : $"  {char.ToUpperInvariant(AssemblyValue.Degrees(a.Freedom)[0])}{AssemblyValue.Degrees(a.Freedom)[1..]}: {a.FreeWords(settings.Show)}.");
+                }
+
                 text.AppendLine("  Whether its parts pass through each other isn't checked here: fit_check says. A STEP, a 3MF and a glTF export keep its parts; nothing that works on a solid takes it.");
                 break;
             }
@@ -428,6 +438,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                                 $"Where {frame.PartName} is: at {P(there.Origin)}, pointing along {D(there.ZDirection)}, its X along {D(there.XDirection)}.");
                 break;
             }
+
+            case JointValue joint:
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a {Joined(joint)}{(joint.Places is { } puts ? $" It puts {puts} in its place." : "")}");
+                break;
 
             case CurveValue o:
             {
@@ -456,12 +470,28 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return text.ToString();
     }
 
+    // A joint, its values and what is free: "revolute joint, lid to base; Angle 30°."
+    private string Joined(JointValue joint)
+    {
+        string Limits(JointFigure f) => (f.Least, f.Most) switch
+        {
+            (null, null) => "",
+            ({ } least, null) => $" (at least {Of(least, f)})",
+            (null, { } most) => $" (at most {Of(most, f)})",
+            ({ } least, { } most) => $" ({Of(least, f)} to {Of(most, f)})",
+        };
+        string Of(double figure, JointFigure f) => Graph.Settings.Show((f with { Figure = figure }).Value);
+        return string.Join("; ", new[] { $"{joint.Type} joint, {joint.Move.PartName} to {joint.Against.PartName}" }
+            .Concat(joint.Figures.Select(f => $"{f.Name} {(f.Free ? $"free, shown at {Of(f.Figure, f)}" : Of(f.Figure, f))}{Limits(f)}"))) + ".";
+    }
+
     // Where a placed part is: how it is put there, and the box it fills.
     private string Lies(PlacedValue placed)
     {
         var length = Graph.Settings.Length;
         string L(double mm) => F(length.FromValue(mm));
-        var put = placed.AsDrawn ? "where it was drawn"
+        var put = placed.ByJoints ? $"put by {placed.By ?? "its joints"} with its origin at ({L(placed.Place.Frame.Origin.X)}, {L(placed.Place.Frame.Origin.Y)}, {L(placed.Place.Frame.Origin.Z)}) {length.Key}"
+            : placed.AsDrawn ? "where it was drawn"
             : (placed.Angle == 0 ? "" : $"turned {F(placed.Angle)}° about {Planes.Describe(placed.Axis.Axis, length)}, then ") + $"offset ({L(placed.Offset.X)}, {L(placed.Offset.Y)}, {L(placed.Offset.Z)}) {length.Key}";
         return put + (placed.Placed is MeshValue mesh ? Between((mesh.Mesh.Box.Min, mesh.Mesh.Box.Max))
             : Boxes.Of(placed.Shown) is var boxed && boxed.TryGet(out var b) ? Between((b.Minimum, b.Maximum)) : $", where it lies unknown ({boxed.Said})");

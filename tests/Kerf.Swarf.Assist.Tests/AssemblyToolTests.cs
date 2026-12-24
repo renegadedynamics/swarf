@@ -41,10 +41,10 @@ public sealed class AssemblyToolTests
     }
 
     [Fact]
-    public async Task A_joints_frame_is_made_described_and_remembered_though_the_list_leaves_it_out_until_there_are_joints()
+    public async Task A_joints_frame_is_made_described_and_remembered()
     {
         var (w, t) = await Made();
-        Assert.DoesNotContain("asm.frame", t.Operations("assembly") + t.Operations());
+        Assert.Contains("asm.frame", t.Operations("assembly"));
         await t.Add("asm.frame", Args(("pick", "faces(@hinge pin: .Where(GeomType.Cylinder))"), ("points", "plus-z")), into: "box.nodes", name: "axis", cancellationToken: Token);
         var said = await t.Describe("box.axis", Token);
         // The pin is turned a quarter about X, and 30 along X.
@@ -57,6 +57,27 @@ public sealed class AssemblyToolTests
         Assert.DoesNotContain("WARNING", await t.Describe("box.axis", Token));
         Assert.Contains("Set Points to", (await t.Set("box.axis", Args(("points", "out")), cancellationToken: Token)) + await t.Describe("box.axis", Token));
         Assert.NotNull(w.State.Graph);
+    }
+
+    [Fact]
+    public async Task A_joint_is_made_and_described_with_what_is_free_and_refused_by_name()
+    {
+        var (_, t) = await Made();
+        Assert.Contains("asm.joint", t.Operations("assembly"));
+        await t.Add("asm.frame", Args(("pick", "faces(@base: .GroupBy(Axis.X).Last())"), ("points", "out"), ("zero", "y")), into: "box.nodes", name: "side", cancellationToken: Token);
+        await t.Add("asm.frame", Args(("pick", "faces(@hinge pin: .GroupBy(Axis.Z).First())"), ("points", "out")), into: "box.nodes", name: "end", cancellationToken: Token);
+        await t.Add("asm.joint", Args(("type", "revolute"), ("move", "@end"), ("against", "@side")), into: "box.nodes", name: "hinge", cancellationToken: Token);
+        // Both parts fixed still: the joint has nothing to place, and it says so.
+        Assert.Contains("hinge has nothing to place", await t.Describe("box", Token));
+        await t.Set("box.hinge pin", Args(("placed-by", "joints")), cancellationToken: Token);
+        Assert.DoesNotContain("ERROR", await t.Check(Token));
+        var free = await t.Describe("box", Token);
+        Assert.Contains("by hinge", free);
+        Assert.Contains("free", free);
+        await t.Set("box.hinge", Args(("angle", "30°"), ("angle-most", "20°")), cancellationToken: Token);
+        Assert.Contains("30°, past the most it may be, 20°", await t.Describe("box.hinge", Token));
+        await t.Set("box.hinge", Args(("angle-most", "45°")), cancellationToken: Token);
+        Assert.DoesNotContain("ERROR", await t.Check(Token));
     }
 
     // Each call opens the file afresh, as the command line does: what was said at one is written down by the next, and stands.
@@ -122,7 +143,7 @@ public sealed class AssemblyToolTests
     {
         var (w, t) = await Made();
         Assert.Contains("a part goes in an assembly", (await Assert.ThrowsAsync<AssistException>(() => t.Add("asm.part", Args(("shape", "@tray")), cancellationToken: Token))).Message);
-        Assert.Contains("an assembly holds only parts and numbers",
+        Assert.Contains("an assembly holds only parts, their joints and frames, and numbers",
                         (await Assert.ThrowsAsync<AssistException>(() => t.Add("part.box", into: "box.nodes", cancellationToken: Token))).Message);
         Assert.Equal(3, w.State.Graph.Nodes.Count);
         Assert.Contains("Select a part's shape", (await Assert.ThrowsAsync<AssistException>(() => t.PrintCheck(cancellationToken: Token))).Message);

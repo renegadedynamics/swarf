@@ -215,7 +215,6 @@ public sealed class PaletteSearchTests
     [AvaloniaTheory]
     [InlineData("wavefront", new[] { MainView.ImportTitle })]
     [InlineData("trace a picture", new[] { MainView.PictureTitle })]
-    [InlineData("joint", new[] { "Assembly" })]
     [InlineData("stretch", new[] { "Scale", "Number" })]
     [InlineData("minkowski", new[] { "Offset", "Hull" })]
     [InlineData("gear", new[] { "New function", "Pattern round a circle" })]
