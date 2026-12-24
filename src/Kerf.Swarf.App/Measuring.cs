@@ -49,6 +49,9 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
     /// Swarf's words: shown as warnings, apart from the note.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
+    /// <summary>What there is to say of how sure the figures are besides how sure the shape is (<see cref="Views.HowSureView"/>), a sentence each.</summary>
+    public IReadOnlyList<string> Sure { get; init; } = [];
+
     /// <summary>Whether it's still being worked out (off the UI thread): said, with no number and nothing drawn, until
     /// it is. <see cref="Problem"/> says so in words.</summary>
     public bool Pending { get; init; }
@@ -282,6 +285,11 @@ public static partial class Measuring
     // with Kerf's code; a distance's own are said already, with the figures. Measure is no node's work, so it is taken.
     private static Measurement WithKerfs(Taken<Measurement> taken, Settings settings)
     {
+        if (taken.Value.Readings.Any(r => r.Label is "Volume" or "Area"))
+        {
+            taken = taken with { Value = taken.Value with { Sure = [.. taken.Value.Sure, Core.Operations.HowSure.AddedUp] } };
+        }
+
         var more = KerfWarnings.Said(taken.Warnings, "measure");
         return more.Count == 0 ? taken.Value : taken.Value with { Warnings = [.. taken.Value.Warnings, .. more.Select(n => n.In(settings.Length).Line)] };
     }
@@ -471,10 +479,12 @@ public static partial class Measuring
 
     private static Measurement Two(Thing a, Thing b, Settings settings, string of)
     {
-        var (measured, unproved, approximated) = TwoMeasured(a, b, settings, of);
+        var (measured, unproved, approximated, allowance) = TwoMeasured(a, b, settings, of);
         if (unproved is not { } least)
         {
-            return measured;
+            return measured.Readings.Any(r => r.Label == Nearest)
+                ? measured with { Sure = [$"The nearest distance is proved on this shape: nowhere comes nearer by more than {MostLength(settings, allowance)}."] }
+                : measured;
         }
 
         // The nearest distance is said as found, never as proved: each reading of it says so, with the least it may be, and
@@ -488,7 +498,7 @@ public static partial class Measuring
     }
 
     // Two things measured, and where Kerf couldn't prove their nearest distance, the least it may be.
-    private static (Measurement Measured, double? Least, bool Approximated) TwoMeasured(Thing a, Thing b, Settings settings, string of)
+    private static (Measurement Measured, double? Least, bool Approximated, double Allowance) TwoMeasured(Thing a, Thing b, Settings settings, string of)
     {
         var title = $"{Capital(a.Name)} and {b.Name} of {of}";
         // Kerf's distance with its proof: a failure is raised as Kerf's shorthand raises it, said as Kerf couldn't measure it.
@@ -499,7 +509,7 @@ public static partial class Measuring
             // Kerf's failure as its shorthand raises it, said as Kerf couldn't measure this; and if it somehow gives a
             // figure the second time, still none is shown that Kerf failed to give.
             a.Shape.DistanceToWithClosestPoints(b.Shape);
-            return (Measurement.Cannot(title, "Kerf couldn't measure the distance between them."), null, false);
+            return (Measurement.Cannot(title, "Kerf couldn't measure the distance between them."), null, false, 0);
         }
 
         var nearest = apart.Found;
@@ -516,7 +526,7 @@ public static partial class Measuring
             warned.Add(said.In(settings.Length).Message);
         }
 
-        return (warned.Count == 0 ? two : two with { Warnings = warned }, least, apart.Approximated);
+        return (warned.Count == 0 ? two : two with { Warnings = warned }, least, apart.Approximated, apart.Allowance);
     }
 
     /// <summary>The label on the line between the two points Kerf found: the figure, or qualified by how it stands. Said

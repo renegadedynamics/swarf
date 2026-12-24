@@ -307,9 +307,9 @@ public sealed partial class MainView
     /// it. What was left out or approximated is said with the file; a body hidden in the view is left out, with a button to
     /// export again with it.
     /// </summary>
-    public async Task ExportShapeAsync(ShapeFormat format, bool withHidden = false, bool asDrawn = false)
+    public async Task ExportShapeAsync(ShapeFormat format, bool withHidden = false, bool asDrawn = false, Proof proof = Proof.NotAsked)
     {
-        if (await WriteExportAsync(format, withHidden, asDrawn) is not var (file, s))
+        if (await WriteExportAsync(format, withHidden, asDrawn, proof) is not var (file, s))
         {
             return;
         }
@@ -329,9 +329,50 @@ public sealed partial class MainView
 
         if (name is not null)
         {
-            SayExported(file, s, format, $"as {name}", () => Ui.Observe(ExportShapeAsync(format, withHidden: true, asDrawn)),
-                        () => Ui.Observe(ExportShapeAsync(format, withHidden, asDrawn: true)));
+            SayExported(file, s, format, $"as {name}", () => Ui.Observe(ExportShapeAsync(format, withHidden: true, asDrawn, proof)),
+                        () => Ui.Observe(ExportShapeAsync(format, withHidden, asDrawn: true, proof)));
         }
+    }
+
+    /// <summary>The formats an export with proof is offered in: what a printer's or another program's file is made from.</summary>
+    private static readonly (ShapeFormat Format, string Name)[] Provable =
+        [(ShapeFormat.Step, "STEP, for other CAD programs"), (ShapeFormat.ThreeMf, "3MF, for 3D printing"), (ShapeFormat.Stl, "STL, for 3D printing")];
+
+    /// <summary>
+    /// Asks which file, and what to do where the model can't be proved, then exports it once Kerf has checked it closely (step 28 of
+    /// docs/kerf-features.md). Apart from the plain exports, which ask nothing (C27).
+    /// </summary>
+    public void ExportWithProof()
+    {
+        const string question = "Export with proof";
+        BannerMessage? asked = null;
+        var formats = Provable.Select((f, i) => new RadioButton { Content = Ui.Text(f.Name), IsChecked = i == 0, GroupName = "ExportProofFormat", Name = $"ExportProof.{f.Format}" }).ToList();
+        void Go(Proof proof)
+        {
+            var format = Provable[Math.Max(0, formats.FindIndex(f => f.IsChecked == true))].Format;
+            Dealt(asked);
+            Ui.Observe(ExportShapeAsync(format, proof: proof));
+        }
+
+        var title = Ui.Text(question, weight: Avalonia.Media.FontWeight.SemiBold);
+        title.Name = "BannerText";
+        var text = Ui.Text("Kerf checks the whole model closely first, which can take as long as the model took to make. A model with a drawn sketch, a fillet, " +
+                           "a loft or an import in it can't be proved yet.");
+        text.TextWrapping = TextWrapping.Wrap;
+        text.TextTrimming = TextTrimming.None;
+        var choices = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceL };
+        choices.Children.AddRange(formats);
+        var only = Ui.Button("Export only if it is proved", () => Go(Proof.Required), accent: true);
+        only.Name = "ExportProof.only";
+        var said = Ui.Button("Export, and say whether it is", () => Go(Proof.Said));
+        said.Name = "ExportProof.said";
+        var cancel = Ui.Button("Cancel", () => Dealt(asked));
+        cancel.Name = "ExportProof.cancel";
+        asked = Ask(question, new StackPanel
+        {
+            Spacing = Tokens.SpaceS,
+            Children = { title, text, choices, new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = Tokens.SpaceXs, Children = { only, said, cancel } } },
+        }, unprompted: false, () => Dealt(asked), Replaced(Store.State.Document));
     }
 
     /// <summary>
@@ -375,10 +416,10 @@ public sealed partial class MainView
     /// mustn't wait behind something else. Cancel is shown before the export waits for the results it is of, and cancels
     /// that wait too: while a long evaluation ran, the export was begun but showed nothing, and couldn't be cancelled.
     /// </summary>
-    private async Task<(ShapeFile File, AppState State)?> WriteExportAsync(ShapeFormat format, bool withHidden, bool asDrawn = false)
+    private async Task<(ShapeFile File, AppState State)?> WriteExportAsync(ShapeFormat format, bool withHidden, bool asDrawn = false, Proof proof = Proof.NotAsked)
     {
         using var cancel = new CancellationTokenSource();
-        var shown = $"Exporting as {ShapeExport.TypeName(format)}…";
+        var shown = proof == Proof.NotAsked ? $"Exporting as {ShapeExport.TypeName(format)}…" : $"Checking the model closely, then exporting as {ShapeExport.TypeName(format)}…";
         ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel), now: true);
         var done = false;
         var progress = new Progress<ExportProgress>(p =>
@@ -400,7 +441,7 @@ public sealed partial class MainView
             // The print checks' findings where the panel has them for this very state; an export never runs them itself.
             var report = Model.Print.Stale ? null : Model.Print.Report;
             var file = await Task.Run(() => Exports.Write(s, format, withHidden: withHidden, progress: progress, cancellationToken: cancel.Token,
-                                                          checkedReport: report, asDrawn: asDrawn), cancel.Token);
+                                                          checkedReport: report, asDrawn: asDrawn, proof: proof), cancel.Token);
             return (file, s);
         }
         catch (ShapeExportException e)

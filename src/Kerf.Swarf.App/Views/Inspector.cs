@@ -70,6 +70,9 @@ public sealed partial class Inspector : UserControl
     // The nodes whose More options the maker opened: each node's own, closed for any other, kept while Swarf runs so it
     // stays open for its node as the inspector is built again.
     private readonly HashSet<NodeId> _moreOpen = [];
+
+    // How sure the result's figures are: one for every node, so it stays open or closed as the maker goes from node to node.
+    private readonly HowSureView _howSure;
     private IReadOnlyList<(Place Place, ProblemKind Kind)> _places = [];
     private readonly HashSet<int> _placed = [];
     private static bool s_kerfFolded;
@@ -119,6 +122,7 @@ public sealed partial class Inspector : UserControl
     {
         _store = store;
         Picks = new PicksPanel(store);
+        _howSure = new HowSureView(store, "Property", "of the result's figures");
         var panels = new StackPanel
         {
             Margin = new Thickness(Tokens.SpaceM),
@@ -132,7 +136,7 @@ public sealed partial class Inspector : UserControl
 
         if (measures is not null)
         {
-            panels.Children.Insert(0, new MeasurePanel(measures, () => ReportProblem));
+            panels.Children.Insert(0, new MeasurePanel(measures, () => ReportProblem, store));
         }
 
         Content = new ScrollViewer
@@ -847,7 +851,7 @@ public sealed partial class Inspector : UserControl
             }
 
             case PartValue part:
-                PartProperties(part.Part);
+                PartProperties(node, part);
                 FiguresOf(part.Loft, () => part.Figures);
                 Warnings(node, part);
                 break;
@@ -855,6 +859,7 @@ public sealed partial class Inspector : UserControl
             {
                 var k = sketch.Sketch;
                 _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
+                AddHowSure(node, sketch);
                 // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
                 // Its faces are flat, which Kerf always bounds; were one not (C32), the size is said unknown.
                 _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {InWords.In(boxed.Said, S.Graph.Settings)}"
@@ -874,6 +879,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Faces, edges", $"{all.Faces().Count}, {all.Edges().Count}"));
                 _properties.Children.Add(Property("Open boundary", S.Graph.Settings.Show(new NumberValue(surface.Boundary.Sum(e => e.Length), Dimension.Length))));
                 _properties.Children.Add(Property("Volume", "none: a surface encloses nothing"));
+                AddHowSure(node, surface);
                 FiguresOf(surface.Loft, () => surface.Figures);
                 Warnings(node, surface);
                 break;
@@ -883,6 +889,7 @@ public sealed partial class Inspector : UserControl
             {
                 _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
                 _properties.Children.Add(Property("Length", S.Graph.Settings.Show(new NumberValue(curve.Length, Dimension.Length))));
+                AddHowSure(node, curve);
                 _properties.Children.Add(Property("Starts at", At(curve.Start)));
                 _properties.Children.Add(Property("Ends at", At(curve.End)));
                 _properties.Children.Add(Property("Closed", curve.Closed ? "yes" : "no"));
@@ -891,7 +898,7 @@ public sealed partial class Inspector : UserControl
             }
 
             case AssemblyValue assembly:
-                AssemblyProperties(assembly);
+                AssemblyProperties(node, assembly);
                 Warnings(node, assembly);
                 break;
             case PlacedValue placed:
@@ -903,7 +910,7 @@ public sealed partial class Inspector : UserControl
 
                 if (placed.Placed is PartValue there)
                 {
-                    PartProperties(there.Part); // as it stands, so its size is along the assembly's axes
+                    PartProperties(node, there); // as it stands, so its size is along the assembly's axes
                 }
                 else if (placed.Placed is AssemblyValue whole)
                 {
@@ -1221,7 +1228,7 @@ public sealed partial class Inspector : UserControl
 
     // An assembly: its parts by name with the shape each places, what stays still, what was left out, and its size; and that nothing
     // has looked for parts passing through each other, as a volume and a tidy list would otherwise read as a check of it.
-    private void AssemblyProperties(AssemblyValue assembly)
+    private void AssemblyProperties(Node node, AssemblyValue assembly)
     {
         PartsOf(assembly);
         if (assembly.Parts.FirstOrDefault(p => p.Node == assembly.Grounded) is { } grounded)
@@ -1259,6 +1266,7 @@ public sealed partial class Inspector : UserControl
         var volume = assembly.AddedUp(Core.Operations.Volumes.Shown, out var without);
         _properties.Children.Add(Property("Volume", without is not null ? $"not given: {without}"
                                                     : volume is not { } figure ? "working…" : $"{figure.Said(S.Graph.Settings.Volume(figure.Value))}, its parts added up"));
+        AddHowSure(node, assembly);
         var box = assembly.Box;
         _properties.Children.Add(Property("Size", box.Known is { } b ? S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(box, S.Graph.Settings)
                                                   : $"unknown: {box.Said}"));
@@ -1282,8 +1290,16 @@ public sealed partial class Inspector : UserControl
         }
     }
 
-    private void PartProperties(Part part)
+    // How sure the figures just shown are, asked under them.
+    private void AddHowSure(Node node, Value value)
     {
+        _howSure.Of(Sure.Shapes(value), least => Sure.Because(S, node.Id, least), value is PartValue or AssemblyValue ? [HowSure.AddedUp] : null);
+        _properties.Children.Add(_howSure);
+    }
+
+    private void PartProperties(Node node, PartValue value)
+    {
+        var part = value.Part;
         // Measured here, outside any node: taken, so what Kerf warned of in measuring (the volume's own, kept with its figure,
         // and the area's or the box's) is said under the figures, never dropped.
         var taken = KerfWarnings.Taken(() => (Volume: Core.Operations.Volumes.Shown(part), Area: Core.Operations.Volumes.ShownArea(part), Box: Boxes.Of(part)));
@@ -1310,6 +1326,8 @@ public sealed partial class Inspector : UserControl
             warned.Name = $"Property.warning.{i}"; // for tests
             _properties.Children.Add(warned);
         }
+
+        AddHowSure(node, value);
 
         // A box Kerf can't bound (the whole space, or a tight box that fell back to a coarser one) is no size: said, with
         // Kerf's reason where it gave one, never shown as a figure. The node's warning reads the loose box alone, so a part

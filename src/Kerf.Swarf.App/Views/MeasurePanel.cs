@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App.Views;
@@ -20,10 +21,13 @@ public sealed class MeasurePanel : UserControl
     private TextBlock _copied = new();
 
     private readonly Func<Action?> _report;
+    private readonly HowSureView? _howSure;
 
     /// <param name="report">Report a problem…, offered beside a figure a fault kept from being measured (C23).</param>
-    public MeasurePanel(ViewMeasures measures, Func<Action?>? report = null)
+    /// <param name="store">The app's state, for how sure the figures are; none (a panel made alone) doesn't say.</param>
+    public MeasurePanel(ViewMeasures measures, Func<Action?>? report = null, AppStore? store = null)
     {
+        _howSure = store is null ? null : new HowSureView(store, "Measure", "of what is measured");
         _measures = measures;
         _report = report ?? (() => null);
         Name = "Measure";
@@ -76,6 +80,13 @@ public sealed class MeasurePanel : UserControl
             if (_measures.Keys.Fill(m.Note) is { } note)
             {
                 _panel.Children.Add(Wrapped(note, Tokens.Muted, "Measure.note"));
+            }
+
+            // Of the shape the figures were read from, once there are figures.
+            if (_howSure is not null && m.Problem is null && _measures is { CurrentOf: { } read, State: { } state })
+            {
+                _howSure.Of(Sure.Shapes(read.Shape), least => Sure.Because(state, read.Node, least), m.Sure);
+                _panel.Children.Add(_howSure);
             }
 
             // Kerf's warnings on what was measured, styled as warnings, as a problem is.
