@@ -141,6 +141,41 @@ public sealed class AssemblyToolTests
         }
     }
 
+    // An assembly inside another (C36), used twice, a joint outside holding a part inside by its names.
+    [Fact]
+    public async Task An_assembly_inside_another_is_made_joined_described_and_checked_for_fit_by_whole_names()
+    {
+        var (w, t) = await Made();
+        await t.Add("part.box", Args(("length", "6 mm"), ("width", "6 mm"), ("height", "6 mm")), name: "knob", cancellationToken: Token);
+        await t.Add("asm.assembly", name: "case", after: "box", cancellationToken: Token);
+        await t.Add("asm.part", Args(("shape", "@box")), into: "case.nodes", name: "left", cancellationToken: Token);
+        await t.Add("asm.part", Args(("shape", "@box"), ("offset", "(0 mm, 10 mm, 0 mm)")), into: "case.nodes", name: "right", cancellationToken: Token);
+        await t.Add("asm.part", Args(("shape", "@knob"), ("placed-by", "joints")), into: "case.nodes", name: "knob", cancellationToken: Token);
+        await t.Add("asm.frame", Args(("pick", "faces(@left.base: .GroupBy(Axis.Z).Last())")), into: "case.nodes", name: "top", cancellationToken: Token);
+        await t.Add("asm.frame", Args(("pick", "faces(@knob: .GroupBy(Axis.Z).First())")), into: "case.nodes", name: "foot", cancellationToken: Token);
+        await t.Add("asm.joint", Args(("type", "slider"), ("move", "@foot"), ("against", "@top")), into: "case.nodes", name: "slide", cancellationToken: Token);
+        Assert.DoesNotContain("ERROR", await t.Check(Token));
+        var whole = await t.Describe("case", Token);
+        Assert.True(whole.Contains("Result: an assembly, 5 parts, 1 joint, 1 degree of freedom; left is grounded.", StringComparison.Ordinal), whole);
+        Assert.Contains("  left: box, an assembly, 2 parts, placed as one rigid thing, where it was drawn, from (-20, -15, -2) to (32, 15, 10) mm.", whole);
+        Assert.Contains("  right.hinge pin: pin, from (28, 0, -2) to (32, 10, 2) mm, ", whole);
+        Assert.Contains("slider joint, knob to left.base", whole);
+        Assert.Contains("frame on left.base", await t.Describe("case.top", Token));
+        var part = await t.Describe("case.right", Token);
+        Assert.Contains("To change what is in it, change box", part);
+        Assert.Contains("  hinge pin: pin, from (28, 0, -2)", part);
+
+        // Read again as it is written, the path and all.
+        var again = new AssistantTools(new FileWorkspace(Core.Files.GraphFile.Read(Core.Files.GraphFile.Write(w.State.Graph))));
+        Assert.Equal(whole, await again.Describe("case", Token));
+        // The two trays pass through each other, and the pins, 10 long and 10 apart, touch: said by whole names.
+        var fit = await t.FitCheck(cancellationToken: Token);
+        Assert.True(fit.Contains("Left.base and right.base overlap: 8000 mm³", StringComparison.Ordinal), fit);
+        Assert.DoesNotContain("  base ", fit);
+        // A name that isn't there, a face of the whole, and itself in itself.
+        Assert.Contains("ERROR", await t.Set("case.top", Args(("pick", "faces(@left.lid: .GroupBy(Axis.Z).Last())")), cancellationToken: Token) + await t.Describe("case.top", Token));
+    }
+
     [Fact]
     public async Task A_shape_added_at_the_end_goes_above_the_assembly_and_a_step_says_which_shape()
     {
