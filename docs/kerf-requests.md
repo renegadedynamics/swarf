@@ -675,6 +675,8 @@ thicknesses in one hollow #187. Easily misread: a vertex's `Position` #188.
 
 Found while building Move faces, on 0.13.0: `OffsetFaces` moves a face through another face or body and calls the result valid #192 (silent wrong: Swarf looks for crossings itself), refuses a
 block with a thread in its bore after 16 to 25 s #193, and refuses some free-form sides and solids with a cavity #194.
+Found by the assurance and surface work: `FindRegions` gives no assurance, so everything drawn is unverified even once proved #195, `Enclose` of a patch at the default tolerance takes over two
+minutes #196, and a sweep can't round a corner between two arcs #197.
 
 ### 140. Distance misses that a shape is inside a compound
 
