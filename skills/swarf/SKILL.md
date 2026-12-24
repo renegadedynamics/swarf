@@ -519,8 +519,10 @@ radius left = 8 mm                            # or a value written here
   A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a face has two ways along it, and
   says which it points: `towards +X` after the selector (or `-X`, `+Y`, `-Y`, `+Z`, `-Z`; an `axis.of-edge` or `axis.of-face`
   node's `points`, `plus-x`). Leave it out and it is filled in as you set it: up (+Z), or for a level one towards +X, or else
-  +Y. It is kept as the model changes. Where the shape wasn't worked out yet, or the line has come within 5° of square to
-  its way, the node is an error, `swarf.axis-way`, that names the two to choose from: set it again with one. X, Y and Z have
+  +Y. It is kept as the model changes, and filled in anew when you set another edge or face. A way is also read as `-X`, `minus-x`
+  or `towards -X`. Where the line has come within 5° of square to its way, the node is an error, `swarf.axis-way`, that names the
+  two to choose from: set it again, with one or as it was. Where one change turned the line by 30° or more, a warning says so: the axis
+  may now point the other way along it, so check it (`remember` accepts it). A line turned by 180° in one change can't be told. X, Y and Z have
   no `-Z`: give a negative angle (Rotate, Revolve and Pattern round a circle all take one).
 - **Points and curves in space:** a point is a vector, typed or from a node: `point.along` (curve; `measured` `part`, 0 to
   1 of its length, or `distance`; `reverse`) and `point.meeting` (curve, face; `which` `only`, `first`, `last` or

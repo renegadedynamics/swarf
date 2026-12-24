@@ -76,6 +76,15 @@ Spacing. Picking again starts afresh.
 If a change turns the line to within 5° of square to the way it was given, there is no telling which way is meant, and
 the node is an error that says so. The button then offers the way it would point if you picked it now.
 
+If one change turns the line a long way, past square, the axis still points the way that is written down, which is now the
+other way along the line. So Swarf warns when the line is 30° or more from where it was. Check which way the axis points, then
+choose **Remember this selection**, pick again, or put the shape back.
+
+:::caution
+A line turned right round, by 180° or within 30° of that in one change, looks the same as one that hasn't moved. Swarf can't tell,
+and says nothing. Check the turns about an edge or a bore of a part you have turned over.
+:::
+
 A node that is an [Axis of an edge](/swarf/reference/operations/planes-and-axes/axis-of-edge/) or an
 [Axis of a face](/swarf/reference/operations/planes-and-axes/axis-of-face/) has the same choice, as its **Points**. If an edge
 comes from another node, such as an Edges node, the way is held where the axis is used.

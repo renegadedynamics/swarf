@@ -2207,11 +2207,23 @@ its normal, as a box's top face does, and an axis `Z` or `Z through (5, 0, 0) mm
   - *Picked, it is what it always was:* up (+Z); for a level line (within 1e-9), towards +X; failing that, +Y; then named as
     the nearest of the six (`KeptWays.Picked`). The edit that gives the edge fills it in, whoever makes the edit: the app, an
     assistant, a paste (`AxisWays.Filled`). Changing the rule that finds the edge, or its shape, keeps the way; picking again
-    says it anew.
-  - *None said is an error,* `swarf.axis-way`, naming the two ways to choose from: a file written by hand, a shape not worked
-    out when the edge was given, or a node or an input that gives edges reaching an axis. Never a guess.
+    says it anew, but for the very edge choosing began with, picked back or found by another rule, whose way comes back with it.
+    An assistant's `set` of a new edge or face is a pick.
+  - *An edge given before its shape is known* is given the way its pick remembers, or, where nothing remembers one (an edge of a
+    function's input), is owed it: written in when the edge is first worked out, as part of the same edit (`AxisWays.Known`), so a
+    maker is never shown an error they didn't earn. What is owed isn't saved.
+  - *None said is an error,* `swarf.axis-way`, naming the two ways to choose from: a file written by hand, or a node or an input
+    that gives edges reaching an axis. Never a guess. *Parallel to* an edge asks for none: it is the same either way.
   - *Within 5° of square to its way* (a Joint frame's figure, `KeptWays.Least`) is the same error: there the next hair would turn
-    it round. A line turned past that in one step keeps pointing the way it says.
+    it round.
+  - *Carried past square in one step, it keeps the way it says,* which is then the other way along the line, and warns
+    (`swarf.selection-changed`). A selection of one straight edge or one cylinder's or cone's face remembers its line
+    (`Expectation.Line`, `"line"` in the file, either way along it), and where an axis is taken from it (`AxisSources`), a line 30° or
+    more from the remembered one is a change, as a flat face's frame is (`TurnAllowed`), answered the same ways: Remember, another
+    pick, or putting it back. It joins what else the selection says, in one warning, and the exported C# says it. A selection that
+    is no axis is never warned of by it. One remembered before this has no line, and at an axis says so until it is remembered.
+  - *What can't be told:* a line turned by 180° in one step, or to within 30° of that, is the same line to look at as one not
+    turned, so an axis along it may point the other way with nothing said.
   - *A flat face's normal* is kept the same way: a plate's face tilted past level has the same flip.
   - *The other way round* is one button beside the input, **Turn it round**; a negative angle still does it too.
   - *Place against's Axes in line* takes two round faces, not an axis, and keeps both the same way (C15's entry has it).
