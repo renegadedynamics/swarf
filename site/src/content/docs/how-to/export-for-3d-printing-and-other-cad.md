@@ -150,6 +150,19 @@ An assembly is written as it stands, never turned for the bed. A list with an as
 the banner says so. Its numbers are millimetres, which those programs take them for. For anything else, choose STEP,
 which says its unit.
 
+## With proof
+
+A plain export asks nothing about proof and says nothing of it. When a file has to be right, for a part someone else will cut from metal say, run
+**Export with proof…**, choose STEP, 3MF or STL, and then:
+
+- **Export only if it is proved:** Kerf checks the whole model closely, and nothing is written unless every shape in it is
+  [exact or proved](/swarf/start/the-window/#how-sure-is-a-figure).
+- **Export, and say whether it is:** the file is written either way, and the banner says which.
+
+The check can take as long as the model took to make, and can be cancelled. Many good models can't be proved yet: a fillet, a loft, an
+import, or anything made from a sketch you drew. The message names the steps. The file is the same as a plain export's. For a mesh, what is proved is
+the model; the triangles follow it to the export's tolerance.
+
 ## To show it: glTF
 
 Run **Export as glTF… (to show it: a web page, Blender)** for a `.glb`, one file that web pages, presentations and
@@ -178,7 +191,7 @@ say so.
 ## From the command line, or an assistant
 
 `swarf export FILE 3mf --out PATH` (or `stl`, `gltf`, `step`, `brep`, `svg`, `dxf`, `csharp`) does the same without opening Swarf;
-`--node NODE` exports a node other than the model, and `--face N` a flat face of it as SVG or DXF. An
+`--proof say` or `--proof require` asks for proof, `--node NODE` exports a node other than the model, and `--face N` a flat face of it as SVG or DXF. An
 assistant's `export` tool takes the same choices. Both write the same file, byte for byte, as the app does with nothing
 hidden, and say the same notes and every body written by name. They export the whole graph: a body you've hidden in
 the view is in their file, and an assistant's reply says so. The path must end with the format's extension, and a file
@@ -195,6 +208,8 @@ Every refusal and every note has a code in brackets, as in `(swarf.export-not-a-
 - **"The graph's result, node 4, is 10 mm; STL mesh needs a solid":** with nothing selected, no node of the graph makes
   a part or holds an imported mesh. STEP and BREP take a sketch too, and SVG and DXF take a sketch or a flat face.
 - **"… is still being worked out; try again when it's done":** a node is still running. Wait for it, then export again.
+- **"The model can't be shown to be proved, so nothing was written"** (`swarf.export-not-proved`): you asked for a file only if it was proved. The
+  message names the steps that can't be. Export it without asking for proof, or have it written and said.
 - **"Every body of … is hidden in the view":** show one (its eye, or **Show all**) first.
 - **"… couldn't be started"**, after **Open in slicer**: the file was written, and the message says where; open it from
   your slicer, or choose another with **Slicer: use …**.

@@ -19,6 +19,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   inches, in the app, at the command line and to Claude; until now they were in millimetres. Change the unit and they change
   at once. A place says its unit too, "at (20, 0, 5) mm", in every document and in exported C#. Kerf's own words, quoted
   after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
+- **How sure is that figure?** Under the figures in the inspector, Measure and Check fit is a quiet **How sure?** Open it and Swarf says
+  whether the shape is exact, proved, or only measured, or that Kerf doesn't say, and which step leaves it so. **Check closely** has Kerf look
+  again and prove what it can, while you go on working. **Export with proof…** does the same for a STEP, a 3MF or an STL, and can
+  refuse to write one that isn't proved. Anything made from a drawn sketch reads "not known" for now, as Kerf doesn't yet say how sure
+  it is of a sketch's faces; its edges can still be checked. Claude is told it too, and `swarf how-sure` says it at the command line.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a

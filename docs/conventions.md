@@ -5651,6 +5651,24 @@ measurement.** Measure is taken outside any node (`KerfWarnings.Taken`): a box's
 volume's kept with its figure) is among the measurement's warnings, each once, counted (`KerfWarnings.Said`), "Kerf
 warns about this measurement. Kerf: … (code)", and a warned volume reads "(Kerf warned)".
 
+*Proposed* (24 December 2026, step 28 of [kerf-features.md](kerf-features.md)): **how sure a figure is, is there to be asked.** Kerf 0.13.0
+classes every shape it makes. Beside a volume, an area, a length or a distance (in the inspector, Measure and Check fit) stands one quiet
+**How sure?**, the same whatever the answer, so a maker who doesn't wonder reads nothing.
+
+- **Opened, it says Kerf's class and never a surer one** (`HowSure`): *exact*, *proved*, *measured, not proved*, or *not known*, the least sure of
+  the shapes the figure is read from, and which steps leave it so, by name (`Sure.Because`). Kerf's "unverified" is said as *not known*, with
+  "that is no sign that anything is wrong": it is neither sure nor wrong. A class a later Kerf adds is not known until Swarf learns it.
+- **What Kerf said as it made the shape costs nothing, and is what is shown first.** **Check closely** asks for more (Kerf's `Verify`, about as
+  much work as making the shape): only when asked, one shape at a time, never on the UI thread, with **Stop**; what it found is kept with
+  the shape and never in the document (`CloseChecks`). Where Swarf has one thread (the browser without threads) it isn't offered, and that is said.
+- **What a close check finds wrong is said at once,** as a warning beside the figures, opened or not: a part further off than Kerf made it to
+  be, or a shape that isn't valid.
+- **A volume or an area says what else it is:** added up over the faces, to about a millionth. A nearest distance says it is proved, and to
+  what, only where Kerf proved it (C32's rule); one found and not proved already says so in its figure.
+- **Not counted as a warning,** never in the problems list, and nothing of it is in the file.
+- **An assistant is told it with the figures** (`describe`, `fit_check`), and has Kerf look closely by `how_sure` (`swarf how-sure FILE NODE`),
+  given up after two minutes and then said not to have finished.
+
 **C26. Every control has a true name for assistive technology.** *Settled* by use (owner, 6 December 2026; *proposed* 21 November 2026, fixing the known fault
 "Controls have no names for assistive technology"; *changed* the same day after its review, below). A maker using a
 screen reader, voice control or a switch hears what each control is, in the words the screen shows, never "button",
@@ -6054,6 +6072,14 @@ and the warnings of the volumes it read are among the file's warnings, after the
 (none whose Kerf words are said already); the check of a body's mesh against its volume says the volume's own by the
 body's name ("Kerf warns about this lid's volume."). The app, the command line and the assistants show them as every
 warning of the file.
+
+*Proposed* (24 December 2026, step 28 of [kerf-features.md](kerf-features.md)): **an export can be asked for proof, and a plain one never mentions it.**
+**Export with proof…** (the palette) asks which file, a STEP, a 3MF or an STL, and what to do where the model can't be proved: write nothing
+(`swarf.export-not-proved`, a refusal), or write it and say so (the same code, a warning). Kerf checks the whole model closely first (C25), a hidden
+body with the rest. Proved or exact is said with the file as a note (`swarf.export-proved`), and of a mesh that it is the model that is proved,
+not its triangles. An imported mesh can't be proved. The file is byte for byte the plain export's. The command line has `--proof say|require` and
+the assistants' `export` has `proof`, for those three, a glTF and a BREP; a drawing has nothing to prove (`swarf.export-proof-of-drawing`).
+What is judged is Kerf's close check, not `AssuranceOptions.Require`: that judges a shape as it was made, so would refuse every Boolean.
 
 **C28. What an import reads, and what it gives.** *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's "Import", for the owner;
 *changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing but an

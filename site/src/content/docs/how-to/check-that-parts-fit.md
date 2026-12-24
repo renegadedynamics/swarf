@@ -50,6 +50,8 @@ The least gap you want between parts printed together is a preference of your ow
 printer's figures: 0.2 mm to start. Change it in the panel (**Least gap between parts**), and the check runs again with
 it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
 
+The panel also has **How sure?**, which says [how sure Kerf is](/swarf/start/the-window/#how-sure-is-a-figure) of the solids it measured.
+
 ## From the command line and an assistant
 
 `swarf fit-check FILE` says the same pairs with the same figures, and takes `bodies=lid,box` to check only some, and
