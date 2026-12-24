@@ -325,8 +325,8 @@ public sealed class AboutAnythingTests
     public async Task A_pick_on_the_last_copy_follows_the_last_and_one_on_the_fifth_fails_when_there_are_four_and_made_by_names_the_copies()
     {
         // Pins 10 apart along a 40 mm line, five, the fifth at x = 40. A pick is a rule (C14): "the top edge furthest along
-        // X" is the last copy's, whatever the count, so with four it is the fourth's, at x = 30 + 1, and D6 judges it the
-        // same selection (the row's end edge, in the row's own frame), so says nothing. "The fifteenth group of top edges
+        // X" is the last copy's, whatever the count, so with four it is the fourth's, at x = 30 + 1, which was
+        // there before and wasn't chosen, so it is said (C14, as the owner asked, 24 December 2026; D6 once took it for the same). "The fifteenth group of top edges
         // along X" (each pin has three: its two sides and its middle) is the fifth pin's, and with four there is none: the
         // fillet fails, saying so, never quietly rounding another pin.
         var path = Sketch("line a (0, 0) (40, 0)\nfix a");
@@ -343,7 +343,7 @@ public sealed class AboutAnythingTests
         results = await new Evaluator().Evaluate(fewer, TestContext.Current.CancellationToken);
         var now = Assert.IsType<EdgesValue>(results[last.Id]);
         Near(31, now.Edges.Single().Center().X, "the fourth's edge");
-        Assert.DoesNotContain(now.Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        Assert.Contains("where another like it was", Assert.Single(now.Warnings, w => w.Code == BuiltIn.SelectionChanged).Message, StringComparison.Ordinal);
         Assert.IsType<ErrorValue>(results[fifth.Id]);
 
         // What the pattern made, as every pattern's: the copies it brought in, not the solid it was given (Kerf's record of
