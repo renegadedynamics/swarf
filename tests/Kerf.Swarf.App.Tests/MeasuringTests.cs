@@ -367,8 +367,8 @@ public sealed class MeasuringTests
     public void A_failed_measurement_is_titled_as_what_it_measured()
     {
         Measurement Throws() => throw new InvalidOperationException("no");
-        Assert.Equal("Size of plate (node 1)", Views.ViewMeasures.Safely([], "plate (node 1)", Throws).Title);
-        Assert.Equal("Picks on plate (node 1)", Views.ViewMeasures.Safely([new("1", ElementKind.Face, 0)], "plate (node 1)", Throws).Title);
+        Assert.Equal("Size of plate (node 1)", Views.ViewMeasures.Safely([], "plate (node 1)", Settings.Default, Throws).Title);
+        Assert.Equal("Picks on plate (node 1)", Views.ViewMeasures.Safely([new("1", ElementKind.Face, 0)], "plate (node 1)", Settings.Default, Throws).Title);
     }
 
     [Fact]
@@ -560,10 +560,10 @@ public sealed class MeasuringTests
             thrown = e;
         }
 
-        Assert.StartsWith("Swarf couldn't measure the box: a fault in Swarf's own code", Measuring.CouldntMeasure(thrown, "the box"), StringComparison.Ordinal);
+        Assert.StartsWith("Swarf couldn't measure the box: a fault in Swarf's own code", Measuring.CouldntMeasure(thrown, "the box", NumberUnit.Millimetre), StringComparison.Ordinal);
         using (Core.KerfFaults.DroppingFrames())
         {
-            var said = Measuring.CouldntMeasure(thrown, "the box");
+            var said = Measuring.CouldntMeasure(thrown, "the box", NumberUnit.Millimetre);
             Assert.Equal("Swarf couldn't measure the box. Swarf can't tell whether this is a fault in Swarf or Kerf, or Kerf refusing it: Thrown somewhere. (swarf.measure-fault-unknown)", said);
             Assert.Equal(Core.Operations.Volumes.UnknownFault, FaultCodes.In(said));
         }

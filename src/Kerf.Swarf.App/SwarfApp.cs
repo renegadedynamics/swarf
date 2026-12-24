@@ -13,6 +13,7 @@ public sealed class SwarfApp : Application
 {
     public override void Initialize()
     {
+        ShownWords.Watch();
         var fluent = new FluentTheme();
         Tokens.Install(this, fluent);
         Styles.Add(fluent);

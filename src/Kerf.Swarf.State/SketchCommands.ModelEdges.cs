@@ -123,7 +123,7 @@ public static partial class SketchCommands
             var projected = ModelEdges.Project(new EdgesValue(new ShapeList<Edge>([edges[i]]), part), plane);
             if (projected is ErrorValue cant)
             {
-                refused.Add(cant.Message);
+                refused.Add(cant.In(s.Graph.Settings.Length).Message);
                 continue;
             }
 

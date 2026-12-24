@@ -1,6 +1,7 @@
 using System.Numerics;
 using Kerf.Meshing;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Scene;
 using Kerf.Topology;
@@ -50,12 +51,12 @@ public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, doubl
     public static string? Problem(string what, double value) => (what, value) switch
     {
         (_, var v) when !double.IsFinite(v) => $"the {what} must be a number",
-        ("nozzle", var v) => v is >= 0.1 and <= 2 ? null : $"the nozzle must be from 0.1 mm to 2 mm across; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
-        ("wall", var v) => v is >= 0.1 and <= 10 ? null : $"the thinnest wall must be from 0.1 mm to 10 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
-        ("overhang", var v) => v is >= 10 and <= 80 ? null : $"the overhang limit must be from 10° to 80° from vertical; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)}°",
-        ("bridge", var v) => v is >= 0 and <= 100 ? null : $"the longest bridge must be from 0 mm to 100 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
-        ("first layer", var v) => v is >= 0.05 and <= 1 ? null : $"the first layer must be from 0.05 mm to 1 mm high; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
-        ("layer height", var v) => v is >= 0.05 and <= 1 ? null : $"the layer height must be from 0.05 mm to 1 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
+        ("nozzle", var v) => v is >= 0.1 and <= 2 ? null : $"the nozzle must be from {InWords.Figure(0.1, "0.1", up: true)} mm to {InWords.Figure(2, "2", up: false)} mm across; it is {InWords.Figure(v, NumberValue.Format(v), 4)} mm",
+        ("wall", var v) => v is >= 0.1 and <= 10 ? null : $"the thinnest wall must be from {InWords.Figure(0.1, "0.1", up: true)} mm to {InWords.Figure(10, "10", up: false)} mm; it is {InWords.Figure(v, NumberValue.Format(v), 4)} mm",
+        ("overhang", var v) => v is >= 10 and <= 80 ? null : $"the overhang limit must be from 10° to 80° from vertical; it is {NumberValue.Format(v)}°",
+        ("bridge", var v) => v is >= 0 and <= 100 ? null : $"the longest bridge must be from {InWords.Figure(0, "0", up: true)} mm to {InWords.Figure(100, "100", up: false)} mm; it is {InWords.Figure(v, NumberValue.Format(v), 4)} mm",
+        ("first layer", var v) => v is >= 0.05 and <= 1 ? null : $"the first layer must be from {InWords.Figure(0.05, "0.05", up: true)} mm to {InWords.Figure(1, "1", up: false)} mm high; it is {InWords.Figure(v, NumberValue.Format(v), 4)} mm",
+        ("layer height", var v) => v is >= 0.05 and <= 1 ? null : $"the layer height must be from {InWords.Figure(0.05, "0.05", up: true)} mm to {InWords.Figure(1, "1", up: false)} mm; it is {InWords.Figure(v, NumberValue.Format(v), 4)} mm",
         _ => $"there is no print figure \"{what}\"",
     };
 }

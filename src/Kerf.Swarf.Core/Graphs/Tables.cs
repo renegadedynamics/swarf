@@ -119,8 +119,8 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
             theirs.Value is NumberValue a && ours.Value is NumberValue b && Math.Abs(a.Number - b.Number) > 1e-9)
         {
             doubts.Add($"{row.Key}'s clearance hole is {Shown(ours)} in the nut table and {Shown(theirs)} in the screw table, so the bolt hole of a nut trap for {row.Key} and a " +
-                       $"plain {row.Key} hole differ. To make them agree, set {row.Key}'s Clearance hole under a nut trap's Nut to {Shown(theirs)}, or the screw " +
-                       $"table's to {Shown(ours)}.");
+                       $"plain {row.Key} hole differ. To make them agree, set {row.Key}'s Clearance hole under a nut trap's Nut to {Shown(theirs, exact: true)}, or the screw " +
+                       $"table's to {Shown(ours, exact: true)}.");
         }
 
         return doubts;
@@ -196,8 +196,10 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
         return doubts;
     }
 
-    // A figure as it was written: its number and its unit.
-    private static string Shown(Literal literal) => literal.Written is var (n, unit) ? NumberValue.Format(n) + (unit?.Written ?? " mm") : "";
+    // A figure as it was written: its number and its unit. One to be typed (exact) is said in another unit to as many
+    // places as the figures are compared by, so that typed it is the same.
+    private static string Shown(Literal literal, bool exact = false) => literal.Written is var (n, unit)
+        ? InWords.Whole(literal.Value is NumberValue v ? v.Number : n, NumberValue.Format(n) + (unit?.Written ?? " mm"), exact ? 9 : null) : "";
 }
 
 /// <summary>

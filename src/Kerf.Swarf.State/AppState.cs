@@ -225,7 +225,9 @@ public sealed record AppState
 
     /// <summary>Why the command just run made no change where it refused one, in words for the maker: the store says it
     /// (<see cref="AppStore.Refused"/>) and drops it, and an assistant's tool replies with it. Never kept in a state.</summary>
-    public string? Refusal { get; init; }
+    public string? Refusal { get => InWords.In(_refusal, Graph.Settings); init => _refusal = InWords.Checked(value); }
+
+    private readonly string? _refusal;
 
     /// <summary>Whether <see cref="Results"/> and <see cref="Selections"/> are still, in part, those of before a change
     /// the store is working out without clearing them (another call previewed, another function edited): shown
@@ -274,9 +276,10 @@ public sealed record AppState
     /// <summary>Every node selected, in their block's order: what a command on all of them works through.</summary>
     public IReadOnlyList<NodeId> SelectedInOrder => Selecting.InOrder(this);
 
-    /// <summary>A node's result, or null while it is still being worked out.</summary>
+    /// <summary>A node's result, its failure's and its warnings' words in the document's unit (<see cref="InWords"/>), or null
+    /// while it is still being worked out.</summary>
     public Value? ResultOf(NodeId id) =>
-        ReferenceEquals(ResultsOf, Graph) && Results.TryGetValue(id, out var v) ? v : null;
+        ReferenceEquals(ResultsOf, Graph) && Results.TryGetValue(id, out var v) ? InWords.In(v, Graph.Settings.Length) : null;
 
     /// <summary>
     /// What each selector gave where it is written (<see cref="Core.Evaluation.SelectorResult"/>), for the same graph
@@ -288,7 +291,7 @@ public sealed record AppState
     /// <summary>What the selector written at a place gave, or null while it isn't worked out, or the results are
     /// another graph's.</summary>
     public Value? SelectionAt(SelectorPlace place) =>
-        ReferenceEquals(ResultsOf, Graph) && Selections.TryGetValue(place, out var v) ? v : null;
+        ReferenceEquals(ResultsOf, Graph) && Selections.TryGetValue(place, out var v) ? InWords.In(v, Graph.Settings.Length) : null;
 
     /// <summary>
     /// For each loop and function body (by the loop's id, or the function's), the instance of it the maker sees (C14): a

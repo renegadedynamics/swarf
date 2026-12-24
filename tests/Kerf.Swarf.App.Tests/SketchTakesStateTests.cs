@@ -357,7 +357,7 @@ public sealed class SketchTakesStateTests
         var now = Core.Selection.Expectation.Of(new ShapeList<Kerf.Topology.Face>([LowestUp(deeper)]), deeper);
         var warning = then.Differences(now, "faces");
         Assert.NotNull(warning);
-        Assert.Contains("the plane of 10 × 6 × 0 mm through (0, 0, 2) mm in place of the one of 30 × 20 × 0 mm through (0, 0, 6) mm", warning, StringComparison.Ordinal);
+        Assert.Contains("the plane of 10 × 6 × 0 mm through (0, 0, 2) mm in place of the one of 30 × 20 × 0 mm through (0, 0, 6) mm", Core.Values.InWords.Plain(warning), StringComparison.Ordinal);
 
         // The lowest of the plate's flat faces that face up, the bed's side not counted.
         static Kerf.Topology.Face LowestUp(Part part) =>

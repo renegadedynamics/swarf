@@ -1,4 +1,5 @@
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.State;
 
@@ -55,8 +56,12 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
     /// <summary>Whether the Offset tool rounds the corners the offset opens, rather than meeting them sharp.</summary>
     public bool RoundCorners { get; init; }
 
-    /// <summary>What to do next, in words, for the view's hint.</summary>
-    public string Hint => (Tool, Clicks.Count) switch
+    /// <summary>What to do next, in words, its length in millimetres.</summary>
+    public string Hint => InWords.Plain(Hinted);
+
+    /// <summary>The same as given, its length carried (<see cref="InWords"/>): for the view's hint, which says it in the
+    /// document's unit.</summary>
+    public string Hinted => (Tool, Clicks.Count) switch
     {
         (SketchTool.Select, _) when Selected.Count > 0 => "Choose a constraint or dimension for what's selected, or press Delete. Shift adds to the selection.",
         (SketchTool.Select, _) => "Click lines, circles, arcs and points to select them; near a line's end selects the end.",
@@ -99,7 +104,7 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         (SketchTool.ModelEdge, _) => SketchCommands.ModelEdgeHint,
         (SketchTool.PatternLine, _) => $"Click where the first copy goes: {Count} in all, that far apart, that way. Type a number, or press + or −, for another count.",
         (SketchTool.PatternCircle, _) => $"Click the point to turn about (a point, an end, a centre or the origin): {Count} in all, all the way round. Type a number, or + or −, for another count.",
-        (SketchTool.Offset, _) => Distance is { } d ? $"Click the side to offset to: {d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} mm from the chain."
+        (SketchTool.Offset, _) => Distance is { } d ? $"Click the side to offset to: {InWords.Figure(d, d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))} mm from the chain."
                                                     : "Click the side to offset to, as far from the chain as the offset is to be; or type its distance in the bar.",
         _ => "Click where the point goes.",
     } + " Esc steps back.";

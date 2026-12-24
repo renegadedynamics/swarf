@@ -645,7 +645,7 @@ public sealed class SweepSectionsTests
             var made = Sweeping.Through(path, profile, new object[] { last }, false, new Curve[] { new Helix(30 * 360 / rail, 30, 10) }, null, SweepCorners.Round);
             var doubt = made.Doubts.FirstOrDefault(d => d.Code == "swarf.sweep-section-unturned");
             Assert.Equal(said && unlike, doubt is not null);
-            Assert.True(doubt is null || doubt.Said.Contains("90° between them", StringComparison.Ordinal) && doubt.Said.Contains("hole", StringComparison.Ordinal) == (profile == plate));
+            Assert.True(doubt is null || Values.InWords.Plain(doubt.Said).Contains("90° between them", StringComparison.Ordinal) && doubt.Said.Contains("hole", StringComparison.Ordinal) == (profile == plate));
         }
     }
 

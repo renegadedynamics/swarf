@@ -102,7 +102,7 @@ public static class Explain
         }
 
         // Never "0 mm" for a size that isn't nought: one under the four places is said to four significant figures.
-        public string Mm(string name) => Number(name) is { } x ? $"{(NumberValue.Format(Math.Abs(x)) is "0" && x != 0 ? Beside(Math.Abs(x), 0) : NumberValue.Format(Math.Abs(x)))} mm" : "this";
+        public string Mm(string name) => Number(name) is { } x ? $"{(NumberValue.Format(Math.Abs(x)) is "0" && x != 0 ? Beside(Math.Abs(x), 0) : InWords.Figure(Math.Abs(x), NumberValue.Format(Math.Abs(x)), 4))} mm" : "this";
 
         /// <summary>The maker's own figure, as <see cref="Mm"/> says it but with places enough to differ from Kerf's figure
         /// <paramref name="kerf"/> it is said beside: a thickness of 9.9999999 against a limit of 10 is "9.9999999 mm", where
@@ -157,7 +157,7 @@ public static class Explain
         // the operation's errors say, as it is why the rest failed.
         new([], ["measurement.classification-unknown", "measurement.classification-unknown"], c =>
             ($"Kerf couldn't make the {c.Noun} and be sure it is right: it couldn't tell whether a point lies inside a solid, as it is too near a curved face (or the solid isn't valid).",
-             "Move the parts a little (0.01 mm will do), so no face only just grazes a curved one; or check each solid is valid.")),
+             InWords.Fixed("Move the parts a little (0.01 mm will do), so no face only just grazes a curved one; or check each solid is valid."))),
 
         // A fillet or chamfer too large for its edges: Kerf names them.
         // A chamfer of two lengths, or a length and an angle, that Kerf finds too large: Kerf's figure is of whichever
@@ -574,8 +574,8 @@ public static class Explain
             c.Value("modeling.sweep-corner-too-tight", "edge") is { } edge && (edge == 0 || edge == path.Segments.Sum(s => s.Edges().Count) - 1) &&
             c.Value("modeling.sweep-corner-too-tight", "length") is { } length && c.Value("modeling.sweep-corner-too-tight", "trimmed") is { } needs &&
             2 * needs < first.Length + last.Length
-                ? ($"The path starts {NumberValue.Format(length)} mm from one of its corners, too near for the profile to turn the corner: the solid would fold through itself, so it was refused.",
-                   $"Change the Start of the path's Curve from edges: start at the corner itself, or at least {NumberValue.Format(Math.Floor(needs * 100 + 1) / 100)} mm from it. Or make the profile smaller.")
+                ? ($"The path starts {InWords.Figure(length, NumberValue.Format(length), 4)} mm from one of its corners, too near for the profile to turn the corner: the solid would fold through itself, so it was refused.",
+                   $"Change the Start of the path's Curve from edges: start at the corner itself, or at least {InWords.Figure(Math.Floor(needs * 100 + 1) / 100, NumberValue.Format(Math.Floor(needs * 100 + 1) / 100), up: true)} mm from it. Or make the profile smaller.")
                 : null),
         // Kerf 0.12's sweep refusals, each where 0.11 gave a wrong volume silently (its changes, 3.4), and the axis a
         // profile keeps facing ("Keep facing", Kerf's Up frame) running along the path.
@@ -609,13 +609,13 @@ public static class Explain
         // way Kerf tries.
         new([.. Booleans.Except(Faceless)], ["kerf.invalid-result"], c =>
             ($"Kerf couldn't {Verb(c.Operation)} these {(c.Sketches ? "sketches" : "solids")} and be sure the result is right: what it made failed its own check, so it was refused rather than given wrong.",
-             "Move the tool a little (0.01 mm will do), so faces that only just touch or lie on each other clearly cross or part; or make the tool of fewer overlapping pieces.")),
+             InWords.Fixed("Move the tool a little (0.01 mm will do), so faces that only just touch or lie on each other clearly cross or part; or make the tool of fewer overlapping pieces."))),
         // Join, Cut and Intersect take two solids or two sketches (D12): which, by the target.
         new(Booleans, ["boolean.*"], c => c.Sketches
             ? ($"Kerf couldn't {Verb(c.Operation)} these sketches.",
                "Move the tool sketch a little, so its edges clearly cross the target's or clearly part from them.")
             : ($"Kerf couldn't {Verb(c.Operation)} these solids.",
-               "Booleans fail most where faces only just touch or lie exactly on each other: move the tool a little (0.01 mm will do) so the faces clearly cross or clearly part.")),
+               InWords.Fixed("Booleans fail most where faces only just touch or lie exactly on each other: move the tool a little (0.01 mm will do) so the faces clearly cross or clearly part."))),
 
         // A split whose plane passes through a solid without dividing it (Kerf 0.10.0): it touches it along a face or an
         // edge, so there is nothing to cut off.
@@ -626,7 +626,7 @@ public static class Explain
             ? ("The faces don't cut right through the solid: they stop short of its far side, miss it, or only touch it, so there is no side to keep.",
                Operations.FaceRules.ReachAcross + " A part of several solids must have every one of them cut.")
             : ("The plane doesn't divide the solid: it only meets it, along a face or an edge, so there is nothing to cut off.",
-             "Move the plane through the part: XY + 5 mm goes through the middle of a part 10 mm tall standing on the bed. Or pick a plane node or a face to cut along.")),
+             InWords.Fixed("Move the plane through the part: XY + 5 mm goes through the middle of a part 10 mm tall standing on the bed. Or pick a plane node or a face to cut along."))),
 
         // Kerf 0.12 never guesses which side of a face or shell a piece is on (its changes, 3.2): a piece touching the
         // splitter from both sides is on neither, and a side that can't be read is said. Also met by Up to a face, which
@@ -636,7 +636,7 @@ public static class Explain
              "Split by a face that doesn't fold back on itself across the part, or by a plane.")),
         new([], ["modeling.split-side-unknown"], c =>
             ($"Kerf couldn't tell which side of the splitting face a piece of the {c.Noun} is on, and won't guess.",
-             "Move the face or the part a little (0.01 mm will do), so the face clearly crosses the part.")),
+             InWords.Fixed("Move the face or the part a little (0.01 mm will do), so the face clearly crosses the part."))),
 
         // A shell of a part that holds more than solids (Kerf 0.10.0 refuses it where it dropped the rest).
         new(["op.shell"], ["modeling.mixed-dimensions"], _ =>
@@ -663,7 +663,7 @@ public static class Explain
              "Find the tiny arc and draw a line in its place (an arc that short is its chord), or make it a little longer.")),
         new([], ["construction.piece-too-short"], c =>
             ($"Making the {c.Noun}, Kerf came to a piece of a circle or other closed curve too short to tell from the whole curve, so it refused it rather than make the whole curve.",
-             $"Change a size of the {c.Noun} a little (0.01 mm will do), so that no edge it makes is that short a piece of a curve.")),
+             InWords.Fixed($"Change a size of the {c.Noun} a little (0.01 mm will do), so that no edge it makes is that short a piece of a curve."))),
         new([], ["modeling.face-failed"], c =>
             ($"Kerf couldn't make a face of the {c.Noun}'s outline: it bounds no single face, or doesn't lie on the surface it is made on.",
              "Check the outline closes, doesn't cross itself and lies flat.")),
@@ -729,10 +729,10 @@ public static class Explain
         // or surface.
         new([], ["measurement.intersection-unsettled"], _ =>
             ("Kerf couldn't settle every place where the curve meets the face, so it gives none rather than some of them.",
-             "The two may run very close together for a long way, or lie very far from the origin: move or turn one a little (0.01 mm will do), or give a shorter curve.")),
+             InWords.Fixed("The two may run very close together for a long way, or lie very far from the origin: move or turn one a little (0.01 mm will do), or give a shorter curve."))),
         new([], ["measurement.intersection-undecided"], _ =>
             ("Kerf couldn't tell whether the curve meets the face or passes just outside its edge.",
-             "Move the curve or the face a little (0.01 mm will do), so that the curve plainly crosses the face or plainly misses it.")),
+             InWords.Fixed("Move the curve or the face a little (0.01 mm will do), so that the curve plainly crosses the face or plainly misses it."))),
         new([], ["measurement.intersection-unsupported"], _ =>
             ("Kerf can't yet work out where a curve and a face of these kinds meet: its words below name the kind.",
              "Use a simpler curve (a line, an arc, a spline) or a simpler face (flat, round), or give the point's own figures.")),
@@ -746,7 +746,7 @@ public static class Explain
                    "(by its own measure, which may not be in millimetres), with no exact form to fall back on"
                  : $"Kerf couldn't make the {c.Noun} within {Within(c)}: it couldn't prove how far an approximation it needed strays from the true shape") +
              ", so it refused it rather than keep it.",
-             "Change a size a little (0.01 mm will do), or make the shape from simpler curves (lines, arcs and circles), so that no approximation is needed.")),
+             InWords.Fixed("Change a size a little (0.01 mm will do), or make the shape from simpler curves (lines, arcs and circles), so that no approximation is needed."))),
 
         // A value Kerf refused, in any operation.
         new([], ["kerf.invalid-argument", "kerf.invalid-input"], c =>
@@ -793,7 +793,7 @@ public static class Explain
             ($"The loft crosses {SectionOf(c, "modeling.loft-rail-curvature-break")} beside {Lower(RailOf(c, "modeling.loft-rail-curvature-break"))} with no crease, but its curvature jumps there, which a shiny surface shows.",
              "If that matters, give the rail a point at each section, spaced as the sections are.")),
         new(["op.loft"], ["modeling.loft-rail-fitted"], c =>
-            ($"{RailOf(c, "modeling.loft-rail-fitted")} was followed within 0.00000005 mm, not exactly, as it crosses the sections at uneven spacing.",
+            (InWords.Fixed($"{RailOf(c, "modeling.loft-rail-fitted")} was followed within 0.00000005 mm, not exactly, as it crosses the sections at uneven spacing."),
              "Nothing needs doing: no printer or mill could show it.")),
         new(["op.loft"], [Operations.Lofts.NamesUnused], _ =>
             ("Every section has a point of the same name, and the loft doesn't join them.",
@@ -843,8 +843,8 @@ public static class Explain
             : ($"This {c.Noun} may have tiny gaps where its faces meet{(c.Value("boolean.made-again-closed", "gaps-left") is { } left && left > 0 ? $" ({NumberValue.Format(left)} that Kerf couldn't close)" : "")}, so it may not be sound.",
                // A node that makes a sketch has no tool to move.
                c.Operation.StartsWith("sketch.", StringComparison.Ordinal) || c.Operation == "op.offset"
-                   ? "Make one of its sizes slightly different (0.01 mm will do), so what only grazes clearly crosses or clearly parts."
-                   : "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
+                   ? InWords.Fixed("Make one of its sizes slightly different (0.01 mm will do), so what only grazes clearly crosses or clearly parts.")
+                   : InWords.Fixed("Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part."))),
         // A fillet or chamfer wider than a face beside its edge (Kerf 0.12, its decision 3183), which Kerf refused before or
         // built wrong: built as if the face went on, cut where the part is, the face gone where it ran past; `limit` is the
         // largest size that keeps the face.
@@ -863,13 +863,13 @@ public static class Explain
         // check, but was made another way, which is said, as a near touch is what causes it.
         new([], ["boolean.retried-with-fuzzy-tolerance"], c =>
             ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again, allowing faces a little apart to count as touching; Kerf's check finds this one right.",
-             "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
+             InWords.Fixed("Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try."))),
         new([], ["boolean.retried-with-inputs-swapped"], c =>
             ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again with the solids taken the other way round; Kerf's check finds this one right.",
-             "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
+             InWords.Fixed("Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try."))),
         new([], ["boolean.retried-with-separate-crossing-vertices"], c =>
             ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again, giving each place where edges cross near a corner a corner of its own; Kerf's check finds this one right.",
-             "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
+             InWords.Fixed("Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try."))),
         // What a Boolean's builders couldn't use (OCCT's face and solid builders, Kerf's BuilderFace and BuilderSolid):
         // pieces of the line where faces cross that bound no face, and faces that close no solid, each left out of the
         // result. Kerf traces both to faces that only just meet, a section passing within a few tolerances of a corner
@@ -969,7 +969,7 @@ public static class Explain
         // by points sampled rather than proven (an offset's).
         new([], ["measurement.box-measured"], c =>
             ("Kerf couldn't work out a part's box exactly, so it measured it from a fine mesh: its size and where it lies are sure " +
-             (c.Value("measurement.box-measured", "tolerance") is { } within ? $"to within {Plain(within)} mm on each side" : "only to within Kerf's tolerance, given below") +
+             (c.Value("measurement.box-measured", "tolerance") is { } within ? $"to within {Export.BodyMeshes.Figure(within, up: true)} on each side" : "only to within Kerf's tolerance, given below") +
              (c.Value("measurement.box-measured", "proven") is 0.0 ? ", by points sampled on its faces rather than proven" : "") +
              $", and that measured box is what the {c.Noun} went by.",
              "Where that much matters, give the sizes and places yourself rather than taking them from the part's box.")),
@@ -978,11 +978,11 @@ public static class Explain
         // figure by name (its words, the detail, give both tolerances).
         new([], ["boolean.tolerance-grown"], c =>
             ($"The {c.Noun}'s solids nearly coincide, so Kerf had to loosen the tolerance its faces meet to, far past theirs: its faces meet, and its volume and area are sure, only to within that. Kerf's words below give the figures.",
-             "Move the solids apart, or together, by more than a hair (0.01 mm will do), so no faces nearly coincide.")),
+             InWords.Fixed("Move the solids apart, or together, by more than a hair (0.01 mm will do), so no faces nearly coincide."))),
         // A touch that may be two crossings a hair apart (Kerf 0.12): one place is given for the two.
         new([], ["measurement.intersection-may-be-two"], _ =>
             ("Where the curve touches the face it may cross it twice, too close together for Kerf to tell apart: they are counted as one place.",
-             "Move the curve or the face a little (0.01 mm will do), so that it plainly crosses or plainly misses.")),
+             InWords.Fixed("Move the curve or the face a little (0.01 mm will do), so that it plainly crosses or plainly misses."))),
         // A distance Kerf measured but couldn't prove the least (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): the
         // figure is how far apart two real points are, and the least may be as low as `lower`. Swarf's own checks that turn
         // on a distance ask Kerf's proof (Checks.Within, Checks.Near); what is left chooses by Kerf's figure (a selector's
@@ -996,7 +996,7 @@ public static class Explain
                   ? lower <= 1e-6 ? ", and they may even touch or overlap" : $", and the least may be as little as {Operations.Checks.AtLeast(lower)} mm"
                   : ", and the least may be less") +
              ", so what was chosen by that distance (a selector's nearest step, say) may not be what is nearest.",
-             "Look over the result where curved faces come close; moving a part a little (0.01 mm will do) may let Kerf prove it.")),
+             InWords.Fixed("Look over the result where curved faces come close; moving a part a little (0.01 mm will do) may let Kerf prove it."))),
         // A figure the app was to show that work off its thread failed to measure (Volumes.Failure, under the one fault
         // rule): a bug in Kerf, Kerf's refusal, a fault in Swarf's own code, each said as what it is; or, where this build
         // can't tell which of the three, said so, with what was thrown as the detail.
@@ -1231,7 +1231,7 @@ public static class Explain
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"1 part in {Math.Round(1 / relative):N0}");
 
     // A figure of Kerf's whose unit isn't known (an approximation's own measure), rounded up to four significant figures.
-    private static string Plain(double x) => Export.BodyMeshes.Figure(x, up: true)[..^3];
+    private static string Plain(double x) => InWords.NoLength(Export.BodyMeshes.Figure(x, up: true)[..^3]);
 
     // The tolerance an approximation Kerf refused was held to: "its tolerance of 0.0001", or, without one, in words.
     private static string Within(Case c) =>
@@ -1421,7 +1421,7 @@ public static class Explain
         ? $": the nearest is {Small(off)} mm off, and it must be within {Small(most)} mm, a hundred-thousandth of the loop's size" : "";
 
     // A figure to three places that count, however small.
-    private static string Small(double x) => x >= 1 ? NumberValue.Format(Math.Round(x, 2)) : x.ToString(x < 1e-5 ? "0.#######" : "0.#####", CultureInfo.InvariantCulture);
+    private static string Small(double x) => InWords.Figure(x, x >= 1 ? NumberValue.Format(Math.Round(x, 2)) : x.ToString(x < 1e-5 ? "0.#######" : "0.#####", CultureInfo.InvariantCulture));
 
     // Joining corners at names, where that could be what untwists a loft: two neighbouring sections with corners to name. Where
     // it joins at names already, what they are on is the thing to check.
@@ -1544,11 +1544,11 @@ public static class Explain
     // them a little apart or through, said for what the maker can move.
     private static string UnusedTry(Case c) => c.Operation switch
     {
-        "op.hole" => "Look over the hole before printing, where it meets the part's faces. A depth 0.01 mm different, or the hole moved 0.01 mm, so its faces clearly cross the part's or part from them, avoids it.",
-        "op.thread" => "Look over the thread before printing, at its ends. A length 0.01 mm different, so the thread's ends clearly cross the part's faces or part from them, avoids it.",
+        "op.hole" => InWords.Fixed("Look over the hole before printing, where it meets the part's faces. A depth 0.01 mm different, or the hole moved 0.01 mm, so its faces clearly cross the part's or part from them, avoids it."),
+        "op.thread" => InWords.Fixed("Look over the thread before printing, at its ends. A length 0.01 mm different, so the thread's ends clearly cross the part's faces or part from them, avoids it."),
         _ when Booleans.Contains(c.Operation, StringComparer.Ordinal) =>
-            "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, avoids it.",
-        _ => "Look over the result before printing; a size 0.01 mm different may avoid it.",
+            InWords.Fixed("Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, avoids it."),
+        _ => InWords.Fixed("Look over the result before printing; a size 0.01 mm different may avoid it."),
     };
 
     private static string Verb(string operation) => operation switch
@@ -1695,9 +1695,9 @@ public static class Explain
                 var at = face.Center();
                 var what = face.GeometryKind switch
                 {
-                    GeometryKind.Plane => $"a flat face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
+                    GeometryKind.Plane => $"a flat face of {Two(face.Area)} mm²",
                     GeometryKind.Cylinder when face.Radius is { } r => $"a cylindrical face of radius {Mm(r)}",
-                    var t => $"a {Words(t)} face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
+                    var t => $"a {Words(t)} face of {Two(face.Area)} mm²",
                 };
                 return new Place($"{(number is { } n ? $"{whose}face {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "face", Number = number, At = at, Input = input };
             }
@@ -1759,7 +1759,10 @@ public static class Explain
         var t => t.ToString().ToLowerInvariant(),
     };
 
-    private static string Mm(double x) => $"{NumberValue.Format(Math.Round(x, 2))} mm";
+    private static string Mm(double x) => $"{Two(x)} mm";
+
+    // A length, or an area, to the hundredth.
+    private static string Two(double x) => InWords.Figure(x, NumberValue.Format(Math.Round(x, 2)), 2);
 
     // A limit of Kerf's is the most that fits, but within a tolerance band of it Kerf takes a size as the limit and may
     // refuse it (FilletLimits.Fit's AtLimit, an offset "past the limit by the tolerance"): a cylinder of radius 10
@@ -1775,7 +1778,7 @@ public static class Explain
     // size over the margin fits), said so, never "under 0 mm".
     private static string Room(double limit, string noun, string pattern) =>
         Under(limit) is { } under ? string.Format(CultureInfo.InvariantCulture, pattern, noun, under)
-        : limit > 0 ? $"no {noun} over {Cut(Margin(limit), 3, 4, up: true)} mm fits"
+        : limit > 0 ? $"no {noun} over {InWords.Figure(Margin(limit), Cut(Margin(limit), 3, 4, up: true), up: true)} mm fits"
         : $"no {noun} fits";
 
     // A limit of Kerf's said as what fits under it: cut down from the limit less its margin, never rounded up past it, to
@@ -1784,13 +1787,14 @@ public static class Explain
     // it was), a limit of 2.3459999997 read 2.346, over it; and the words say what is under the figure fits, never that
     // the largest is just under it, which a figure cut down makes false (4.9955 over "4.995").
     private static string? Under(double limit) =>
-        limit - Margin(limit) is var room && room > 0 && Cut(room, 3, 4, up: false) is var said && double.Parse(said, CultureInfo.InvariantCulture) > 0 ? $"{said} mm" : null;
+        limit - Margin(limit) is var room && room > 0 && Cut(room, 3, 4, up: false) is var said && double.Parse(said, CultureInfo.InvariantCulture) > 0
+            ? $"{InWords.Figure(room, said, Places(room, 3, 4), up: false)} mm" : null;
 
     // A bound past which nothing fits (or Kerf's limit, where nothing over it fits), said rounded up, never cut down under
     // it, so "past it" and "no more than it" are true of the figure said: three places or four significant figures. Null
     // for a bound of nought or less.
     private static string? Over(double bound) =>
-        bound > 0 ? $"{Written(Operations.Checks.Rounded(bound, Places(bound, 3, 4), up: true), Places(bound, 3, 4))} mm" : null;
+        bound > 0 ? $"{InWords.Figure(bound, Written(Operations.Checks.Rounded(bound, Places(bound, 3, 4), up: true), Places(bound, 3, 4)), Places(bound, 3, 4), up: true)} mm" : null;
 
     // The maker's size that failed and Kerf's bound beside it, each with " mm", so that they read in their order: the
     // bound rounded up (so true), the size to its nearest, each from its usual places and a place more of both at a time,
@@ -1813,7 +1817,9 @@ public static class Explain
             var (said, over) = (Nearest(size, fromSize + more), Operations.Checks.Rounded(bound, fromBound + more, up: true));
             if (over <= said)
             {
-                return ($"{Written(said, fromSize + more)} mm", $"{Written(over, fromBound + more)} mm");
+                // In another unit both rounded up, to the same places, so the bound said stays at or under the size said there too.
+                var places = Math.Max(fromSize, fromBound) + more;
+                return ($"{InWords.Figure(size, Written(said, fromSize + more), places, up: true)} mm", $"{InWords.Figure(bound, Written(over, fromBound + more), places, up: true)} mm");
             }
         }
 
@@ -1832,7 +1838,7 @@ public static class Explain
         }
 
         // Strictly under the figure: at most one unit of its last place under it.
-        var ceiling = double.Parse(under[..^3], CultureInfo.InvariantCulture);
+        var ceiling = double.Parse(InWords.Plain(under)[..^3], CultureInfo.InvariantCulture);
         var trial = Math.Min(Math.Max(limit - 1e-3, limit / 2), ceiling - Math.Pow(10, -Places(limit - Margin(limit), 3, 4)));
         for (var n = 0; n < 60; n++, trial /= 2)
         {
@@ -1840,7 +1846,7 @@ public static class Explain
             var value = double.Parse(said, CultureInfo.InvariantCulture);
             if (value < ceiling)
             {
-                return value >= Margin(limit) ? $"{said} mm" : null;
+                return value >= Margin(limit) ? $"{InWords.Figure(value, said, up: false)} mm" : null;
             }
         }
 
@@ -1849,7 +1855,7 @@ public static class Explain
 
     // A figure with no side to be safe on (how far apart two faces would come, where they meet): to its nearest, so twice
     // 15 less 14.99, 0.0199999999999996 in doubles, is "0.02".
-    private static string Shown(double x) => Cut(x, 3, 4, up: null);
+    private static string Shown(double x) => InWords.Figure(x, Cut(x, 3, 4, up: null));
 
     // A thickness clear of where two faces meet (Kerf's bound): walls a little under it fail too, so half a percent
     // under it or 0.05 mm, whichever is more (half a bound of a tenth or less), cut down to a place or two significant
@@ -1868,7 +1874,7 @@ public static class Explain
 
     private static string? Clear(double bound) =>
         bound > 0 && Cut(bound > 0.1 ? bound - Math.Max(0.05, bound * 0.005) : bound / 2, 1, 2, up: false) is var said &&
-        double.Parse(said, CultureInfo.InvariantCulture) > 0 ? said : null;
+        double.Parse(said, CultureInfo.InvariantCulture) is > 0 and var clear ? InWords.Figure(clear, said, up: false) : null;
 
     // x at least the given places, or the given significant figures where that is finer (to fifteen at most), rounded up
     // or cut down by the one strict rule (Checks.Rounded), or with no way given to its nearest. Strictly, a figure goes to
@@ -1899,7 +1905,7 @@ public static class Explain
     {
         if (!(x > 0) || !double.IsFinite(x))
         {
-            return NumberValue.Format(x);
+            return InWords.Figure(x, NumberValue.Format(x));
         }
 
         var first = SizePlaces(x);
@@ -1907,11 +1913,11 @@ public static class Explain
         {
             if (Nearest(x, places) != Nearest(kerf, places))
             {
-                return Written(Nearest(x, places), places);
+                return InWords.Figure(x, Written(Nearest(x, places), places), places);
             }
         }
 
-        return Written(Nearest(x, first), first);
+        return InWords.Figure(x, Written(Nearest(x, first), first), first);
     }
 
     // A size's places: four, or four significant figures where that is finer.
@@ -1936,5 +1942,5 @@ public static class Explain
     }
 
     private static string Point(Point3D p) =>
-        $"({NumberValue.Format(Math.Round(p.X, 2))}, {NumberValue.Format(Math.Round(p.Y, 2))}, {NumberValue.Format(Math.Round(p.Z, 2))})";
+        $"({Two(p.X)}, {Two(p.Y)}, {Two(p.Z)}) mm";
 }

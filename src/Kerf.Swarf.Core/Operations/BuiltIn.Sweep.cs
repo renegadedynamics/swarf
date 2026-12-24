@@ -197,7 +197,7 @@ public static partial class BuiltIn
             SketchValue s => s.Sketch,
             CurveValue c => c.Segments,
             EdgesValue e => e.Edges,
-            var other => throw new ArgumentException($"A rail is a sketch's curves, a curve or edges, not {other.Summary}."),
+            var other => throw new ArgumentException($"A rail is a sketch's curves, a curve or edges, not {other.Worded}."),
         };
         try
         {
@@ -219,6 +219,6 @@ public static partial class BuiltIn
         CurveValue o => o.Segments,
         EdgesValue e => e.Edges.Cast<IShape1D>(),
         SketchValue k => Paths.LooseOf(k.Sketch).Cast<IShape1D>(),
-        _ => throw new ArgumentException($"A path is a sketch's open curves, a curve or edges, not {value.Summary}."),
+        _ => throw new ArgumentException($"A path is a sketch's open curves, a curve or edges, not {value.Worded}."),
     };
 }

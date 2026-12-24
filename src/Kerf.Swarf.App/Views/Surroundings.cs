@@ -22,7 +22,13 @@ public sealed record Surroundings
 
     /// <summary>What couldn't be used from the preferences, said plainly (a printer this version doesn't have, a size
     /// that doesn't read), and what's shown instead; null if everything could.</summary>
-    public string? Problem { get; init; }
+    public string? Problem { get => Core.Values.InWords.Plain(_problem); init => _problem = value; }
+
+    /// <summary><see cref="Problem"/> in a document's unit.</summary>
+    public string? ProblemIn(Core.Values.NumberUnit unit) => Core.Values.InWords.In(_problem, unit);
+
+    // Its words, their lengths carried (InWords).
+    private readonly string? _problem;
 
     // The preferences' keys.
     private const string GridKey = "view.grid", OriginKey = "view.origin", BedKey = "view.bed";
@@ -38,7 +44,7 @@ public sealed record Surroundings
         var printer = State.Printer.Load(preferences);
         return new Surroundings
         {
-            Grid = On(GridKey, true), Origin = On(OriginKey, true), Bed = On(BedKey, false), Printer = printer.Bed, Problem = printer.Problem,
+            Grid = On(GridKey, true), Origin = On(OriginKey, true), Bed = On(BedKey, false), Printer = printer.Bed, Problem = printer.ProblemCarrying,
         };
     }
 

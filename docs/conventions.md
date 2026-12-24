@@ -1491,8 +1491,8 @@ fifteen significant figures, until the bound said is at or under the size said (
 it), the bound's figure is left out and the size said instead ("walls this thick or more can't fit", "takes no more than
 this thickness"), true as the size is at or over the bound. The maker's own size is said with significant figures
 enough to differ from Kerf's figure ("thickened by 9.9999999 mm", not "10 mm"), and to four significant figures at
-least, so a size is never "0 mm" (3.229e-7 is "0.0000003229 mm"). Explain's words are in millimetres whatever the
-document's unit. What to try is a thousandth under the limit or half of it, whichever is more, cut down to two places or
+least, so a size is never "0 mm" (3.229e-7 is "0.0000003229 mm"). The figures are worked out in
+millimetres and said in the document's unit (C11, *settled*, owner, 23 December 2026). What to try is a thousandth under the limit or half of it, whichever is more, cut down to two places or
 three significant figures, strictly under the figure said and never under the margin (else none is offered). A taper's
 refusal says where it fails at a hundredth at or past the true point: where Swarf's search found it, which lies
 between the last place that held and the first that failed, the hundredth over the last place that held where one
@@ -2167,6 +2167,49 @@ units, and a vector is three expressions.**
   the unit it was typed in; a point or a radius bare is millimetres. A file holding a plain number where a parameter
   takes a length or an angle is refused.
 - A node can't be named a unit's word (`mm`, `in`, …), and `5'` and `5"` are refused, saying to write `5 ft`, `5 in`.
+- **Every length and place in a message is in the document's own unit** (*settled*, owner, 23 December 2026; it was
+  millimetres in every document): in an inch document, every error, warning, note, refusal and report, in the app, at the
+  command line and to the assistants. Exported C# stays in millimetres, its messages too, and no model's shape changes.
+  How it is done (*proposed*, 23 December 2026, `feat/messages-in-the-documents-unit`):
+  - **A figure in a message carries its length** (`InWords`): whatever works the message out writes the figure as it reads
+    in millimetres with its value beside it, between characters no text can hold, and whoever shows it writes it in the
+    document's unit (`InWords.In`), from the value and never from the digits. So the evaluator doesn't know the unit, a
+    kept result serves any unit, and changing the unit changes the words at once with nothing worked out again; a
+    document in millimetres reads as it did, to the letter; and a node named "10 mm plate" is left alone. An `ErrorValue`'s,
+    a `Notice`'s or a `Place`'s own `Message`, `Try` and `Description` read in millimetres; `AppState.ResultOf` and
+    `SelectionAt` give them in the document's unit, and a message made of another's words takes its `Carrying`.
+  - **Areas and volumes** are in the unit squared or cubed; angles and counts are as they were. An inch figure has two places
+    more than the millimetre one (an area three, a volume five) and four at least, so two figures told apart in
+    millimetres are told apart in inches. A least figure to give is rounded up in the unit it is said in and a most is cut
+    down, so the figure advised is one that is taken.
+  - **Kerf's own words** are quoted as Kerf says them and never converted, as only Kerf knows which of its figures is a
+    length: in a document not in millimetres they begin "(Kerf's own words, its lengths in millimetres)", which stays true
+    where a figure is a count, an angle or a line number. A detail that is Swarf's own, or in an imported file's unit, says
+    it isn't Kerf's (`InWords.NotKerfs`) and is never said to be; Kerf's words inside a sentence of Swarf's go through
+    `InWords.Quoted`.
+  - **A place says its unit,** after the brackets, in millimetres too: "at (20, 0, 5) mm", "at (0.7874, 0, 0.1969) in". A
+    row of a sketch in a document in millimetres shows its places bare, as its drawing has them.
+  - **A limit in fixed words** (`InWords.Fixed`: "at least 0.01 mm", "5 mm or less") is read as one from the words beside
+    it, and rounded as any least or most is.
+  - **Compared in millimetres, shown in the unit.** Messages are compared, and said once, before they are put in the
+    document's unit; a value is put in it all the way down (`InWords.In(Value)`: a list's items, a group's, an assembly's
+    parts).
+  - **A message a file keeps** (a Joint frame's doubt, C34) keeps each length beside its words (`InWords.Pieces`), never the
+    characters that carry it, so a change of unit later changes what it says. A file whose figure isn't its length rounded is
+    refused: it would say one thing in millimetres and another in inches.
+  - **It fails safe.** Every text the app shows passes one place (`ShownWords`: text, tips, headings, window titles, what a
+    screen reader is told, the view's labels), and every answer of the command line and the tools `InWords.Shown`: a message
+    whoever shows it forgot to convert reads in plain words, in millimetres and saying so, never with the characters that
+    carry it. A test fails on one all the same.
+  - **What to type is shown as it would be typed** (`InWords.AsTyped`): "such as 5 mm" is right in any document. So are the
+    unit a file says it is in and a figure typed into a box labelled in millimetres (the printer's), and a sketch's text.
+  - **In a helper copied into exported C#**, the carrying is written between `/*<*/` and `/*>*/`, which the export leaves
+    out, and what it writes instead of a figure with a format between `/*=` and `=*/` (`ExportedSource`).
+  - **Held by** the source, read with its types for a figure before a unit, a length typed into words, a place, and
+    another message's words, that aren't carried, a limit with no unit, and a detail copied without whose words it is
+    (`Detail = e.Detail` for `e.CarryingDetail`) (`LengthsInSourceTests`, in the app's tests; what needn't be is listed
+    there by file and member, each with why, and an entry no longer needed fails), and by every test
+    that makes a message: one with a raw length in it is refused as it is made (`tests/LengthsCarried.cs`).
 - A function input whose kind changes loses a default that no longer fits, and says so; a vector's default is split
   where the expression reader finds its commas.
 
@@ -6056,7 +6099,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   sure."), never a guess from the size, so the same file always reads the same way. *Built* (4 December 2026,
   `feat/stl-units`, draft 36):
   - **The question** is the banner's, as every question is: "What unit is part.stl in? STL says none. Its largest side
-    is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. Likely inches." Every reading is said, so a guess that is the last answer (likely in two units, as most parts are) never
+    is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. Likely inches." Its sizes are in the document's unit, as every message's are (C11, 23 December 2026). Every reading is said, so a guess that is the last answer (likely in two units, as most parts are) never
     hides the other. Its answers are **Millimetres**, **Inches** and **Centimetres**, the guess
     first and in the accent (the first Tab reaches it, Enter takes it), then **Cancel**, which Esc gives and which
     imports nothing, said. It is heard with its answers, each answer's help the question. The answer is kept on the
@@ -7535,7 +7578,8 @@ translation of it.
   1.5°, 3° and 4.5° are quiet, and 6° is said.
 - **What was said is written down** by the next edit (`"doubt"` in the file), beside the places as they were before it, and stands through every later edit until it is answered. Three things answer it:
   remembering the frame, another pick, or the part put back as it was. Zero from, Points and Where don't, nor does renaming, hiding, moving the part, or saving and opening. Undo and redo
-  bring back what was remembered and doubted at that step. A copy has what its original remembers and doubts; pasted once its original is gone, onto a part that has changed since, it says it can't tell.
+  bring back what was remembered and doubted at that step. Its lengths are written down as lengths, not only as words: a doubt with any in it is a list, its words as text and each length as
+  `{"figure": "10.6", "mm": 10.6026…, "places": 2}`, so it is said in whatever unit the document has when it is read (C11). A copy has what its original remembers and doubts; pasted once its original is gone, onto a part that has changed since, it says it can't tell.
   One copied together with its part, and all that is made from, keeps what it had when it was copied.
 - **What its pick was warned of is written down too,** as the frame's doubt, with the same three answers, since C14 measures that from when it was picked and a later change could quieten it unanswered.
   Remembering the frame remembers its pick, and remembering the pick answers a doubt that was only of the pick.
@@ -9538,8 +9582,8 @@ to settle; changed after its review the same day): **quiet faults around sketche
   millimetre apart would be noise). A path whose ends are far apart and that crosses and rests on nothing says nothing,
   as decision 2 of docs/sketch-nodes.md has it; this changes decision 2's "a path sketch: no warning" for a sketch that
   looks meant to close (proposed there, for the owner; *settled*, owner, 6 December 2026, the conventions triage's choice 8 (a): decision 2 holds for a path that is genuinely open).
-- **Lengths and places in these messages are in millimetres**, as every message of Swarf's and Kerf's puts a length into
-  words (the document's unit is the inspector's and the graph's, not the messages').
+- **Lengths and places in these messages are in the document's own unit**, as in every message (C11, *settled*, owner, 23
+  December 2026; until then they were in millimetres in every document).
 - **Cost:** for 200 lines in 50 joined rectangles, 0.6 ms a solve beside 300 ms for the whole sketch (curves passed over
   by a box round each); 12 ms for the worst case measured, 100 lines across 100 (10,000 crossings). The faces without
   the open curves are worked out only where every crossing is with an open curve.

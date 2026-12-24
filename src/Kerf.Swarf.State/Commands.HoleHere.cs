@@ -119,7 +119,7 @@ public static partial class Commands
                     var taken = Distances.Between(e, Kerf.Construction.ShapeFactory.VertexAt(point));
                     if (taken.Said.Count > 0)
                     {
-                        passed ??= $"A centre near the click wasn't used: Kerf couldn't measure it clear of the face's edges without a warning ({taken.Said[0].Message})";
+                        passed ??= $"A centre near the click wasn't used: Kerf couldn't measure it clear of the face's edges without a warning ({taken.Said[0].Carrying.Message})";
                         return false;
                     }
 

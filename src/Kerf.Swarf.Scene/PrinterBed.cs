@@ -79,7 +79,9 @@ public sealed record PrinterBed(string Key, string Name, float Width, float Dept
         : new(new Vector3(-Width / 2, -Depth / 2, 0), new Vector3(Width / 2, Depth / 2, Height));
 
     /// <summary>"Prusa MK4 or MK4S, 250 × 210 × 220 mm".</summary>
-    public string Describe() => $"{Name}, {Mm(Width)} × {Mm(Depth)} × {Mm(Height)} mm";
+    /// <param name="length">How a length is written, from its millimetres and how it reads in them: with it, so that whoever
+    /// shows the words can put them in a document's unit; without, in millimetres.</param>
+    public string Describe(Func<double, string, string>? length = null) => $"{Name}, {Mm(Width, length)} × {Mm(Depth, length)} × {Mm(Height, length)} mm";
 
     /// <summary>
     /// Whether a model of this size would print on the bed. Size alone counts, not where the model is: a slicer places a
@@ -88,7 +90,9 @@ public sealed record PrinterBed(string Key, string Name, float Width, float Dept
     /// what's too big and by how much; fitting only when turned is a quiet note. An empty model (nothing shown, a failed
     /// result) or a flat one (a sketch, a face) isn't a print, so it has neither.
     /// </summary>
-    public BedFit Check(Bounds model)
+    /// <param name="model">The model's box, in millimetres.</param>
+    /// <param name="length">How a length is written, as <see cref="Describe"/> takes it.</param>
+    public BedFit Check(Bounds model, Func<double, string, string>? length = null)
     {
         if (model.IsEmpty)
         {
@@ -110,29 +114,33 @@ public sealed record PrinterBed(string Key, string Name, float Width, float Dept
             // What's too big as the model stands: turning it wouldn't help, or it would fit.
             if (!Within(size.X, Width))
             {
-                over.Add($"{Mm(size.X)} mm long (the bed is {Mm(Width)} mm)");
+                over.Add($"{Mm(size.X, length)} mm long (the bed is {Mm(Width, length)} mm)");
             }
 
             if (!Within(size.Y, Depth))
             {
-                over.Add($"{Mm(size.Y)} mm wide (the bed is {Mm(Depth)} mm deep)");
+                over.Add($"{Mm(size.Y, length)} mm wide (the bed is {Mm(Depth, length)} mm deep)");
             }
         }
 
         if (!Within(size.Z, Height))
         {
-            over.Add($"{Mm(size.Z)} mm tall (it prints up to {Mm(Height)} mm)");
+            over.Add($"{Mm(size.Z, length)} mm tall (it prints up to {Mm(Height, length)} mm)");
         }
 
         if (over.Count > 0)
         {
-            return new BedFit($"Too big for the bed ({Describe()}): {string.Join(", ", over)}", null);
+            return new BedFit($"Too big for the bed ({Describe(length)}): {string.Join(", ", over)}", null);
         }
 
-        return asIs ? BedFit.Fits : new BedFit(null, $"Fits the bed ({Describe()}) only turned a quarter turn");
+        return asIs ? BedFit.Fits : new BedFit(null, $"Fits the bed ({Describe(length)}) only turned a quarter turn");
     }
 
-    private static string Mm(float value) => value.ToString(MathF.Abs(value) >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture);
+    private static string Mm(float value, Func<double, string, string>? length)
+    {
+        var said = value.ToString(MathF.Abs(value) >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture);
+        return length is null ? said : length(value, said);
+    }
 }
 
 /// <summary>

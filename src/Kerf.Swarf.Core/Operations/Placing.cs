@@ -441,7 +441,7 @@ public static class Placing
     private static string Figure(double x)
     {
         var r = System.Math.Round(x, 3);
-        return (r == 0 ? 0 : r).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
     }
 
     /// <summary>A direction or a point, for the placement's sums.</summary>

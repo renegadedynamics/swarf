@@ -100,8 +100,8 @@ public sealed class ScrewTableTests
         // 34 typed for 3.4: the clearance is ten times the counterbore, and wider than the tapping hole.
         var row = TableLibrary.Swarf.Row(TableKind.Screws, "M3")!.With("clearance", new Literal(new NumberValue(34, Dimension.Length)));
         Assert.Equal(["M3's counterbore, 6.5 mm, isn't wider than its clearance hole, 34 mm.", "M3's countersink, 6.72 mm, isn't wider than its clearance hole, 34 mm."],
-                     TableKind.Screws.Doubts(row));
+                     TableKind.Screws.Doubts(row).Select(d => Values.InWords.Plain(d)));
         var tight = TableLibrary.Swarf.Row(TableKind.Screws, "M3")!.With("tap", new Literal(new NumberValue(3.4, Dimension.Length)));
-        Assert.Equal(["M3's clearance hole, 3.4 mm, isn't wider than its tapping hole, 3.4 mm."], TableKind.Screws.Doubts(tight));
+        Assert.Equal(["M3's clearance hole, 3.4 mm, isn't wider than its tapping hole, 3.4 mm."], TableKind.Screws.Doubts(tight).Select(d => Values.InWords.Plain(d)));
     }
 }

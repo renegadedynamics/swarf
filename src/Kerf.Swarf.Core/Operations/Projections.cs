@@ -272,7 +272,7 @@ public static class Projections
         catch (Refused refused) when (refused.Code is SketchFaces.Branches or SketchFaces.CrossesItself or SketchFaces.NotClosed or SketchFaces.TooThin)
         {
             throw new Refused(NotClosed, "Seen from the plane, the edges chosen don't make closed paths that keep apart (some cross, branch or stop short), so what they enclose can't be told.",
-                "Choose only the edges round the shape and its holes, or choose Lines and make the areas from them with Regions.") { Detail = refused.Said };
+                "Choose only the edges round the shape and its holes, or choose Lines and make the areas from them with Regions.") { Detail = /*<*/Values.InWords.NotKerfs(/*>*/refused./*<*/Carrying./*>*/Said/*<*/)/*>*/ };
         }
     }
 
@@ -641,6 +641,6 @@ public static class Projections
     private static Edge? Straight(Point3D a, Point3D b) =>
         Apart(a, b) <= Near ? null : Warned.Value(global::Kerf.Construction.ShapeFactory.Line(Down(a), Down(b)));
 
-    private static string Figure(double x) => (System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Figure(double x) => /*<*/Values.InWords.Figure(x, /*>*/(System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
     // </exported>
 }

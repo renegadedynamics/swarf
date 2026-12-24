@@ -117,7 +117,7 @@ public sealed class LoftTests
         Assert.True(PartOf(smooth).Bounds().Value.Maximum.X > 10.5);
         var notice = Assert.Single(smooth.Warnings, w => w.Code == "modeling.loft-overshoot");
         Assert.False(notice.Unexplained);
-        Assert.Matches(@"^The loft strays past its sections between sections \d and \d, the most near \(.+\)\.", notice.Message);
+        Assert.Matches(@"^The loft strays past its sections between sections \d and \d, the most near \(.+\) mm\.", notice.Message);
         Assert.DoesNotContain("%", notice.Message, StringComparison.Ordinal);
         Assert.Contains("choose Don't bulge between sections, or Straight", notice.Try, StringComparison.Ordinal);
 

@@ -367,7 +367,7 @@ public sealed class ViewMeasures
         IReadOnlyList<Kerf.Topology.Shape> elements = [];
         if (r.Measure is { } m)
         {
-            current = Safely(m.Picks, m.Of, () => MeasureOf(m.Shape, m.Picks, r.State.Graph.Settings, m.Of)) with { Note = m.Note };
+            current = Safely(m.Picks, m.Of, r.State.Graph.Settings, () => MeasureOf(m.Shape, m.Picks, r.State.Graph.Settings, m.Of)) with { Note = m.Note };
             elements = [.. m.Picks.Select(p => Measuring.Element(m.Shape, p.Kind, p.Index)).OfType<Kerf.Topology.Shape>()];
         }
 
@@ -382,7 +382,7 @@ public sealed class ViewMeasures
     }
 
     /// <summary>Kerf's measuring, any failure of it said in place of a number rather than lost.</summary>
-    internal static Measurement Safely(IReadOnlyList<ElementRef> picks, string of, Func<Measurement> measure)
+    internal static Measurement Safely(IReadOnlyList<ElementRef> picks, string of, Settings settings, Func<Measurement> measure)
     {
         try
         {
@@ -390,7 +390,7 @@ public sealed class ViewMeasures
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            return Measurement.Cannot(TitleOf(picks, of), Measuring.CouldntMeasure(e, "this"));
+            return Measurement.Cannot(TitleOf(picks, of), Measuring.CouldntMeasure(e, "this", settings.Length));
         }
     }
 
@@ -563,7 +563,7 @@ public sealed class ViewMeasures
         var settings = s.Graph.Settings;
         var of = seen.Of;
         string? Said((ModelShape Shape, IReadOnlyList<ElementRef> Picks)? measured) =>
-            measured is { } e && Safely(e.Picks, of, () => MeasureOf(e.Shape, e.Picks, settings, of)) is { Problem: null } m ? m.Headline : null;
+            measured is { } e && Safely(e.Picks, of, settings, () => MeasureOf(e.Shape, e.Picks, settings, of)) is { Problem: null } m ? m.Headline : null;
 
         if (Problem(s, pin.Node, of) is { } problem)
         {
@@ -579,7 +579,7 @@ public sealed class ViewMeasures
         var shape = Shown.ShapeOf(seen.Result)!;
         if (ReferenceEquals(shape, pin.Shape))
         {
-            var again = Safely(pin.Picks, of, () => MeasureOf(shape, pin.Picks, settings, of));
+            var again = Safely(pin.Picks, of, settings, () => MeasureOf(shape, pin.Picks, settings, of));
             return pin with
             {
                 Measured = again, State = again.Problem is null ? PinState.Current : PinState.Gone, Was = Said(pin.Earlier), Against = seen,
@@ -596,7 +596,7 @@ public sealed class ViewMeasures
             };
         }
 
-        var measured = Safely(found.Value.Picks, of, () => MeasureOf(shape, found.Value.Picks, settings, of));
+        var measured = Safely(found.Value.Picks, of, settings, () => MeasureOf(shape, found.Value.Picks, settings, of));
         if (measured.Problem is not null)
         {
             return pin with { Measured = measured, State = PinState.Gone, Was = Said((pin.Shape, pin.Picks)), Against = seen };
@@ -604,7 +604,7 @@ public sealed class ViewMeasures
 
         // "Was" is what it read before the change that last altered it, measured in the unit now: compared by what's
         // measured, never by the text a change of unit alters.
-        var before = Safely(pin.Picks, of, () => MeasureOf(pin.Shape, pin.Picks, settings, of));
+        var before = Safely(pin.Picks, of, settings, () => MeasureOf(pin.Shape, pin.Picks, settings, of));
         var same = ReadSame(measured, before);
         return pin with
         {

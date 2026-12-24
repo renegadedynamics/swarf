@@ -493,7 +493,7 @@ public static partial class SketchCommands
             return ReferenceEquals(Change(s, node, [], [.. with, line]), s) ? fine with { Refused = "it couldn't be written into the sketch." } : fine;
         }
 
-        var (refusal, partly) = Compare(before, after);
+        var (refusal, partly) = Compare(before, after, s.Graph.Settings.Length);
         if (refusal is not null)
         {
             return fine with { Refused = refusal };
@@ -505,7 +505,7 @@ public static partial class SketchCommands
         {
             return !chosen ? fine with { Refused = CantCount }
                 : Redundant(after) > Redundant(before) || Ambiguous(after) is not null
-                    ? fine with { Said = $"; Kerf can't count the sketch's freedoms here for certain, so it's added as you chose it and Kerf's warnings stand. Kerf: {Ambiguous(after) ?? Ambiguous(before)}" }
+                    ? fine with { Said = $"; Kerf can't count the sketch's freedoms here for certain, so it's added as you chose it and Kerf's warnings stand. Kerf: {Core.Values.InWords.Kerfs(Ambiguous(after) ?? Ambiguous(before), s.Graph.Settings.Length)}" }
                     : fine;
         }
 
@@ -551,7 +551,7 @@ public static partial class SketchCommands
         return fine with
         {
             Said = "; part of it already holds, and nothing could be taken away in its place without changing the sketch (a join or a dimension " +
-                   $"is never taken away), so Kerf's warning that it's partly redundant stands. Kerf: {issue.Message}",
+                   $"is never taken away), so Kerf's warning that it's partly redundant stands. Kerf: {Core.Values.InWords.Kerfs(issue.Message, s.Graph.Settings.Length)}",
         };
     }
 
@@ -588,7 +588,7 @@ public static partial class SketchCommands
     /// is refused, if it is (a solved sketch that wouldn't solve, or a redundancy that takes away no freedom); else whether
     /// it's partly redundant (a redundancy more, and a freedom fewer).
     /// </summary>
-    private static (string? Refused, bool Partly) Compare(SketchView before, SketchView after)
+    private static (string? Refused, bool Partly) Compare(SketchView before, SketchView after, Core.Values.NumberUnit unit)
     {
         var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
         if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
@@ -605,7 +605,7 @@ public static partial class SketchCommands
 
         if (after.Solution.DegreesOfFreedom >= before.Solution.DegreesOfFreedom)
         {
-            return ($"{AlreadyHolds}, as what's there holds it, so it would only repeat it. Kerf: {NewRedundancies(before, after).Last.Message}", false);
+            return ($"{AlreadyHolds}, as what's there holds it, so it would only repeat it. Kerf: {Core.Values.InWords.Kerfs(NewRedundancies(before, after).Last.Message, unit)}", false);
         }
 
         return (null, true);

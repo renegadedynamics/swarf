@@ -29,6 +29,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // What changed under each call or loop, as remember last said it to the assistant: what case "all" accepts (C14).
     private readonly Dictionary<NodeId, string> _changesSaid = [];
 
+    // The unit the document's words are in.
+    private NumberUnit Unit => Graph.Settings.Length;
+
     // Whether the document is in millimetres. The tools read a bare length as millimetres only there; in a document in
     // any other unit they refuse one, saying to write the unit, since an assistant reading "25.4 mm" and writing 25.4
     // back would otherwise get 645 mm (owner's ruling on #158).
@@ -367,7 +370,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 // Where it lies, through the box seam (C32): where Kerf can't bound it, said as unknown, never ±1e100 as fact.
                 var where = Boxes.Of(p.Part) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
-                    : $"where it lies unknown ({boxed.Said})";
+                    : $"where it lies unknown ({InWords.In(boxed.Said, Unit)})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"  {where}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
                 Found(p.Figures);
                 break;
@@ -382,7 +385,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 // A sketch's faces are flat, which Kerf always bounds; were one not (C32), it is said, not given as a figure.
                 var where = Boxes.Of(k.Sketch) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
-                    : $"where it lies unknown ({boxed.Said})";
+                    : $"where it lies unknown ({InWords.In(boxed.Said, Unit)})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {settings.Area(k.Sketch.Area)}, {where}.");
                 break;
             }
@@ -391,7 +394,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 var where = Boxes.Of(f.Shown) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
-                    : $"where it lies unknown ({boxed.Said})";
+                    : $"where it lies unknown ({InWords.In(boxed.Said, Unit)})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a surface, not a solid (no volume, no thickness), area {settings.Area(f.Area)} of one side, {f.Shown.Faces().Count} faces, {f.Shown.Edges().Count} edges, open boundary {L(f.Boundary.Sum(e => e.Length))} {key} long, {where}. Only Thicken, Split, Patch, Enclose, Move, Rotate, Mirror and a STEP or BREP export take it.");
                 Found(f.Figures);
                 break;
@@ -464,7 +467,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var put = placed.AsDrawn ? "where it was drawn"
             : (placed.Angle == 0 ? "" : $"turned {F(placed.Angle)}° about {Planes.Describe(placed.Axis.Axis, length)}, then ") + $"offset ({L(placed.Offset.X)}, {L(placed.Offset.Y)}, {L(placed.Offset.Z)}) {length.Key}";
         return put + (placed.Placed is MeshValue mesh ? Between((mesh.Mesh.Box.Min, mesh.Mesh.Box.Max))
-            : Boxes.Of(placed.Shown) is var boxed && boxed.TryGet(out var b) ? Between((b.Minimum, b.Maximum)) : $", where it lies unknown ({boxed.Said})");
+            : Boxes.Of(placed.Shown) is var boxed && boxed.TryGet(out var b) ? Between((b.Minimum, b.Maximum)) : $", where it lies unknown ({InWords.In(boxed.Said, Unit)})");
 
         string Between((Kerf.Geometry.Point3D Min, Kerf.Geometry.Point3D Max) box) =>
             $", from ({L(box.Min.X)}, {L(box.Min.Y)}, {L(box.Min.Z)}) to ({L(box.Max.X)}, {L(box.Max.Y)}, {L(box.Max.Z)}) {length.Key}";
@@ -472,10 +475,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     // What Kerf warned in measuring a result outside its node (its volume's, kept with the figure; its box's or area's), as
     // WARNING lines: none already among the node's own warnings, each once, in Swarf's words with Kerf's code and words.
-    private static void Measured(StringBuilder text, IReadOnlyList<Kerf.Diagnostic> warnings, Value? value, string noun = "measurement of its result")
+    private void Measured(StringBuilder text, IReadOnlyList<Kerf.Diagnostic> warnings, Value? value, string noun = "measurement of its result")
     {
-        foreach (var warning in KerfWarnings.Said(warnings, "measure", noun, already: value?.Warnings))
+        foreach (var said in KerfWarnings.Said(warnings, "measure", noun, already: value?.Warnings))
         {
+            var warning = said.In(Unit);
             text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {warning.Message} ({warning.Code})");
             Explained(text, warning.Try, warning.Where, warning.Detail, false, all: true);
         }
@@ -611,7 +615,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 var put = PrintFace.PutOnBed(workspace.State, printed, number);
                 if (put.Refusal is { } refused)
                 {
-                    throw new AssistException(refused);
+                    throw new AssistException(InWords.In(refused, Unit));
                 }
 
                 Edit(_ => put);
@@ -640,11 +644,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         try
         {
             var report = PrintChecks.Run(s, Printer.Load(workspace.Makers), cancellationToken: cancellationToken);
-            return PrintChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+            return PrintChecks.Text(report.In(Unit), id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
         }
         catch (ShapeExportException e)
         {
-            throw new AssistException($"{e.Said} ({e.Code})");
+            throw new AssistException($"{e.In(Unit).Said} ({e.Code})");
         }
         catch (PrintCheckException e)
         {
@@ -669,10 +673,19 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         if (gap is not null)
         {
             var t = gap.Trim();
-            t = t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? t[..^2].TrimEnd() : t;
-            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out least) || Printer.GapProblem(least) is { } why)
+            var figure = t.TrimEnd([.. "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"]);
+            // Millimetres where no unit is given, whatever the document's, as the tool says; or any unit of length, given.
+            var typed = figure.Length == t.Length ? NumberUnit.Millimetre : NumberUnit.Typed(t[figure.Length..]);
+            if (typed is not { Dimension: Dimension.Length } || !double.TryParse(figure.TrimEnd(), NumberStyles.Float, CultureInfo.InvariantCulture, out least))
             {
-                throw new AssistException($"gap is a length in millimetres from 0 to 5, such as 0.2 mm, not \"{gap}\".");
+                throw new AssistException(Unit == NumberUnit.Millimetre ? InWords.Plain(InWords.Fixed($"gap is a length in millimetres from 0 to 5, such as 0.2 mm, not \"{gap}\"."))
+                    : $"gap is a length with its unit, {InWords.In(InWords.Fixed($"from 0 to {Printer.MostGapSaid} mm, such as 0.2 mm"), Unit)}, not \"{gap}\".");
+            }
+
+            // Read, but outside the limits: said so, its figure and its limits in one unit, so it never seems to be the unit refused.
+            if (Printer.GapProblem(least = typed.ToValue(least)) is { } outside)
+            {
+                throw new AssistException($"gap can't be \"{gap}\": {InWords.In(outside, Unit)}.");
             }
 
             chosen = true;
@@ -682,12 +695,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         try
         {
             var report = FitChecks.Run(OfTheGraph(workspace.State), least, only: only, cancellationToken: cancellationToken, gapChosen: chosen);
-            var text = FitChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
-            return printer.Problem is { } problem ? $"WARNING {problem} (swarf.print-preferences){Environment.NewLine}{text}" : text;
+            var text = FitChecks.Text(report.In(Unit), id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+            return printer.ProblemIn(Unit) is { } problem ? $"WARNING {problem} (swarf.print-preferences){Environment.NewLine}{text}" : text;
         }
         catch (ShapeExportException e)
         {
-            throw new AssistException($"{e.Said} ({e.Code})");
+            throw new AssistException($"{e.In(Unit).Said} ({e.Code})");
         }
         catch (FitCheckException e)
         {
@@ -922,12 +935,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
         catch (ImportException e)
         {
-            throw new AssistException($"{e.Said} Nothing was imported. ({e.Code})");
+            throw new AssistException($"{e.In(Unit).Said} Nothing was imported. ({e.Code})");
         }
 
         // A file that doesn't parse as its kind is never added, and nothing of it is kept (C28).
-        if (await Task.Run(() => Importing.Unreadable(file, Registry, cancellationToken), cancellationToken).ConfigureAwait(false) is { } problem)
+        if (await Task.Run(() => Importing.Unreadable(file, Registry, cancellationToken), cancellationToken).ConfigureAwait(false) is { } unread)
         {
+            var problem = unread.In(Unit);
             throw new AssistException($"{problem.Message}{(problem.Try is { } t ? $" {t}" : "")} Nothing was imported. ({problem.Code})");
         }
 
@@ -1338,7 +1352,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 var parsed = Expressions.Parse(Graph, null, text, dimension, ArgumentText.BareLengths(Graph));
                 return parsed.Argument is Literal typed && ExportSettings.Problem(name, typed) is null
                     ? typed
-                    : throw new AssistException($"{name}: \"{text}\" can't be it: {(parsed.Argument is Literal l ? ExportSettings.Problem(name, l) : parsed.Problem ?? "write a number with its unit")}.");
+                    : throw new AssistException($"{name}: \"{text}\" can't be it: {(parsed.Argument is Literal l ? InWords.In(ExportSettings.Problem(name, l), Unit) : parsed.Problem ?? "write a number with its unit")}.");
             }
 
             if (tolerance is not null)
@@ -1455,7 +1469,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             lines.Add($"  {r.Key}: {string.Join(", ", kind.Columns.Select(c => $"{c.Key} {Expressions.Number(r.Values[c.Key])}"))}. From {r.Source}.");
             // A slip the figures give away (34 typed for 3.4), said with the row: every hole of the size drills to it.
-            lines.AddRange(kind.Doubts(r, Graph.Tables).Select(d => $"  Warning: {d}"));
+            lines.AddRange(kind.Doubts(r, Graph.Tables).Select(d => $"  Warning: {InWords.In(d, Unit)}"));
         }
 
         var app = workspace.State.Library;
@@ -1587,7 +1601,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 // One of a sketch's geometry is written with its drawing and model edges of one moment, or not at all, said.
                 if (SketchCommands.ArgumentRefused(s, id, p.Name, given.Argument) is { } refused)
                 {
-                    throw new AssistException(refused);
+                    throw new AssistException(InWords.In(refused, Unit));
                 }
 
                 // A node an item of a list refers to is named, as any reference's is.
@@ -1928,7 +1942,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 var what = selector.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
                 var replaced = before?.Expect is { } remembered && (selector.Expect ?? selection.Now) is { } now && !Equals(remembered, now)
-                    ? $", where it remembered {Remembered(remembered, now, what)}"
+                    ? $", where it remembered {Remembered(remembered, now, what, Unit)}"
                     : "";
                 lines.AppendLine(CultureInfo.InvariantCulture, $"{path} selects {selection.Summary}{(selector.Expect is null ? "" : ", and remembers them")}{replaced}.");
             }
@@ -2067,9 +2081,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 _ when why is not null => $"{path}: not remembered: {why}",
                 (null, _, _) => $"{path}: not remembered: the selector there is gone (the graph changed meanwhile).",
-                (_, PlacesValue { Now: { } took }, { }) => $"{path}: remembered anew{whence}: {Selectors.Took(took)}{(before is null ? "" : $", where it remembered {Selectors.Took(before)}")}.",
-                (_, PlacesValue { Now: { } took }, null) => $"{path}: nothing to remember anew: it remembers exactly what it takes{whence}, {Selectors.Took(took)}.",
-                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew{whence}: {Counted(now.Count, what)} where it remembered {Remembered(before, now, what)}.",
+                (_, PlacesValue { Now: { } took }, { }) => $"{path}: remembered anew{whence}: {Selectors.Took(took, Unit)}{(before is null ? "" : $", where it remembered {Selectors.Took(before, Unit)}")}.",
+                (_, PlacesValue { Now: { } took }, null) => $"{path}: nothing to remember anew: it remembers exactly what it takes{whence}, {Selectors.Took(took, Unit)}.",
+                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew{whence}: {Counted(now.Count, what)} where it remembered {Remembered(before, now, what, Unit)}.",
                 (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects{whence}, {Counted(now.Count, what)}.",
                 (_, SelectionValue, _) => $"{path}: nothing is chosen yet ({what}(…: unset)), so there is nothing to remember.",
                 (_, ErrorValue error, _) => $"{path}: not remembered: it selects nothing that can be: {error.Message}",
@@ -2105,10 +2119,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     // What a selector remembered, beside what it selects now: the count where that differs ("5 edges where it
     // remembered 4"), else whatever else does, in the words the warning used; or that it was only a little moved.
-    private static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what) =>
+    private static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what, NumberUnit unit) =>
         (was is null ? "nothing"
             : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
-            : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
+            : was.Changes(now, what) is { Count: > 0 } changes ? InWords.In($"the same number, {string.Join(", ", changes)}", unit)
             : "the same, a little differently placed");
 
     // ----- Seeing
@@ -2132,7 +2146,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
         }
 
-        return Pictures.Draw(shown.Shape, view, width, height, shown.Faces);
+        return Pictures.Draw(shown.Shape, view, width, height, shown.Faces, Unit);
     }
 
     // ----- Exporting
@@ -2208,8 +2222,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
         }
-        catch (ShapeExportException e)
+        catch (ShapeExportException refused)
         {
+            var e = refused.In(Unit);
             throw new AssistException($"{e.Message}{(e.Try is { } t ? $" {t}" : "")} ({e.Code}){(e.Detail is { } d ? $"\nKerf: {d}" : "")}");
         }
 
@@ -2224,7 +2239,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         var culture = CultureInfo.InvariantCulture;
         var size = ShapeExport.IsMesh(kind)
-            ? $"{(file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ")}{file.Triangles.ToString("N0", culture)} triangles, {file.Data.Length.ToString("N0", culture)} bytes, to {BodyMeshes.Tolerance(s.Graph.Settings.Export)}"
+            ? $"{(file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ")}{file.Triangles.ToString("N0", culture)} triangles, {file.Data.Length.ToString("N0", culture)} bytes, to {InWords.In(BodyMeshes.Tolerance(s.Graph.Settings.Export), Unit)}"
             : $"{file.Data.Length.ToString("N0", culture)} bytes";
         var bodies = file.BodyNames.Count == 0 ? "" : $"\nBodies written: {string.Join(", ", file.BodyNames.Select(n => n ?? "one with no name of its own"))}.";
         // What the maker hid in Swarf's view isn't the graph's: written all the same, and said, as the app would leave it out

@@ -54,9 +54,11 @@ public sealed record PictureValue(string Name, ReadOnlyMemory<byte> Content, str
     /// <summary>Its height on its plane, in millimetres.</summary>
     public double Height => PixelHeight * MillimetresPerPixel;
 
-    public override string Summary =>
+    public override string Summary => InWords.Plain(Worded);
+
+    internal override string Worded =>
         $"reference image, {Name}, {PixelWidth.ToString(CultureInfo.InvariantCulture)} × {PixelHeight.ToString(CultureInfo.InvariantCulture)} pixels, " +
-        $"{NumberValue.Format(Width)} × {NumberValue.Format(Height)} mm{(Scaled ? "" : ", not yet scaled")}";
+        $"{InWords.Figure(Width, NumberValue.Format(Width), 4)} × {InWords.Figure(Height, NumberValue.Format(Height), 4)} mm{(Scaled ? "" : ", not yet scaled")}";
 
     /// <summary>Where a point of the picture, in its pixels from the top left, is in the model.</summary>
     public Point3D At(double px, double py)

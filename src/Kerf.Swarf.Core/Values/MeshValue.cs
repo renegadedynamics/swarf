@@ -17,8 +17,10 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
 {
     public override ValueKind Kind => ValueKind.Mesh;
 
-    public override string Summary =>
-        Bodies.Count > 1 ? $"mesh of {Bodies.Count} bodies ({string.Join(", ", Bodies.Select(b => b.Name))}), {Health.Said}{From}" : $"mesh, {Health.Said}{From}";
+    public override string Summary => InWords.Plain(Worded);
+
+    internal override string Worded =>
+        Bodies.Count > 1 ? $"mesh of {Bodies.Count} bodies ({string.Join(", ", Bodies.Select(b => b.Name))}), {Health.Carrying}{From}" : $"mesh, {Health.Carrying}{From}";
 
     private string From => Imported is null ? "" : $", from {Imported}";
 

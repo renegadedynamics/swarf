@@ -320,7 +320,7 @@ public static class KerfWarnings
     public static IReadOnlyList<Notice> Said(IEnumerable<(Kerf.Diagnostic Warning, string? At)> warnings, string operation, string? noun = null,
                                              IEnumerable<Notice>? already = null)
     {
-        var said = (already ?? []).Select(n => n.Detail).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var said = (already ?? []).Select(n => InWords.OfKerf(n.Detail)).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var fresh = warnings.Where(w => Said(w.Warning) && ErrorValue.Words(w.Warning.Message) is { } words && !said.Contains(words))
                             .GroupBy(w => (w.Warning.Code.Value, w.Warning.Message))
                             .Select(g => Notice.From(g.First().Warning) with

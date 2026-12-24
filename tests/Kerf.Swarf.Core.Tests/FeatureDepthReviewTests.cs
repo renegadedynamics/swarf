@@ -441,7 +441,7 @@ public sealed class FeatureDepthReviewTests
         Assert.IsType<PartValue>(await Last(whole, bit, bitten, bite, Distance(bite, 3, 45)));
 
         // With the first rule on, the curved one is refused by it, where the stub's end goes.
-        Assert.Contains("the profile's outline changes shape near (0, -13, 0) 1 mm along", ErrorOf(await Last(disc, bar, stub, keyhole, Distance(keyhole, 1.5, 45))).Message, StringComparison.Ordinal);
+        Assert.Contains("the profile's outline changes shape near (0, -13, 0) mm, 1 mm along", ErrorOf(await Last(disc, bar, stub, keyhole, Distance(keyhole, 1.5, 45))).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -672,14 +672,14 @@ public sealed class FeatureDepthReviewTests
         // The words of Kerf's refusal of a loft of lines and arcs (modeling.taper-inexact, its figures true: decision 3207).
         // The half disc leaning out 60° over 5.5 mm was such a loft (Kerf 0.10.0-offline.5) and is ruled exactly from
         // offline.6, so no profile Swarf draws reaches it now: the refusal is said from Kerf's figures as the judge has them.
-        var refused = FeatureDepth.Inexact(-60, "over a Distance of 5.5 mm", drafted: true, both: false, volume: 2752.842, expected: 2781.636, largest: 0.434, mean: 0.0772);
+        var refused = FeatureDepth.Inexact(-60, $"over a Distance of {InWords.Fixed("5.5 mm")}", drafted: true, both: false, volume: 2752.842, expected: 2781.636, largest: 0.434, mean: 0.0772);
         Assert.Equal("A taper of -60° over a Distance of 5.5 mm can't be made near enough: Kerf couldn't draft or rule this profile's sides exactly, so it lofted " +
                      "them to its outline offset at the far end, and its loft strays from the taper's sides as far as 0.434 mm (0.0772 mm on average) where Kerf sampled it (it may stray further between the samples), more " +
                      "than the 0.05 mm Swarf accepts. The solid Kerf built holds 2752.842 mm³, where the taper holds 2781.636 mm³ (1.04% less than the taper's).",
                      refused.Said);
         Assert.Equal("Extrude it straight, with a Taper of 0°, which is exact.", refused.Try);
         // Refused by its volume within the limit, its sides' furthest, 0.0123401, is said rounded up as where Kerf sampled.
-        var byVolume = FeatureDepth.Inexact(-60, "over a Distance of 5.5 mm", drafted: true, both: false, volume: 2752.842, expected: 2781.636, largest: 0.0123401, mean: 0.0012);
+        var byVolume = FeatureDepth.Inexact(-60, $"over a Distance of {InWords.Fixed("5.5 mm")}", drafted: true, both: false, volume: 2752.842, expected: 2781.636, largest: 0.0123401, mean: 0.0012);
         Assert.Contains("though its sides stray from the taper's only as far as 0.0124 mm where Kerf sampled them (they may stray further between the samples)", byVolume.Said, StringComparison.Ordinal);
 
         // Over 8 mm the draft holds, and it is built.
@@ -933,7 +933,7 @@ public sealed class FeatureDepthReviewTests
     [InlineData(1.0000000002, "1")]
     public void Where_Kerf_says_a_taper_changes_shape_is_said_rounded_up(double bound, string said)
     {
-        Assert.Equal(said, FeatureDepth.Past(bound));
+        Assert.Equal(said, InWords.Plain(FeatureDepth.Past(bound)));
         Assert.True(double.Parse(said, System.Globalization.CultureInfo.InvariantCulture) >= bound - 1e-6);
     }
 

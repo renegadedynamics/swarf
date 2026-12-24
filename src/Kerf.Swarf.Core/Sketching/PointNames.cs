@@ -209,7 +209,7 @@ public static class PointNames
         }
         catch (Refused refused)
         {
-            return (null, $"{refused.Said} {refused.Try}");
+            return (null, $"{refused./*<*/Carrying./*>*/Said} {refused./*<*/Carrying./*>*/Try}");
         }
     }
 }

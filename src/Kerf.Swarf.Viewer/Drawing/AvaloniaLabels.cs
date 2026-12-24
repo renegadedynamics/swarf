@@ -104,10 +104,14 @@ public static class AvaloniaLabels
         new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Inter, FontStyle.Normal, FontWeight.Medium),
                           pixels, Brushes.White).WidthIncludingTrailingWhitespace;
 
+    /// <summary>What reads a label last before it is drawn (the app's: a length in it no one wrote in a unit), or null.</summary>
+    public static Func<string, string>? Reads { get; set; }
+
     /// <param name="left">Each label from its cell's left, not centred: the legend's lines, beside their swatches.</param>
     public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? textPixels = null,
                                                             bool left = false)
     {
+        labels = Reads is { } reads ? [.. labels.Select(reads)] : labels;
         var typeface = new Typeface(Inter, FontStyle.Normal, textPixels is null ? FontWeight.SemiBold : FontWeight.Medium);
         FormattedText Text(string s, double size) =>
             new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.White);

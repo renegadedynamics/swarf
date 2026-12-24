@@ -24,6 +24,8 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
 
     public override string Summary => $"placed part, {Shape.Summary}";
 
+    internal override string Worded => $"placed part, {Shape.Worded}";
+
     /// <summary>How far it is offset, and how it is turned first, as the maker gave them.</summary>
     public required VectorValue Offset { get; init; }
 

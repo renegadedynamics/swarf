@@ -36,6 +36,12 @@ internal static class Warned
     {
     }
 }
+
+// And for Core's InWords: Scene knows no document's unit, so Kerf's words are as Kerf said them.
+internal static class InWords
+{
+    public static string Quoted(string words) => words;
+}
 #else
 namespace Kerf.Swarf.Core.Values;
 
@@ -227,6 +233,12 @@ readonly partial struct Boxed
     /// <summary>Where the box was measured, that in Swarf's words, saying how closely (<see cref="Boxes.MeasuredWords"/>);
     /// empty otherwise.</summary>
     public string Noted => IsMeasured ? $"{Boxes.MeasuredWords} {Tolerance.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} mm on each side" : "";
+    // <not-exported>
+
+    /// <summary>The same with its length written by <paramref name="length"/>, from its millimetres and how it reads in them.</summary>
+    public string NotedAs(System.Func<double, string, string> length) =>
+        IsMeasured ? $"{Boxes.MeasuredWords} {length(Tolerance, Tolerance.ToString("G3", System.Globalization.CultureInfo.InvariantCulture))} mm on each side" : "";
+    // </not-exported>
 
     // The box as a figure: a measured one's note carried to whatever node or surface reads it, through the same keeping as
     // Kerf's warnings on a result (Warned.KeepOnce: the node's value, or the surface's taking, says it once in Swarf's
@@ -264,7 +276,7 @@ readonly partial struct Boxed
     /// words where its box fell back, and only its code where it refused, as a refusal's words may be an exception's own
     /// text, which is never a message (D17; Kerf's words stay in <see cref="Fallback"/> for a detail). Empty where it is
     /// known.</summary>
-    public string Said => IsKnown ? "" : Words + "." + (Fallback is { } kerf ? IsRefused ? $" (Kerf: {kerf.Code.Value})" : " Kerf: " + kerf.Message : "");
+    public string Said => IsKnown ? "" : Words + "." + (Fallback is { } kerf ? IsRefused ? $" (Kerf: {kerf.Code.Value})" : " Kerf: " + /*<*/InWords.Quoted(/*>*/kerf.Message/*<*/)/*>*/ : "");
 
     /// <summary>Kerf's own words where it said why the box isn't known (its warning <c>measurement.box-fallback</c>, naming
     /// the faces, or its refusal, <see cref="IsRefused"/>), else null: Kerf says nothing where a face reaches the whole space

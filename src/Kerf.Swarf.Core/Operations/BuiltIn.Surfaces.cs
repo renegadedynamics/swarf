@@ -116,7 +116,7 @@ public static partial class BuiltIn
                     sections.Add((e.Of, e.Edges));
                     break;
                 default:
-                    return new ErrorValue("swarf.wrong-argument", $"Sections must all be curves (sketches of them, curve nodes, or edges picked on a solid), or a point first or last; section {n + 1} is {items[n].Summary}.")
+                    return new ErrorValue("swarf.wrong-argument", $"Sections must all be curves (sketches of them, curve nodes, or edges picked on a solid), or a point first or last; section {n + 1} is {items[n].Worded}.")
                     {
                         Try = "Take it out of the list, or draw its curve as a sketch. For a solid through closed shapes, use Loft.",
                     };

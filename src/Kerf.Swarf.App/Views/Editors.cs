@@ -105,7 +105,7 @@ internal static class Editors
         var shown = Expressions.Number(n);
         var box = new TextBox { Text = shown, Name = name, MinWidth = 80 };
         var message = About(Problem($"Problem.{p.Name}"), box);
-        Say(message, p.Check(n.Value));
+        Say(message, InWords.In(p.Check(n.Value), graph.Settings));
         Ui.OnCommit(box, () =>
         {
             if ((box.Text ?? "") == shown)
@@ -120,7 +120,7 @@ internal static class Editors
                 return;
             }
 
-            Say(message, !Literals.Same(typed, n) && set(typed) is { } refused ? refused : null);
+            Say(message, !Literals.Same(typed, n) && set(typed) is { } refused ? InWords.In(refused, graph.Settings) : null);
         });
         return new StackPanel { Spacing = 2, Children = { box, message } };
     }
@@ -145,7 +145,7 @@ internal static class Editors
                 return;
             }
 
-            Say(message, set(typed));
+            Say(message, InWords.In(set(typed), graph.Settings));
         });
         return new StackPanel { Spacing = 2, Children = { box, message } };
     }

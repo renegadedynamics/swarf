@@ -521,7 +521,7 @@ public sealed class PlaneTests
         var before = Top(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(44)), 44);
         Assert.NotNull(before.FrameX);
         // Across 45° about Y the frame's X turns by a right angle: loud.
-        var across = before.Differences(Top(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(46)), 46), "faces");
+        var across = Values.InWords.Plain(before.Differences(Top(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(46)), 46), "faces"));
         Assert.NotNull(across);
         Assert.Contains("frame has turned by", across);
         // Tilting the same way without crossing, or turning the part about Z, carries the frame with it: quiet.
@@ -548,12 +548,12 @@ public sealed class PlaneTests
         // The same X, the normal reversed: a top face become a bottom one. A plane or a sketch on it turns over, and a Split
         // on it keeps the other side, so it is loud, though X hasn't turned at all.
         static Expectation Face(double[] normal) => new(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0], 600, [[0, 0, 1]])], FrameX = [1, 0, 0], FrameNormal = normal };
-        var flipped = Face([0, 0, 1]).Differences(Face([0, 0, -1]), "faces");
+        var flipped = Values.InWords.Plain(Face([0, 0, 1]).Differences(Face([0, 0, -1]), "faces"));
         Assert.NotNull(flipped);
         Assert.Contains("faces another way, its normal turned by 180°", flipped);
         Assert.DoesNotContain("in its plane", flipped);
         // Tipped by more than 30°, X carried with it: the same warning, for the normal.
-        var tipped = Face([0, 0, 1]).Differences(Face([0, Math.Sin(40 * Math.PI / 180), Math.Cos(40 * Math.PI / 180)]), "faces");
+        var tipped = Values.InWords.Plain(Face([0, 0, 1]).Differences(Face([0, Math.Sin(40 * Math.PI / 180), Math.Cos(40 * Math.PI / 180)]), "faces"));
         Assert.NotNull(tipped);
         Assert.Contains("its normal turned by 40°", tipped);
         // Tipped by less, quiet.

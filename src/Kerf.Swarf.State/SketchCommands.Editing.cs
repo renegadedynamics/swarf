@@ -148,10 +148,10 @@ public static partial class SketchCommands
         var driven = !node.Arguments.ContainsKey("value");
         if (SketchView.Of(s, m.Node) is { } before &&
             SketchView.Of(edited with { Results = s.Results, ResultsOf = edited.Graph }, m.Node) is { } after &&
-            Compare(before, after).Refused is { } why)
+            Compare(before, after, s.Graph.Settings.Length).Refused is { } why)
         {
             var refusal = !why.StartsWith(CantSolve, StringComparison.Ordinal)
-                ? $"{e.Text} would hold a size the sketch already holds, so it would only repeat it. Kerf: {NewRedundancies(before, after).Last.Message} " +
+                ? $"{e.Text} would hold a size the sketch already holds, so it would only repeat it. Kerf: {Core.Values.InWords.Kerfs(NewRedundancies(before, after).Last.Message, s.Graph.Settings.Length)} " +
                   (driven ? "It stays driven; take away what holds it first to make it drive." : "It's left as it was.")
                 : $"The sketch can't be solved with {e.Text}: {why[CantSolve.Length..]} It's left as it was.";
             return Refuse(s, m, e, refusal);

@@ -442,7 +442,7 @@ public static class GltfReader
 
         var large = across > MeshImport.LikelyLargest;
         notes.Add(new Notice(SizeUnlikely,
-            Invariant($"{fileName} is {(large ? "large" : "small")} for a part: {hi[0] - lo[0]:0.###} × {hi[1] - lo[1]:0.###} × {hi[2] - lo[2]:0.###} mm. A glTF's numbers are metres, and it is read so."))
+            Invariant($"{fileName} is {(large ? "large" : "small")} for a part: {InWords.Figure(hi[0] - lo[0], Invariant($"{hi[0] - lo[0]:0.###}"))} × {InWords.Figure(hi[1] - lo[1], Invariant($"{hi[1] - lo[1]:0.###}"))} × {InWords.Figure(hi[2] - lo[2], Invariant($"{hi[2] - lo[2]:0.###}"))} mm. A glTF's numbers are metres, and it is read so."))
         {
             Try = large ? "If the program that made it wrote millimetres, Scale the mesh by 0.001." : "If it should be larger, Scale the mesh.",
         });
