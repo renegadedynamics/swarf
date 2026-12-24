@@ -19,8 +19,9 @@ public static partial class BuiltIn
     private static ValueKind[] AcrossEdges => [ValueKind.Sketch, ValueKind.Curve, ValueKind.Surface, ValueKind.List];
 
     /// <summary>
-    /// A surface filling a loop of edges: Kerf's Patch. The edges alone are enough. How close it must come is Swarf's, by the
-    /// loop's size, never an input: a maker could only loosen it, and what is loosened no longer closes.
+    /// A surface filling a loop of edges: Kerf's Patch. The edges alone are enough. How close it must come is Kerf's own, by the loop's
+    /// size, unless a Tolerance is given: of all the operations that take one, the only one where a looser one makes what is otherwise
+    /// refused (docs/conventions.md, "a patch fills a loop").
     /// </summary>
     private static Operation Patch() => new()
     {
@@ -55,6 +56,14 @@ public static partial class BuiltIn
                 Documentation = "Points inside the loop that it passes through, to raise it or hold it in: each three lengths, or a node that gives a point; or a list of " +
                                 "points a loop makes. A loop with sharp corners can often take only a slight rise: round its corners first.",
             },
+            new Parameter("tolerance", "Tolerance", ValueKind.Number)
+            {
+                Dimension = Dimension.Length, Minimum = 0, MinimumExclusive = true, Optional = true, Tucked = true,
+                NotGiven = "not given: a hundred-thousandth of the loop's size",
+                Documentation = "How far off its edges and points it may be, for a loop that is refused as no patch comes near enough: try 0.005 mm, then more. Looser costs: " +
+                                "the patch only nearly meets what is beside it, by as much as the node says; a solid enclosed with it is as far off there, and a later Cut or " +
+                                "Join may lose detail as small as that along its edges. Leave it out unless a patch is refused.",
+            },
             TryForInput(null, "it may take, for Kerf to make the surface and Swarf to look it over for folds and crossings", "a patch", TryForLonger),
         ],
         Output = ValueKind.Surface,
@@ -63,14 +72,16 @@ public static partial class BuiltIn
         {
             try
             {
-                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? PointsKept(i["points"]) : null, TryForSeconds(i, TryForLonger));
+                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? PointsKept(i["points"]) : null,
+                    TryForSeconds(i, TryForLonger), i.Given("tolerance") ? i.Number("tolerance") : null);
                 var said = made.Said.Select(s => new Notice(s.Code, s.Said) { Try = s.Try });
                 var surface = SurfaceValue.From(made.Shell);
                 return surface with { Figures = PatchFigures(made), Warnings = [.. surface.Warnings, .. said] };
             }
             catch (Refused refused)
             {
-                return refused.Code == "swarf.patch-no-faces" ? RefusedAt(refused, "faces") : refused.Code == "swarf.patch-point-twice" ? RefusedAt(refused, "points") : Refusal(refused);
+                return refused.Code == "swarf.patch-no-faces" ? RefusedAt(refused, "faces") : refused.Code == "swarf.patch-point-twice" ? RefusedAt(refused, "points")
+                    : refused.Code == "swarf.patch-tolerance-loose" ? RefusedAt(refused, "tolerance") : Refusal(refused);
             }
         },
         Export = e =>
@@ -84,6 +95,11 @@ public static partial class BuiltIn
             if (TryForSeconds(e, TryForLonger) is { } seconds)
             {
                 more.Add($"seconds: {seconds}");
+            }
+
+            if (e.Given("tolerance"))
+            {
+                more.Add($"tolerance: {e["tolerance"]}");
             }
 
             return $"Patches.Patching({e["edges"]}{string.Concat(more.Select(m => $", {m}"))})";

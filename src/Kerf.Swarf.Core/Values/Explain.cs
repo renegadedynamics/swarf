@@ -375,8 +375,8 @@ public static class Explain
                    "Check that it is inside the loop, and not close beside another at a different height; or take it out.")
                 : ($"No patch comes near enough to the edges{Missed(c)}, so it was refused rather than shown as a fit.",
                    TryInput(c, "points") is ListValue { Items.Count: > 0 }
-                       ? "Take a point out, or move them nearer the level of the edges. A loop with sharp corners takes only a slight rise: round its corners first, or fill it in parts."
-                       : "Fill it in parts, each with four edges or fewer; round its sharp corners; or make a Surface loft through curves across it.")),
+                       ? "Take a point out, or move them nearer the level of the edges. A loop with sharp corners takes only a slight rise: round its corners first, or fill it in parts." + Looser(c)
+                       : "Fill it in parts, each with four edges or fewer; round its sharp corners; or make a Surface loft through curves across it." + Looser(c))),
         new(["op.patch"], ["modeling.patch-folds"], _ =>
             ("The patch folds over itself inside the loop, so it was refused.", "Fill the loop in parts, with an edge drawn across it between them; or hold it with a point under Through points.")),
         new(["op.patch"], ["modeling.patch-unsettled"], _ =>
@@ -1517,7 +1517,12 @@ public static class Explain
 
     // How far off a patch was, and how near it has to be, where Kerf says.
     private static string Missed(Case c) => c.Value("modeling.patch-inexact", "deviation") is { } off && c.Value("modeling.patch-inexact", "tolerance") is { } most
-        ? $": the nearest is {Small(off)} mm off, and it must be within {Small(most)} mm, a hundred-thousandth of the loop's size" : "";
+        ? $": the nearest is {Small(off)} mm off, and it must be within {Small(most)} mm{(TryInput(c, "tolerance") is null ? ", a hundred-thousandth of the loop's size" : ", the Tolerance given")}" : "";
+
+    // The way through that Kerf's own words don't mention: a looser tolerance, where the nearest came near enough to be worth it. Never less than
+    // 0.005 mm, which is finer than any printer shows: one looser only by a hair takes Kerf minutes to enclose.
+    private static string Looser(Case c) => c.Value("modeling.patch-inexact", "deviation") is > 0 and <= 0.1 and var off
+        ? $" Or, if {Small(Math.Max(0.005, Math.Ceiling(off * 1.5 * 1000) / 1000))} mm off is near enough, give that as its Tolerance (under More options)." : "";
 
     // A figure to three places that count, however small.
     private static string Small(double x) => InWords.Figure(x, x >= 1 ? NumberValue.Format(Math.Round(x, 2)) : x.ToString(x < 1e-5 ? "0.#######" : "0.#####", CultureInfo.InvariantCulture));

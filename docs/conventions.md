@@ -10546,6 +10546,16 @@ close enclose a solid.**
   one would only make a patch that no longer closes. Past it, it is refused. The node always says how far off its edges it is, off its points, along how many
   edges it carries on and within what angle, and how far it rises past them. Past 0.001 mm, which only a loop of about 100 mm or more allows (one 85 mm across did), it warns
   (`swarf.patch-off`). It carries on to within 0.1°.
+  *Changed* (*proposed*, 24 December 2026, step 29 of docs/kerf-features.md): **a looser bound can be given,** as **Tolerance** under More options, for a loop
+  that is refused at Kerf's own. Kerf's own refusals don't mention it, and it is often the way through (Kerf's issue 165), so Swarf's refusal says it, with a figure,
+  where the nearest patch came within 0.1 mm. What it costs is said beside it and by the node (how far off, and `swarf.patch-off` past 0.001 mm). More than a hundredth of
+  the loop's size is refused (`swarf.patch-tolerance-loose`), as a slip. Left out, nothing changes, and a file without it opens as before.
+  A looser patch does close (what was said above was wrong): a box's four top edges raised 5 mm in the middle are refused at Kerf's own, and at 0.005 mm the box encloses
+  as a valid solid, its edges within 0.0033 mm.
+  **No other operation has one,** because none was found where it helps. Kerf also
+  takes a tolerance for a Shell and a Thicken; five shells of lofts and three thickenings were each made at seven tolerances from 0.000001 to 0.05 mm: none refused at Kerf's own was made at another, the gaps a Shell
+  leaves (Kerf's issue 162) stayed as they were, and a looser one only made the edges of a Thicken worse. A Loft's changes only the curves within it. An input that
+  does nothing a maker can see is one more thing to read.
 - **What it rises is the surface's, not its edges'.** It is measured by the boxes Kerf works out exactly, straight out from the loop, so a wave or a crest of an
   edge is never read as a rise. A patch that goes more than half way round has no one way straight out from it, and the node says that instead.
 - **It faces up;** else towards +X, else +Y; where it carries on faces, the way they do; and where it is a wall that goes more than half way round, as a C-shaped one does, outwards,
