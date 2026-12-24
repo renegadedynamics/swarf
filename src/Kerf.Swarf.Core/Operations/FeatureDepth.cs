@@ -1277,11 +1277,13 @@ public static class FeatureDepth
         (curved, freeForm) = (false, false);
         var straight = new System.Collections.Generic.List<bool>();
         var free = new System.Collections.Generic.List<bool>();
-        var ends = new System.Collections.Generic.List<(Point3D At, Vector3D Tangent)>();
+        var ends = new System.Collections.Generic.List<(Point3D At, Vector3D Tangent, Vertex Corner)>();
         foreach (var e in loop.Edges())
         {
-            ends.Add((e.PositionAt(0), e.TangentAt(0.0)));
-            ends.Add((e.PositionAt(1), e.TangentAt(1.0)));
+            Vertex Of(Point3D at) => (e.FirstVertex.Point - at).Magnitude <= (e.LastVertex.Point - at).Magnitude ? e.FirstVertex : e.LastVertex;
+            var (from, to) = (e.PositionAt(0), e.PositionAt(1));
+            ends.Add((from, e.TangentAt(0.0), Of(from)));
+            ends.Add((to, e.TangentAt(1.0), Of(to)));
             straight.Add(e.GeometryKind == GeometryKind.Line);
             straight.Add(e.GeometryKind == GeometryKind.Line);
             free.Add(e.GeometryKind is not GeometryKind.Line and not GeometryKind.Circle);
@@ -1297,20 +1299,23 @@ public static class FeatureDepth
                 continue;
             }
 
-            for (var n = m + 1; n < ends.Count; n++)
+            // Two sides meet at the vertex they share, however far short of it each stops: Kerf's offset of a letter leaves up to 6e-6 mm
+            // between them at a corner of a few hundredths of a degree (0.13.0). Failing that, where their ends are at one place.
+            var n = Enumerable.Range(m + 1, ends.Count - m - 1).Where(k => !seen[k])
+                .OrderBy(k => ends[m].Corner.IsSame(ends[k].Corner) ? 0 : 1).FirstOrDefault(k => ends[m].Corner.IsSame(ends[k].Corner) || (ends[m].At - ends[k].At).Magnitude < 1e-6, -1);
+            if (n < 0)
             {
-                if (!seen[n] && (ends[m].At - ends[n].At).Magnitude < 1e-6)
-                {
-                    (seen[m], seen[n]) = (true, true);
-                    if (ends[m].Tangent.Cross(ends[n].Tangent).Magnitude > 1e-4)
-                    {
-                        corners++;
-                        curved |= !straight[m] || !straight[n];
-                        freeForm |= free[m] || free[n];
-                    }
+                continue;
+            }
 
-                    break;
-                }
+            (seen[m], seen[n]) = (true, true);
+            // Where they stop short, a turn as slight as 2e-4 may be the offset's own: a round run into a spline it only approximates.
+            var turn = (ends[m].At - ends[n].At).Magnitude < 1e-6 ? 1e-4 : 5e-4;
+            if (ends[m].Tangent.Cross(ends[n].Tangent).Magnitude > turn)
+            {
+                corners++;
+                curved |= !straight[m] || !straight[n];
+                freeForm |= free[m] || free[n];
             }
         }
 
@@ -3150,23 +3155,24 @@ public static class FeatureDepth
             return found.Check == Check.Closes && (gone || meet) ? found : null;
         }
 
-        // Where an edge shrinks to nothing or a gap closes: the shortest edge just before.
-        System.Collections.Generic.IReadOnlyList<Edge> Before()
+        // Where an edge shrinks to nothing or a gap closes: the shortest edge just before that was longer half-way there. Kerf joins two sides
+        // at a slight corner by a line a thousandth as long as they have moved, which grows, and is nothing of the profile's.
+        System.Collections.Generic.IReadOnlyList<Edge> EdgesAt(double moved)
         {
             if (!manner.Usual)
             {
-                Moved(faces, fits, taper, manner, quick: true, out _, out var loops);
+                Moved(faces, moved, taper, manner, quick: true, out _, out var loops);
                 return [.. loops.SelectMany(l => l.Edges())];
             }
 
-            return Asked(Offset(faces, taper > 0 ? -fits : fits, new ModelOffsetOptions { Join = JoinKind.Intersection })).TryGetValue(out var offset) ? [.. offset.Edges()] : [];
+            return Asked(Offset(faces, taper > 0 ? -moved : moved, new ModelOffsetOptions { Join = JoinKind.Intersection })).TryGetValue(out var offset) ? [.. offset.Edges()] : [];
         }
 
         var place = "";
-        if (outline is { Check: Check.ChangesShape, Uncertain: false } && fits > 0 && Before() is { Count: > 0 } before)
+        if (outline is { Check: Check.ChangesShape, Uncertain: false } && fits > 0 && EdgesAt(fits) is { Count: > 0 } before && EdgesAt(fits / 2) is { Count: > 0 } halfway &&
+            before.OrderBy(e => e.Length).Take(12).Where(e => halfway.MinBy(h => (h.Center() - e.Center()).Magnitude).Length > e.Length).Select(e => e.Center()).Take(1).ToList() is [var shrinking])
         {
-            var shortest = before.OrderBy(e => e.Length).First().Center();
-            place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)}) mm,";
+            place = $" near ({F(shrinking.X)}, {F(shrinking.Y)}, {F(shrinking.Z)}) mm,";
         }
 
         // The advised figures, rounded down, each confirmed by one build; one not confirmed is left out.

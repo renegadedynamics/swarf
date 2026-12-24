@@ -9797,7 +9797,10 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   nothing to warn of (X at 1°: 12.773235261700963 mm³ by the formula, Kerf's 12.773235261700968), and the X at 30°
   over 1 mm is refused as part of the profile closing 0.58 mm along, advising 18.63°, where it was refused as Kerf
   couldn't build it with nothing to advise. `swarf.taper-unchecked` stays only where neither Kerf's offset nor this
-  can be made. *Changed* (ellipses and
+  can be made. *Changed* (*proposed*, 24 December 2026): **a corner is where two sides share a vertex**, however far short of
+  it each stops, not only where their ends are within 1e-6 mm. Kerf 0.13.0 offsets most letters 0.12.1 couldn't, and leaves up to
+  6e-6 mm between two sides that meet at a few hundredths of a degree (a turn under 5e-4 there may be the offset's own, and isn't counted); by place alone that corner was missed, and a sound short
+  taper of a y refused with `swarf.taper-closes`. So fewer letters (the A, for one) carry `swarf.taper-unchecked`. *Changed* (ellipses and
   splines, after their review, 22 November 2026; *proposed*; *settled* by use, owner, 6 December 2026): **the guard applies to lofted sides too**, wherever the
   outline can be offset all the way along, by the adaptive rule above (its own error known, `swarf.taper-unchecked`
   past it): the loft of a free-form side is inexact where it meets another side at a corner (a spline arch over its
