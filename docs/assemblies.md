@@ -42,7 +42,7 @@ The field has settled on joints with set freedoms, which is what's agreed.
 
 ## Step 16 as built
 
-*Built 23 December 2026, for 0.13.0 (C33, proposed). Where this plan said otherwise, this is what is so:*
+*Built 23 December 2026, for 0.13.0 (C33, settled 24 December 2026). Where this plan said otherwise, this is what is so:*
 
 - **A part takes a solid or a mesh, not a sketch.** Two sheets for a laser would need a sketch as a part, and that waits for someone to
   want it.
@@ -53,7 +53,7 @@ The field has settled on joints with set freedoms, which is what's agreed.
 
 ## Step 18 as built, but for exploding
 
-*Built 23 December 2026, for 0.13.0 (C33, proposed):*
+*Built 23 December 2026, for 0.13.0 (C33, settled 24 December 2026):*
 
 - **Parts that overlap** are a warning on the assembly, naming both and the volume they share. The answer to whether two overlap is the one Check
   fit gives, from the same code (`Clashes`, `MeshMeeting`).
@@ -63,7 +63,7 @@ The field has settled on joints with set freedoms, which is what's agreed.
 
 ## Step 17, its first half as built: joint frames
 
-*Built 23 December 2026, for 0.13.0 (C34, proposed). Where this plan said otherwise:*
+*Built 23 December 2026, for 0.13.0 (C34, settled 24 December 2026). Where this plan said otherwise:*
 
 - **A frame is a node of its own,** beside the parts, so two joints can share one and it can be named, looked at and mended by itself.
 - **A corner is an edge's end.** Picking a vertex isn't kept: no selector is of one.

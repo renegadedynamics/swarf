@@ -123,8 +123,8 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*settled*, owner, 1 December 2026; *proposed* 23 November 2026) | C15, C30 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 | (new) | A pattern's **Meant to overlap** (`overlap`, off by default, under More options): its copies are meant to **overlap** each other, so `swarf.copies-overlap` says nothing; the warning's button, **They're meant to overlap**, switches it on. "Overlap", the fit check's word for bodies that share volume; not "intersect" or "cross" (the owner's ruling, 24 November 2026, draft 33) | C22 |
-| (new) | A part's **Meant to overlap** (`overlaps`): the names of the parts it is meant to overlap, as a pattern's copies are. An assembly's **Overlaps**, in the inspector. "Overlap" again, never "clash" or "interference" where a maker reads it; the palette finds those words (*proposed*, 23 December 2026) | C33 |
-| (new) | A **Bill of materials** (`asm.bom`): an assembly's parts counted by **kind** (one shape, called the same, in one colour). Not "parts list" or "BOM", which the palette finds (*proposed*, 23 December 2026) | C33 |
+| (new) | A part's **Meant to overlap** (`overlaps`): the names of the parts it is meant to overlap, as a pattern's copies are. An assembly's **Overlaps**, in the inspector. "Overlap" again, never "clash" or "interference" where a maker reads it; the palette finds those words (*settled*, owner, 24 December 2026) | C33 |
+| (new) | A **Bill of materials** (`asm.bom`): an assembly's parts counted by **kind** (one shape, called the same, in one colour). Not "parts list" or "BOM", which the palette finds (*settled*, owner, 24 December 2026) | C33 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -7619,7 +7619,7 @@ translation of it.
 - *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
   blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own. *Changed* (*settled*, owner, 6 December 2026, the conventions triage's choice 9 (b), with his note on languages the same day; not yet built, and done last before 1.0 as above): **a string missing from a language is shown in English, never blank, and a release build fails on any string missing**, where a list would let one ship. **The language follows the system's**, and can be changed on its own. **Kerf's messages are in the language Swarf runs in:** Swarf hands its language to Kerf, so Kerf never takes one from the machine (Kerf's own rule, 24 November 2026), and Swarf's English is British, so Kerf's messages in Swarf are in British English too. **Kerf and Swarf support the same languages**, English and the ten above: a release check fails where either supports a language the other doesn't, or Kerf lacks a string Swarf can show. Kerf's half is done last before 1.0, beside Swarf's.
 
-**C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Proposed* (23 December 2026,
+**C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Settled* (owner, 24 December 2026; *proposed* 23 December 2026,
 `feat/assembly-node`, step 16 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
 - **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`), their joint frames (C34) and joints (C35), and numbers, and nothing
@@ -7660,7 +7660,7 @@ translation of it.
   holding one isn't exported (`swarf.export-assembly-in-list`). The C# builds Kerf's `Assembly`.
 - **The print checks refuse an assembly** (`swarf.print-assembly`): its parts are printed apart. **Check fit** takes its parts as bodies, by name.
 - **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice.
-- **Parts that overlap are a warning on the assembly** (`swarf.parts-overlap`; *proposed*, 23 December 2026, step 18), naming both and the volume they share. Touching isn't
+- **Parts that overlap are a warning on the assembly** (`swarf.parts-overlap`; *settled*, owner, 24 December 2026, step 18), naming both and the volume they share. Touching isn't
   overlapping. Whether two overlap is Check fit's answer, from the same code, the least volume that counts included; a sweep of cases holds the two
   together (`ClashTests`). A pair it can't judge is said (`swarf.overlap-unchecked`), and never taken as clear. An excused pair is said too where it couldn't be checked at all (a mesh that
   isn't closed, an error, meshes too fine), but not where the only doubt is how near two surfaces lie, as a mesh peg in a hole of its own size: that they may overlap is what was said of it. One shape twice in one
@@ -7668,7 +7668,7 @@ translation of it.
   triangles as a sum (`MeshMeeting`), by how often each goes round a place, and never from which triangles cross, so shared planes, turns and pieces that overlap are no special
   case. A mesh is first drawn in by its file's rounding (10⁻⁷ of its size), and a solid's curved faces are moved in and out by as much as their triangles may be off them: an overlap
   is said only where they share space at the least, and clear only where they share none at the most; between the two it is `swarf.overlap-unchecked`. A volume that hangs on the
-  meshing is "about", and one that can't be told isn't given. **How far a face's triangles may be off it is measured, never taken from the tolerance they were asked for** (*proposed*, 24 December 2026,
+  meshing is "about", and one that can't be told isn't given. **How far a face's triangles may be off it is measured, never taken from the tolerance they were asked for** (*settled*, owner, 24 December 2026,
   Kerf 0.13.0): Kerf meshes some faces further off than it was asked to, 0.1 mm for the inner wall of a hollowed loft, and doesn't always say so. Each corner, and the middle of each side and of each
   triangle, is held against the face itself; the most found and a quarter more is that face's, and never less than 0.011 mm. A doubt says the figure, of the faces that
   come that near and not of the worst in the solid. A solid with a face more than 0.25 mm off is meshed once more, finer (0.002 mm); one still so, or that can't be measured, leaves a pair unchecked, but only
@@ -7678,27 +7678,27 @@ translation of it.
   is held to the flat face. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
   lies inside a closed piece of it, overlaps; one that goes round any of the other part, by a quarter of the view from there or more, leaves it unknown. The work allowed counts what is looked through
   as well as the triangles compared, so meshes too fine to compare are said to be, and don't take minutes. A 3MF's bodies are one part. Random sweeps hold it to answers worked out another way (`MeshMeetingTests`). Eight pairs are said one by one, and the rest in one line.
-- **An overlap is excused by name** (*proposed*, 23 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
+- **An overlap is excused by name** (*settled*, owner, 24 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
   two may name the other. It excuses that pair alone. Names, as the owner agreed ("excused by name"), and not references, so a rename isn't followed: an
   excuse naming no part, a part with no name of its own, a name two parts have (capitals aside), itself, or a part it doesn't overlap is a warning (`swarf.overlap-excuse`), and one naming a part that is
   suppressed waits for it.
-- **With assemblies inside** (C36; *proposed*, 24 December 2026) every shape is compared, by its whole way, but two in one inner assembly aren't compared again outside it: they don't move against each other there,
+- **With assemblies inside** (C36; *settled*, owner, 24 December 2026) every shape is compared, by its whole way, but two in one inner assembly aren't compared again outside it: they don't move against each other there,
   and that assembly has said what it found, meant or not. Meant to overlap takes a shape's way (`left hinge.pin`), or the name of a part that places an assembly, for every shape in it; what it says counts for all
   the part that has it places. One naming a shape in its own assembly is told to say it there. A bill counts every shape inside.
-- **An assembly is there as soon as its parts are placed, and what overlaps follows** (*proposed*, 24 December 2026). A run works out everything else first, the assembly saying that overlaps are still
+- **An assembly is there as soon as its parts are placed, and what overlaps follows** (*settled*, owner, 24 December 2026). A run works out everything else first, the assembly saying that overlaps are still
   being looked for (`AssemblyValue.Checking`; the inspector's **Overlaps** says "still looking for any", once that has taken a quarter of a second), and then those not known already (`Evaluator.WithOverlaps`).
   So an edit or a drag shows at once, with the rest of the assembly round it. What a run gives when it is done is never still looking, and an export, Check fit, the print checks and an assistant wait for that.
   A newer edit stops the looking.
 - **Only what changed is worked out again:** boxes first, then each pair that is left, kept by its two shapes and where one stands from the other, so moving
   the whole assembly, or a part elsewhere in it, asks nothing again.
-- **A bill of materials** (`asm.bom`; *proposed*, 23 December 2026) counts **as one kind the parts that place the same shape, called the same, in the same colour**, however each is
+- **A bill of materials** (`asm.bom`; *settled*, owner, 24 December 2026) counts **as one kind the parts that place the same shape, called the same, in the same colour**, however each is
   turned. A mirrored copy is a shape of its own, so another kind; so is a second drawing of the same thing. What it can't be sure of it says: kinds of one volume and
   size that differ in more than colour, even where they share one result (`swarf.bom-alike`, a note), parts left out as suppressed (`swarf.bom-left-out`, a note), one shape twice in one place (`swarf.bom-twice`), a volume or size not known
   (`swarf.bom-unknown`), and nothing to count (`swarf.bom-empty`). It gives no shape, so the assembly before it is still the model.
 - **Its CSV** is UTF-8 with a mark at its start (Excel reads it wrongly without), a comma between cells and a full stop in numbers whatever the computer's language, with the
   document's units in the headings. A cell a spreadsheet would run as a formula (one that starts with =, +, - or @) has an apostrophe put before it.
 
-**C34. A joint holds a part by a frame, and nothing of how the part was made shows in it.** *Proposed* (23 December 2026,
+**C34. A joint holds a part by a frame, and nothing of how the part was made shows in it.** *Settled* (owner, 24 December 2026; *proposed* 23 December 2026,
 `feat/joint-frames`, the first half of step 17 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
 - **A Joint frame** (`asm.frame`) is a node in an assembly's block, beside its parts: an origin, a Z it points along, and an X that a turn is
