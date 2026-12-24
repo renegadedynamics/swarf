@@ -574,7 +574,7 @@ public static class Choose
         var bound = rule?.Bound(selector.Of);
         var changed = Equals(bound, selector.Steps) && (rule is null || Equals(expect, selector.Expect))
             ? s
-            : Edited(s, c.Node, c.Parameter, Selectors.Make(selector.Selects, bound, selector.Of, expect));
+            : Edited(s, c.Node, c.Parameter, Selectors.Make(selector.Selects, bound, selector.Of, expect), picks.Count > 0 && picks.SetEquals(c.Began) ? c.Points : null);
         var edited = !ReferenceEquals(changed.Graph, s.Graph);
         var stepped = c.Changed || edited;
         if (edited && c.Changed)
@@ -636,9 +636,11 @@ public static class Choose
 
     // The selector written as an edit, made out of choosing (an edit made while choosing would otherwise be taken for
     // one of the node's other inputs, Commands.Edit's AfterEdit); Rule puts choosing back.
-    // An axis's way is said anew of what is chosen (AxisWays), as any pick of one says it.
-    private static AppState Edited(AppState s, NodeId node, string? parameter, Selector selector) =>
-        Commands.Edit(s with { Choosing = null }, s.Graph.Replace(AxisWays.PickedAnew(Selectors.With(s.Graph[node], parameter, selector)!, parameter)));
+    // An axis's way is said anew of what is chosen (AxisWays), as any pick of one says it: but for the very edge or face choosing
+    // began with, picked back or found by another rule, whose way (`points`) comes back with it, so the part never jumps.
+    private static AppState Edited(AppState s, NodeId node, string? parameter, Selector selector, Argument? points) =>
+        Commands.Edit(s with { Choosing = null }, s.Graph.Replace(Selectors.With(s.Graph[node], parameter, selector)! is var with && points is not null
+            ? AxisWays.Pointing(with, parameter, points) : AxisWays.PickedAnew(with, parameter)));
 
     /// <summary>
     /// Finding the rule for the picks failed, unexpectedly (a fault in Swarf): the picks are kept by number, which warns,
@@ -763,7 +765,15 @@ public static class Choose
         }
 
         var back = Selectors.With(place.Node, c.Parameter, was)!;
-        return Commands.Edit(left, s.Graph.Replace(c.Points is { } points ? AxisWays.Pointing(back, c.Parameter, points) : AxisWays.PickedAnew(back, c.Parameter)));
+        if (c.Points is { } points)
+        {
+            return Commands.Edit(left, s.Graph.Replace(AxisWays.Pointing(back, c.Parameter, points)));
+        }
+
+        // Found with no way said (a file written by hand): put back so, not given one by a choice that was cancelled.
+        var restored = Commands.Edit(left, s.Graph.Replace(AxisWays.PickedAnew(back, c.Parameter)));
+        return restored.Graph.Find(c.Node)?.Node is { } filled && AxisWays.PickedAnew(filled, c.Parameter) is var bare && !ReferenceEquals(bare, filled)
+            ? restored with { Graph = restored.Graph.Replace(bare), WaysOwed = s.WaysOwed } : restored;
     }
 
     /// <summary>Inside a loop or a function, the words that say which instance a choice's rule is remembered for, as the

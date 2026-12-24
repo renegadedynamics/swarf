@@ -285,6 +285,13 @@ public sealed record AppState
     /// </summary>
     public IReadOnlyDictionary<SelectorPlace, Value> Selections { get; init; } = new Dictionary<SelectorPlace, Value>();
 
+    /// <summary>
+    /// The inputs an edit gave an edge or a face for an axis before it was known which way that ran (an edge of a function's
+    /// input, of a shape still being worked out), each with what it was given: the way is written in when it is known
+    /// (<see cref="AxisWays.Known"/>). Not saved: a file that says no way is refused, as nothing tells it from one written by hand.
+    /// </summary>
+    public IReadOnlyDictionary<(NodeId Node, string Input), Argument> WaysOwed { get; init; } = new Dictionary<(NodeId, string), Argument>();
+
     /// <summary>What the selector written at a place gave, or null while it isn't worked out, or the results are
     /// another graph's.</summary>
     public Value? SelectionAt(SelectorPlace place) =>

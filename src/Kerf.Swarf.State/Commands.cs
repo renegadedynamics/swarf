@@ -140,7 +140,7 @@ public static partial class Commands
         // instance seen is the same; each way is checked against the graph as it now stands).
         // Before any of that, an edge or a face the edit gives where an axis goes is written in with the way it runs (AxisWays), so
         // its selector is where it will stay.
-        graph = AxisWays.Filled(s, graph, Registry.Default);
+        (graph, var owed) = AxisWays.Edited(s, graph, Registry.Default);
         // First, what each node remembers of its own rule (Takings): there, and afresh where its own inputs were chosen anew.
         graph = Takings.Kept(s.Graph, graph, Registry.Default, Takings.Gave(s));
         graph = Cases.Kept(graph, shown: s.ShownInstances);
@@ -176,6 +176,7 @@ public static partial class Commands
         return s with
         {
             Graph = graph,
+            WaysOwed = owed,
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
             // The selection kept, what is gone dropped (Selecting.Kept); a command that selects another node selects it alone.
             Selection = select is null || select == s.Selected ? Kept(graph, s.Selection, editing) : NodeSelection.Of(Keep(graph, select, editing)),
@@ -1344,7 +1345,9 @@ public static partial class Commands
     /// <summary>Sets one of a node's arguments (null removes it, so the parameter's default or a "missing" error shows).
     /// Given the registry, choosing to join, cut or intersect fills in a missing target as a new node would, in the same
     /// step.</summary>
-    public static AppState SetArgument(AppState s, NodeId id, string parameter, Argument? argument, Registry? registry = null)
+    /// <param name="pickedAnew">Whether this gives an edge or a face afresh, as a pick does: the way kept beside it
+    /// (<see cref="BuiltIn.WayBeside"/>) was the old one's, and is said anew of what is given now.</param>
+    public static AppState SetArgument(AppState s, NodeId id, string parameter, Argument? argument, Registry? registry = null, bool pickedAnew = false)
     {
         if (s.Graph.Find(id) is not { } place)
         {
@@ -1392,11 +1395,16 @@ public static partial class Commands
 
         var changed = argument is null
             ? node with { Arguments = node.Arguments.Remove(parameter) }
-            : node.WithArgument(parameter, argument);
+            : Given(node, parameter, argument, pickedAnew);
         var graph = s.Graph.Replace(changed);
         // A node the new input refers to is named if the row must name it (D1 of docs/format-4.md), in this step.
         return Edit(s, Names.OnDemand(registry is null ? graph : WithTarget(graph, registry, id, keepResult: true), registry ?? Registry.Default));
     }
+
+    // A node given an argument; the way kept beside an edge or a face let go where another is given in its place.
+    private static Node Given(Node node, string parameter, Argument argument, bool pickedAnew) =>
+        (pickedAnew && BuiltIn.WayBeside(node.Operation, parameter) is not null && !Selectors.SameButRemembered(argument, node.Arguments.GetValueOrDefault(parameter))
+            ? AxisWays.PickedAnew(node, parameter) : node).WithArgument(parameter, argument);
 
     // ----- Joining, cutting or intersecting (Extrude and Revolve: owner, 16 November 2026)
 
@@ -1572,7 +1580,7 @@ public static partial class Commands
 
     /// <summary>Points an argument at another node it can see, naming that node first if it has no name (C7: a reference
     /// shows the name), in one undo step.</summary>
-    public static AppState Reference(AppState s, Registry registry, NodeId id, string parameter, NodeId target, IReadOnlyList<PathStep>? path = null)
+    public static AppState Reference(AppState s, Registry registry, NodeId id, string parameter, NodeId target, IReadOnlyList<PathStep>? path = null, bool pickedAnew = false)
     {
         if (s.Graph.Find(id) is null || s.Graph.Find(target) is null || !Tree.Visible(s.Graph, id).Any(v => v.Node.Id == target))
         {
@@ -1582,7 +1590,7 @@ public static partial class Commands
         // The target is named if the node's row will have to name it (Names.OnDemand): always for a path into it, and
         // for a plain reference unless it is the node before, in an input the rail shows.
         Argument reference = path is { Count: > 0 } ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target);
-        var node = s.Graph[id].WithArgument(parameter, reference);
+        var node = Given(s.Graph[id], parameter, reference, pickedAnew);
         return Edit(s, Names.OnDemand(s.Graph.Replace(node), registry));
     }
 

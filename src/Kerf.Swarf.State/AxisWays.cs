@@ -12,8 +12,10 @@ namespace Kerf.Swarf.State;
 /// <para>
 /// Points is filled in the edit that picks the edge or the face (<see cref="Filled"/>, which every edit goes through, whoever
 /// makes it): the way the line runs there and then, up, else towards +X, else +Y. It is kept when the model changes and when the
-/// rule that finds the edge does; picking again says it anew. Where the shape isn't worked out yet, nothing is filled in, and the
-/// axis is refused, saying which ways there are. Place against's Axes in line turns a part by two round faces' axes, and keeps the way
+/// rule that finds the edge does; picking again says it anew. Where the shape isn't worked out yet, a pick's own memory of the
+/// edge says it; and where nothing does (an edge of a function's input), the way is owed, and written in as soon as the edge is
+/// known (<see cref="Known"/>), so a maker is never refused what they had no way to say. An axis a file came with that says no way
+/// is refused, saying which ways there are. Place against's Axes in line turns a part by two round faces' axes, and keeps the way
 /// of each the same, in two choices of its own.
 /// </para>
 /// </summary>
@@ -46,8 +48,13 @@ public static class AxisWays
     /// The graph an edit made of a state's, with the way of each edge and face it gives where an axis goes written in beside it.
     /// Only what the edit gave: one a file came with is left as it is, refused, until the maker says.
     /// </summary>
-    public static Graph Filled(AppState s, Graph after, Registry registry)
+    public static Graph Filled(AppState s, Graph after, Registry registry) => Edited(s, after, registry).Graph;
+
+    /// <summary>The same, and what is owed a way after it (<see cref="AppState.WaysOwed"/>): each axis the edit gave an edge or a face
+    /// that isn't known yet, beside those owed before. None is taken away: an undo may bring one back.</summary>
+    public static (Graph Graph, IReadOnlyDictionary<(NodeId Node, string Input), Argument> Owed) Edited(AppState s, Graph after, Registry registry)
     {
+        var owed = new Dictionary<(NodeId, string), Argument>();
         var changed = new List<Node>();
         foreach (var node in after.EveryNode())
         {
@@ -61,10 +68,16 @@ public static class AxisWays
             foreach (var (input, given) in node.Arguments)
             {
                 if (BuiltIn.WayBeside(node.Operation, input) is { } points && !node.Arguments.ContainsKey(points) && Asked(node) &&
-                    !(was is not null && Asked(was) && !was.Arguments.ContainsKey(points) && was.Arguments.GetValueOrDefault(input) is { } before && Selectors.SameButRemembered(given, before)) &&
-                    Picked(s, node.Id, given) is { } way)
+                    !(was is not null && Asked(was) && !was.Arguments.ContainsKey(points) && was.Arguments.GetValueOrDefault(input) is { } before && Selectors.SameButRemembered(given, before)))
                 {
-                    arguments = arguments.SetItem(points, Way(way));
+                    if (Picked(s, node.Id, given) is { } way)
+                    {
+                        arguments = arguments.SetItem(points, Way(way));
+                    }
+                    else
+                    {
+                        owed[(node.Id, input)] = given;
+                    }
                 }
             }
 
@@ -74,9 +87,13 @@ public static class AxisWays
                 {
                     if (node.Arguments.TryGetValue(p.Name, out var given) &&
                         !(was?.Arguments.GetValueOrDefault(p.Name) is { } before && Selectors.SameButRemembered(given, before)) &&
-                        Said(s, after, registry, node.Id, given) is var now && !ReferenceEquals(now, given))
+                        Said(s, after, registry, node.Id, given) is var now)
                     {
-                        arguments = arguments.SetItem(p.Name, now);
+                        arguments = ReferenceEquals(now, given) ? arguments : arguments.SetItem(p.Name, now);
+                        if (Inner(now) is Call and var inner && Taken(inner) is (_, null) || now is NodeReference or PathReference or Input or LoopVariable && Chains.Gives(after, registry, node.Id, now) is not ValueKind.Axis)
+                        {
+                            owed[(node.Id, p.Name)] = now;
+                        }
                     }
                 }
             }
@@ -87,8 +104,92 @@ public static class AxisWays
             }
         }
 
-        return changed.Count == 0 ? after : after.ReplaceAll(changed);
+        return (changed.Count == 0 ? after : after.ReplaceAll(changed),
+                owed.Count == 0 ? s.WaysOwed : new Dictionary<(NodeId, string), Argument>([.. s.WaysOwed.Where(o => !owed.ContainsKey(o.Key)), .. owed]));
     }
+
+    /// <summary>
+    /// A state whose results have just come, with the way of each edge and face it is owed (<see cref="AppState.WaysOwed"/>) written
+    /// in where it is now known: a part of the edit that gave them, so no undo step, and in each graph of the history that holds one,
+    /// as a selector's memory is filled (<see cref="Selectors.Filled(AppState, Func{Graph, Graph})"/>). The results shown stay those of
+    /// the graph as it was, and it is worked out again. The same state if nothing owed is known.
+    /// </summary>
+    public static AppState Known(AppState s, Registry registry)
+    {
+        if (s.WaysOwed.Count == 0 || s.Stale || !ReferenceEquals(s.ResultsOf, s.Graph))
+        {
+            return s;
+        }
+
+        var known = new Dictionary<(NodeId Node, string Input), (Argument Owed, Func<Node, Node> Fill)>();
+        foreach (var ((id, input), argument) in s.WaysOwed)
+        {
+            if (s.Graph.Find(id)?.Node is not { } node || !Selectors.SameButRemembered(node.Arguments.GetValueOrDefault(input), argument))
+            {
+                continue;
+            }
+
+            if (BuiltIn.WayBeside(node.Operation, input) is { } points)
+            {
+                if (!node.Arguments.ContainsKey(points) && Asked(node) && Picked(s, id, node.Arguments[input]) is { } way)
+                {
+                    known[(id, input)] = (argument, n => n.Arguments.ContainsKey(points) ? n : n.WithArgument(points, Way(way)));
+                }
+            }
+            else if (node.Arguments[input] is var bare && Said(s, s.Graph, registry, id, bare) is var said && !ReferenceEquals(said, bare) && Taken(Inner(said)) is (_, { } its))
+            {
+                known[(id, input)] = (argument, n => Pointing(n, input, its));
+            }
+        }
+
+        if (known.Count == 0)
+        {
+            return s;
+        }
+
+        var filled = Selectors.Filled(s, graph =>
+        {
+            foreach (var ((id, input), (owed, fill)) in known)
+            {
+                if (graph.Find(id)?.Node is { } node && Selectors.SameButRemembered(node.Arguments.GetValueOrDefault(input), owed))
+                {
+                    graph = graph.Replace(fill(node));
+                }
+            }
+
+            return graph;
+        });
+        return filled with { ResultsOf = s.ResultsOf, Settled = s.Settled, Evaluating = true };
+    }
+
+    /// <summary>
+    /// A state whose edit gave an input the edge or the face it already had, with nothing said of its way: given again is picked again,
+    /// so the way is written in, or owed. The same state for any other.
+    /// </summary>
+    public static AppState GivenAgain(AppState s, NodeId id, string parameter)
+    {
+        if (s.Graph.Find(id)?.Node is not { } node || node.Arguments.GetValueOrDefault(parameter) is not { } given ||
+            Commands.OperationOf(s.Graph, Registry.Default, node.Operation)?.Parameter(parameter) is not { } p)
+        {
+            return s;
+        }
+
+        var from = BuiltIn.WayBeside(node.Operation, parameter) is { } beside ? !node.Arguments.ContainsKey(beside) && Asked(node) ? given : null
+            : p.Kind != ValueKind.Axis ? null
+            : Inner(given) is var inner && Taken(inner) is var (taken, points) ? points is null ? taken : null
+            : Bare(s, id, inner) is null ? null : inner;
+        return from is null ? s
+            : Picked(s, id, from) is { } way ? Point(s, id, parameter, way)
+            : s with { WaysOwed = new Dictionary<(NodeId, string), Argument>(s.WaysOwed) { [(id, parameter)] = given } };
+    }
+
+    // The axis itself where one is moved to go through a point, whose way is the same; the argument itself for any other.
+    private static Argument? Inner(Argument? argument) =>
+        argument is Call { Operation: PlaneArguments.AxisThrough } c && c.Arguments.GetValueOrDefault("axis") is { } axis ? axis : argument;
+
+    // An argument with the axis in it (Inner) another.
+    private static Argument Outer(Argument was, Argument axis) =>
+        was is Call { Operation: PlaneArguments.AxisThrough } c && c.Arguments.ContainsKey("axis") ? c with { Arguments = c.Arguments.SetItem("axis", axis) } : axis;
 
     // Whether the way of the faces a node is given is asked at all: of Place against's, for Axes in line alone.
     private static bool Asked(Node node) =>
@@ -117,7 +218,9 @@ public static class AxisWays
     /// has worked that out already or it is only now being written, or what a node gives. Null where it isn't known.
     /// </summary>
     public static string? Picked(AppState s, NodeId node, Argument from) =>
-        Planes.PickedWay(Now(s, node, from) ?? (from is Selector { Steps: not null } selector ? Selected(s, node, selector) : null));
+        Planes.PickedWay(Now(s, node, from) ?? (from is Selector { Steps: not null } selector ? Selected(s, node, selector) : null)) ??
+        // Not worked out yet: a pick remembers the edge or the face as it was on the shape it was made on.
+        (from is Selector { Expect: { Count: 1 } then } && (then.Line ?? then.FrameNormal) is [var x, var y, var z] ? KeptWays.Picked(new Kerf.Geometry.Vector3D(x, y, z)) : null);
 
     /// <summary>The edges or the faces an axis is taken from, as they were last worked out; null where they aren't.</summary>
     public static Value? Now(AppState s, NodeId node, Argument from) => from is Selector selector ? Selectors.Selection(s, node, selector) : Given(s, node, from);
@@ -154,23 +257,24 @@ public static class AxisWays
     public static Node PickedAnew(Node node, string? parameter) =>
         parameter is null ? node
         : BuiltIn.WayBeside(node.Operation, parameter) is { } beside ? node with { Arguments = node.Arguments.Remove(beside) }
-        : node.Arguments.GetValueOrDefault(parameter) is Call c && Taken(c) is not null ? node.WithArgument(parameter, c with { Arguments = c.Arguments.Remove(BuiltIn.AxisPoints) })
+        : node.Arguments.GetValueOrDefault(parameter) is { } given && Inner(given) is Call c && Taken(c) is not null ? node.WithArgument(parameter, Outer(given, c with { Arguments = c.Arguments.Remove(BuiltIn.AxisPoints) }))
         : node;
 
     /// <summary>What says which way the axis in one of a node's inputs points: its Points; null where it has none.</summary>
     public static Argument? PointsOf(Node node, string? parameter) =>
         parameter is null ? null
         : BuiltIn.WayBeside(node.Operation, parameter) is { } beside ? node.Arguments.GetValueOrDefault(beside)
-        : Taken(node.Arguments.GetValueOrDefault(parameter))?.Points;
+        : Taken(Inner(node.Arguments.GetValueOrDefault(parameter)))?.Points;
 
     /// <summary>A node with the axis in one of its inputs pointing a way, where it is taken from an edge or a face.</summary>
     public static Node Pointing(Node node, string? parameter, Argument points) =>
         parameter is null ? node
         : BuiltIn.WayBeside(node.Operation, parameter) is { } beside ? node.WithArgument(beside, points)
-        : node.Arguments.GetValueOrDefault(parameter) switch
+        : node.Arguments.GetValueOrDefault(parameter) is not { } given ? node
+        : Inner(given) switch
         {
-            Call c when Taken(c) is not null => node.WithArgument(parameter, c with { Arguments = c.Arguments.SetItem(BuiltIn.AxisPoints, points) }),
-            Selector selector => node.WithArgument(parameter, Written(selector.Selects == Selects.Edges, selector, points)),
+            Call c when Taken(c) is not null => node.WithArgument(parameter, Outer(given, c with { Arguments = c.Arguments.SetItem(BuiltIn.AxisPoints, points) })),
+            Selector selector => node.WithArgument(parameter, Outer(given, Written(selector.Selects == Selects.Edges, selector, points))),
             _ => node,
         };
 
@@ -181,7 +285,7 @@ public static class AxisWays
     /// </summary>
     public static (string Way, bool Turns)? Offered(AppState s, Node node, string parameter)
     {
-        var argument = node.Arguments.GetValueOrDefault(parameter);
+        var argument = Inner(node.Arguments.GetValueOrDefault(parameter));
         var taken = Taken(argument);
         var points = taken?.Points;
         if ((taken?.From ?? (Bare(s, node.Id, argument) is null ? null : argument)) is not { } from || points is not null && KeyOf(points) is null)
@@ -201,7 +305,16 @@ public static class AxisWays
             return s;
         }
 
-        var now = BuiltIn.AxisFrom(node.Operation) is null && node.Arguments.GetValueOrDefault(parameter) is { } bare && Bare(s, id, bare) is { } edge ? node.WithArgument(parameter, Written(edge, bare, Way(way))) : Pointing(node, parameter, Way(way));
+        var now = BuiltIn.WayBeside(node.Operation, parameter) is null && node.Arguments.GetValueOrDefault(parameter) is { } given && Inner(given) is { } bare && Bare(s, id, bare) is { } edge
+            ? node.WithArgument(parameter, Outer(given, Written(edge, bare, Way(way)))) : Pointing(node, parameter, Way(way));
+        // One remembered before a selection's line was (a file from before), and otherwise what it was: remembered with it, as the maker
+        // is saying which way it runs, and is not to be asked again.
+        if (Selectors.In(now, parameter) is { Expect: { Line: null } then } picked && Now(s, id, picked) switch { EdgesValue e => e.Now, FacesValue f => f.Now, _ => null } is { Line: { } line } selects &&
+            (then with { Line = line }).Equals(selects) && Selectors.With(now, parameter, Selectors.Make(picked.Selects, picked.Steps, picked.Of, selects)) is { } remembered)
+        {
+            now = remembered;
+        }
+
         return ReferenceEquals(now, node) ? s : Commands.Edit(s, s.Graph.Replace(now));
     }
 
