@@ -287,7 +287,9 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
     [InlineData(0.0998427, 0.0998431, "0.0998427", "0.0998431")]
     public void A_contradiction_always_reads_the_claim_over_Kerfs_figure(double found, double claimed, string foundSaid, string claimedSaid)
     {
-        Assert.Equal((foundSaid, claimedSaid), FitChecks.Ordered(found, claimed));
+        // The figures carry their lengths, for a document in inches: what is compared is how they read in mm.
+        var (first, second) = FitChecks.Ordered(found, claimed);
+        Assert.Equal((foundSaid, claimedSaid), (InWords.Plain(first), InWords.Plain(second)));
         var real = Searched with { Found = found };
         var pair = Assert.IsType<FitPair>(Said(FitChecks.Judged(new FitChecks.Aligned(0.0998676, 1e-8, claimed, null), real), flanks: real).Warned);
         Assert.Contains($"flanks {foundSaid} mm apart, but the proof through the aligned pair said they are at least {claimedSaid} mm apart, more than that", pair.Message, StringComparison.Ordinal);
