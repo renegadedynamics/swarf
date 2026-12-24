@@ -233,7 +233,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// <summary>One shape, with the others it's focused among; as it is when not focused, or the focus doesn't hold it.</summary>
     private static Shown? Focused(AppState s, Shown? shown)
     {
-        if (s.View.Focus is not { } among || shown is null || shown.IsWhole || WholeOf(s, among) is not { Items.Count: > 1 } whole ||
+        // One shape; or an assembly that is one part of the rest (C36).
+        if (s.View.Focus is not { } among || shown is null || shown.IsWhole && !(s.Selected == shown.Node && PartPicks.IsPart(s, shown.Node)) || WholeOf(s, among) is not { Items.Count: > 1 } whole ||
             !whole.Items.Any(i => i.Node == shown.Node))
         {
             return shown;
@@ -292,14 +293,19 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             case SurfaceValue surface:
                 // Said every time it is shown, as nothing about its look alone says it is no solid.
                 return new Shown(target.Id, surface.Shown, [], [], $"{label} is a surface, not a solid: it has no thickness and encloses nothing.");
-            case PlacedValue placed:
+            case PlacedValue { Inner: { } inner } when ShapesOf(s, target.Id) is { Count: > 0 } parts:
+                // An assembly in its place in another (C36): its parts, each still its own.
+                return Together(target.Id, parts, $"{label} is an assembly of {AssemblyValue.Count(inner.Every.Count)}, in its place as one. Select one of them to go on into it");
+            case PlacedValue { Placed: not AssemblyValue } placed:
                 return new Shown(target.Id, placed.Shown, [], [], null) { Placed = PartOf(s, target.Id) };
+            case JointFrameValue { Part: { } of, PartName: { } called } when s.ResultOf(of) is PlacedValue { Inner: not null } && ShapesOf(s, of) is { Count: > 0 } parts:
+                return Together(of, parts, $"{label} is a joint's frame on {called}, marked in the view; showing {Tree.Label(graph, of)}");
             case JointFrameValue { Part: { } on } when s.ResultOf(on) is PlacedValue { } held && s.Graph.Find(on) is not null:
                 // Marked on its part, where that is (Guides.Mark).
                 return new Shown(on, held.Shown, [], [], $"{label} is a joint's frame, marked in the view; showing {Tree.Label(graph, on)}, the part it is on.") { Placed = PartOf(s, on) };
             // Its two parts, each in its place, with the joint marked between them (Guides.Mark); the rest of the assembly is ghosted behind.
             case JointValue { Move.Part: { } moves, Against.Part: { } against } when PartOf(s, moves) is { } one && PartOf(s, against) is { } other:
-                return Together(target.Id, [.. new[] { other, one }.Select(p => new ShownItem(p.Node.Value, p.Node, p.Placed.Shown) { Part = p })],
+                return Together(target.Id, [.. new[] { other, one }.SelectMany(p => ShapesOf(s, p.Node))],
                     $"{label} is a joint, marked in the view; showing {one.Name} and {other.Name}, the parts it is between");
             case ListValue or GroupValue or AssemblyValue when Whole(s, target, value, label) is { } whole:
                 return whole;
@@ -440,7 +446,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         NodeId? refers = selector.Of switch
         {
             NodeReference r => Tree.Meant(s.Graph, node.Id, r.Node),
-            PathReference path when References.Resolve(s.Graph, path) is { Left.Count: 0 } reached => reached.Target,
+            PathReference path => References.Whole(s.Graph, path),
             _ => null,
         };
         if (refers is { } id && s.Graph.Find(id) is not null && Same(s.ResultOf(id), shape))
@@ -597,6 +603,13 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         s.Graph.Find(id) is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.Assembly && s.ResultOf(owner.Id) is AssemblyValue assembly
             ? assembly.Parts.FirstOrDefault(p => p.Node == id) : null;
 
+    /// <summary>What a part of an assembly shows: its shape, or each of the shapes of the assembly it places, where they are.</summary>
+    internal static IReadOnlyList<ShownItem> ShapesOf(AppState s, NodeId part) =>
+        s.Graph.Find(part) is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.Assembly && s.ResultOf(owner.Id) is AssemblyValue assembly
+            ? [.. assembly.Every.Where(l => l.Top == part).Select(l => Item(l, l.Id, l.Way.Count > 1 ? l.Way[1] : l.Top))] : [];
+
+    private static ShownItem Item(AssemblyLeaf leaf, string id, NodeId? node) => new(id, node, leaf.Part.Placed.Shown) { Part = leaf.Part, Top = leaf.Top };
+
     /// <summary>The list or group this shape is focused among, while focused.</summary>
     public NodeId? FocusedAmong { get; init; }
 
@@ -632,7 +645,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         if (value is AssemblyValue assembly)
         {
             var left = assembly.LeftOut.Count == 0 ? "" : $"; {AssemblyValue.Listed(assembly.LeftOut)} {(assembly.LeftOut.Count == 1 ? "is" : "are")} left out";
-            return Together(target.Id, items, $"{label}: {AssemblyValue.Count(assembly.Parts.Count)}, each in its place{left}. Shift+click a face or an edge on each of two parts to join them. Select a part to see it by itself, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest");
+            return Together(target.Id, items, $"{label}: {AssemblyValue.Count(assembly.Every.Count)}, each in its place{left}. Shift+click a face or an edge on each of two parts to join them. Select a part to see it by itself, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest");
         }
 
         var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest";
@@ -708,7 +721,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 break;
             // Its parts under their own nodes, as a list's items are; made by a call or a loop, under the name of what made it.
             case AssemblyValue assembly when node.Operation == Flow.Assembly:
-                items.AddRange(assembly.Parts.Select(p => new ShownItem(p.Node.Value, p.Node, p.Placed.Shown) { Part = p }));
+                // Every shape in it, one in an inner assembly under the part that places that: a click takes that one, whole.
+                items.AddRange(assembly.Every.Select(l => Item(l, l.Id, l.Top)));
                 break;
             case ListValue or GroupValue or AssemblyValue:
                 Unrowed(node.Id.Value, value, items);
@@ -737,7 +751,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 Unrowed(id, shape, items);
                 break;
             case AssemblyValue assembly:
-                items.AddRange(assembly.Parts.Select(p => new ShownItem($"{id}/{p.Node.Value}", null, p.Placed.Shown) { Part = p }));
+                items.AddRange(assembly.Every.Select(l => Item(l, $"{id}/{l.Id}", null)));
                 break;
         }
     }
@@ -815,9 +829,12 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 }
 
 /// <summary>One of several shapes shown together: its id in the view, the node it came from (null for a value no node
-/// stands behind, such as a loop's list), and the shape.</summary>
+/// stands behind, such as a loop's list), and the shape. Several may come from one node: the shapes of an assembly another part places.</summary>
 public sealed record ShownItem(string Id, NodeId? Node, ModelShape Shape)
 {
     /// <summary>The part of an assembly it is, for its name and its colour; null for any other shape.</summary>
     public AssemblyPart? Part { get; init; }
+
+    /// <summary>The Part node of the assembly shown that it is, or is in: what a joint moves and an exploded view takes out whole (C36).</summary>
+    public NodeId? Top { get; init; }
 }

@@ -1640,11 +1640,13 @@ public sealed partial class ModelView : UserControl
 
     /// <summary>The list or group whose shapes the view shows together, whole or round a focused one, so they can be
     /// exploded; null when it shows one shape, or a list or an assembly of one.</summary>
-    /// <remarks>Never a joint's two parts: its marks and its handle are where the parts are, and would be false of parts drawn apart.</remarks>
+    /// <remarks>Never a joint's two parts, nor the parts of an assembly one of its frames is on: the marks and the handle are where the parts are, and
+    /// would be false of parts drawn apart.</remarks>
     private Core.Graphs.NodeId? BodiesOf(Shown? shown) =>
         shown is null || OfAJoint(shown) || shown.Items.Count == 1 ? null : shown.IsWhole ? shown.Node : shown.FocusedAmong;
 
-    private bool OfAJoint(Shown shown) => _store.State.Graph.Find(shown.Node)?.Node.Operation == Core.Operations.Flow.Joint;
+    private bool OfAJoint(Shown shown) => _store.State.Graph.Find(shown.Node)?.Node.Operation == Core.Operations.Flow.Joint ||
+        shown.IsWhole && _store.State.SelectedNode is { Operation: Core.Operations.Flow.JointFrame };
 
     /// <summary>How far the shapes shown are exploded: the state's amount if it's for them, else 0 (together).</summary>
     private float Explosion() =>
@@ -1693,7 +1695,7 @@ public sealed partial class ModelView : UserControl
     {
         if (_apart is not { } last || !last.Assembly.Equals(assembly) || !last.Bodies.SequenceEqual(bodies))
         {
-            _apart = last = (bodies, assembly, Exploding.Along(bodies, 1, assembly.Holds, assembly.Still));
+            _apart = last = (bodies, assembly, Exploding.Along(bodies, 1, assembly.Holds, assembly.Still, assembly.In));
         }
 
         return last.Offsets.ToDictionary(o => o.Key, o => o.Value * amount, StringComparer.Ordinal);
@@ -2328,7 +2330,7 @@ public sealed partial class ModelView : UserControl
     /// the face was picked some other way (a box, an assistant).</summary>
     public (System.Numerics.Vector3 At, double Reach)? ClickedAt(PicksPanel.Picks picks) =>
         _clicked is { } c && picks.Of == Core.Selection.Selects.Faces && picks.Numbers is [var face] &&
-        c.Face == new ElementRef(picks.On.Value, ElementKind.Face, face) ? (picks.On == picks.Source ? c.At : PartPicks.AsDrawn(_store.State, picks.On, c.At), c.Reach) : null;
+        c.Face == new ElementRef(picks.Item, ElementKind.Face, face) ? (picks.On == picks.Source ? c.At : PartPicks.AsDrawn(_store.State, picks.Item, c.At), c.Reach) : null;
 
     /// <summary>Whether a control is the view's own (the viewer's control, which takes the keyboard's focus).</summary>
     public bool IsViewer(Visual v) => ReferenceEquals(v, _viewer) || Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(v).Contains(_viewer);
@@ -2402,7 +2404,7 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        if (PicksPanel.Read(_store.State).Picks is not { } picks || _item is null || _item.Id != picks.On.Value)
+        if (PicksPanel.Read(_store.State).Picks is not { } picks || _item is null || _item.Id != picks.Item)
         {
             Session.SetToolbar([], null);
             return;

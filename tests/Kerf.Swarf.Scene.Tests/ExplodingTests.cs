@@ -48,6 +48,20 @@ public sealed class ExplodingTests
     }
 
     [Fact]
+    public void Bodies_that_are_one_part_go_out_as_one_clear_of_the_rest_by_all_of_them()
+    {
+        // A hinge of two shapes held to a plate, one well above the other, and a door held to the hinge.
+        var plate = Block("plate", new(0, 0, 0), 40, 40, 4);
+        IReadOnlyList<SceneItem> bodies = [plate, Block("hinge/low", new(0, 0, 4), 6, 6, 4), Block("hinge/high", new(0, 0, 30), 6, 6, 4), Block("door", new(0, 0, 34), 20, 20, 4)];
+        var holds = new Dictionary<string, Hold> { ["hinge"] = new("plate", Goes.OffAFace, Vector3.UnitZ, new(0, 0, 2)), ["door"] = new("hinge", Goes.OffAFace, Vector3.UnitZ, new(0, 0, 32)) };
+        var offsets = Exploding.Along(bodies, 1, holds, "plate", new Dictionary<string, string> { ["hinge/low"] = "hinge", ["hinge/high"] = "hinge" });
+        Assert.Equal(offsets["hinge/low"], offsets["hinge/high"]);
+        Assert.True(offsets["hinge/low"].Z > 1 && offsets["door"].Z > offsets["hinge/low"].Z);
+        Assert.False(offsets.ContainsKey("hinge"));
+        Assert.False(Overlap(bodies[2].Bounds.Moved(offsets["hinge/high"]), bodies[3].Bounds.Moved(offsets["door"])));
+    }
+
+    [Fact]
     public void A_moved_body_is_picked_where_its_drawn_as_its_own_face()
     {
         var item = Cube("cube", 0);

@@ -1053,9 +1053,11 @@ public static class ShapeExport
                               : ModelNode.Part(Mesh(m), m.Name, format == ShapeFormat.Gltf || assembly is not null ? m.Colour : null)).ToList();
         if (assembly is not null)
         {
-            // An object, or a node, for each part, by its name, so each is moved on its own; one of several bodies holds them.
+            // An object, or a node, for each part, by its name, so each is moved on its own; one of several bodies holds them, and an assembly in it (C36)
+            // holds its parts. Each mesh stands where it is in the whole, so none of them is placed.
             var next = 0;
-            parts = [.. assembly.Parts.Select(p => p.Bodies == 1 ? parts[next++] : ModelNode.Assembly([.. Enumerable.Range(0, p.Bodies).Select(_ => parts[next++])], p.Name))];
+            parts = [.. assembly.Nested((p, _) => p.Bodies == 1 ? parts[next++] : ModelNode.Assembly([.. Enumerable.Range(0, p.Bodies).Select(_ => parts[next++])], p.Name),
+                                        (part, _, within) => ModelNode.Assembly(within, part.Name))];
         }
 
         Kerf.Meshing.TriangleMesh Mesh(BodyMesh m)

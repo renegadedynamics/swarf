@@ -406,8 +406,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: an {a.Summary}{(a.Grounded is { } still ? $"; {a.Parts.First(x => x.Node == still).Name} is grounded" : a.WhyNotGrounded is { } why ? $"; nothing is grounded, as {why}" : "")}.");
                 foreach (var part in a.Parts)
                 {
-                    text.AppendLine(CultureInfo.InvariantCulture, $"  {part.Name}: {part.ShapeName ?? "a shape"}, {Lies(part.Placed)}, {part.Colour}{(part.Placed.Colour is null ? " (its shape's)" : " (its own)")}.");
+                    text.AppendLine(part.Placed.Inner is { } inner
+                        ? $"  {part.Name}: {part.ShapeName ?? "an assembly"}, an {inner.Summary}, placed as one rigid thing, {Lies(part.Placed)}{(part.Placed.Colour is { } all ? $", all {all}" : "")}."
+                        : $"  {part.Name}: {part.ShapeName ?? "a shape"}, {Lies(part.Placed)}, {part.Colour}{(part.Placed.Colour is null ? " (its shape's)" : " (its own)")}.");
                 }
+
+                Inside(a);
 
                 if (a.LeftOut.Count > 0)
                 {
@@ -424,12 +428,23 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     text.AppendLine(a.Freedom == 0 ? "  Nothing is free to move." : $"  {char.ToUpperInvariant(AssemblyValue.Degrees(a.Freedom)[0])}{AssemblyValue.Degrees(a.Freedom)[1..]}: {a.FreeWords(settings.Show)}.");
                 }
 
+                Held(a);
                 text.AppendLine("  Whether its parts pass through each other isn't checked here: fit_check says. A STEP, a 3MF and a glTF export keep its parts; nothing that works on a solid takes it.");
                 break;
             }
 
             case PlacedValue placed:
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a part of an assembly, {(placed.From is { } from ? $"{from} " : "")}{Lies(placed)}. To change its shape, change {placed.From ?? "the shape it places"}: every part of that shape has it.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a part of an assembly, {(placed.From is { } from ? $"{from} " : "")}{Lies(placed)}. To change {(placed.Inner is null ? "its shape" : "what is in it")}, change {placed.From ?? "the shape it places"}: every part of that shape has it.");
+                if (placed.Placed is AssemblyValue within)
+                {
+                    foreach (var (_, part, _) in within.Every)
+                    {
+                        text.AppendLine(CultureInfo.InvariantCulture, $"  {part.Name}: {part.ShapeName ?? "a shape"}{Fills(part.Placed)}, {part.Colour}.");
+                    }
+
+                    Held(within);
+                }
+
                 break;
 
             case JointFrameValue frame:
@@ -471,6 +486,23 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         return text.ToString();
+
+        // The parts of the assemblies in one, by their whole names, which is how a joint's frame out here reaches them (C36).
+        void Inside(AssemblyValue a)
+        {
+            foreach (var leaf in a.Every.Where(l => l.Way.Count > 1))
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {leaf.Part.Name}: {leaf.Part.ShapeName ?? "a shape"}{Fills(leaf.Part.Placed)}, {leaf.Part.Colour}.");
+            }
+        }
+
+        void Held(AssemblyValue a)
+        {
+            if (a.HeldInside.Count > 0)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  Free inside the assemblies in it, and held here where it is shown: {a.HeldWords(settings.Show)}.");
+            }
+        }
     }
 
     // A joint, its values and what is free: "revolute joint, lid to base; Angle 30°."
@@ -496,8 +528,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var put = placed.ByJoints ? $"put by {placed.By ?? "its joints"} with its origin at ({L(placed.Place.Frame.Origin.X)}, {L(placed.Place.Frame.Origin.Y)}, {L(placed.Place.Frame.Origin.Z)}) {length.Key}"
             : placed.AsDrawn ? "where it was drawn"
             : (placed.Angle == 0 ? "" : $"turned {F(placed.Angle)}° about {Planes.Describe(placed.Axis.Axis, length)}, then ") + $"offset ({L(placed.Offset.X)}, {L(placed.Offset.Y)}, {L(placed.Offset.Z)}) {length.Key}";
-        return put + (placed.Placed is MeshValue mesh ? Between((mesh.Mesh.Box.Min, mesh.Mesh.Box.Max))
-            : Boxes.Of(placed.Shown) is var boxed && boxed.TryGet(out var b) ? Between((b.Minimum, b.Maximum)) : $", where it lies unknown ({InWords.In(boxed.Said, Unit)})");
+        return put + Fills(placed);
+    }
+
+    // The box a placed part fills, after a comma.
+    private string Fills(PlacedValue placed)
+    {
+        var length = Graph.Settings.Length;
+        string L(double mm) => F(Math.Round(length.FromValue(mm), 6) + 0.0); // never "-0", which a turned part's box comes to by a hair
+        return (placed.Placed is MeshValue mesh ? Between((mesh.Mesh.Box.Min, mesh.Mesh.Box.Max))
+            : (placed.Placed is AssemblyValue assembly ? assembly.Box : Boxes.Of(placed.Shown)) is var boxed && boxed.TryGet(out var b) ? Between((b.Minimum, b.Maximum)) : $", where it lies unknown ({InWords.In(boxed.Said, Unit)})");
 
         string Between((Kerf.Geometry.Point3D Min, Kerf.Geometry.Point3D Max) box) =>
             $", from ({L(box.Min.X)}, {L(box.Min.Y)}, {L(box.Min.Z)}) to ({L(box.Max.X)}, {L(box.Max.Y)}, {L(box.Max.Z)}) {length.Key}";

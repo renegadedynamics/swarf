@@ -241,6 +241,14 @@ public sealed class ViewMeasures
         if (s.Picked.Count > 0)
         {
             var items = s.Picked.Select(p => p.Item).Distinct().ToList();
+            // On a part inside an assembly another part places (C36): where that is in the whole. No pin is of it, as a pin is measured again on a
+            // node's own result, and that node's part stands somewhere else.
+            if (items is [var inside] && s.Graph.Find(new NodeId(inside)) is null && PartPicks.Leaf(s, inside) is { } leaf)
+            {
+                return new(Measurement.Working($"Picks on {leaf.Part.Name}"),
+                           new ToMeasure(leaf.Way[^1], [.. s.Picked.OrderBy(p => p.Kind).ThenBy(p => p.Index)], leaf.Part.Placed.Shown, leaf.Part.Name, note, Pinnable: false));
+            }
+
             if (items.Count != 1 || s.Graph.Find(new NodeId(items[0])) is null)
             {
                 return new(Measurement.Cannot("Picks", "The picks aren't all on one node's shape, so they can't be measured together."), null);

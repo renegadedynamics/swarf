@@ -50,5 +50,12 @@ public static class Suppressing
     /// top which were suppressed, by the names the graph shows.</summary>
     public static string CSharp(AppState s, string className, Core.Operations.Registry registry) =>
         Core.Export.CSharpExport.Export(s.Graph, className, registry, [.. Suppressed(s.Graph).Select(id => Telling.Name(s.Graph, id))],
-            ReferenceEquals(s.ResultsOf, s.Graph) ? s.Results : null);
+            Worked(s));
+
+    /// <summary>What is said with that where the model wasn't worked out, so its colours may not all be the model's; null where it was.</summary>
+    public static string? Uncoloured(AppState s) =>
+        Core.Export.CSharpExport.Uncoloured(s.Graph, Worked(s)) is { Count: > 0 } parts
+            ? $"The model wasn't worked out when it was written, so the shapes in {Core.Values.AssemblyValue.Listed(parts)} have the colours of their own assemblies, which may not be those shown. Export again once it is." : null;
+
+    private static IReadOnlyDictionary<NodeId, Value>? Worked(AppState s) => ReferenceEquals(s.ResultsOf, s.Graph) ? s.Results : null;
 }

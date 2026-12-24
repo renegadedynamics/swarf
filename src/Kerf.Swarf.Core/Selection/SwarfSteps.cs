@@ -494,6 +494,7 @@ public static class SwarfSteps
                     var inside = node?.Blocks.SelectMany(b => b.Nodes).ToList();
                     node = step switch
                     {
+                        NameStep n when node is { Operation: Operations.Flow.Assembly } => Graphs.AssemblyShapes.Step(node, n.Name).Node,
                         NameStep n => inside?.FirstOrDefault(x => x.Name == n.Name),
                         IndexStep i when inside is not null && i.Position >= 0 && i.Position < inside.Count => inside[i.Position],
                         _ => null,

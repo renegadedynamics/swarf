@@ -22,8 +22,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
-  glTF and the C# keep the parts apart. Check fit names them. The print checks ask for one part at a time. An assembly
-  can't go inside another yet.
+  glTF and the C# keep the parts apart. Check fit names them. The print checks ask for one part at a time.
+- **An assembly inside another.** Give a Part an assembly as its Shape and it is placed as one rigid thing: put a hinge together once and use it
+  twice. Its own joints hold it inside. Each shape in it is named by the way to it, `left hinge.flap`, and a joint outside can hold any of them, so a door can hang on a hinge's
+  flap. A STEP, a 3MF, a glTF and the C# keep one inside the other.
 - **Joints.** Hinge a lid to its box, slide a drawer, or fix a pin in its hole. With the assembly shown, Shift+click a face or an edge on each of two
   parts and choose **Hinge**, **Slide**, **Fix** or another; or keep the parts where they are. The part that moves then follows the other. A
   joint's values take expressions, may have limits, and are free when left empty: the assembly says what is free to move, and a handle in the view drags it, as far as its limits. Joints that close a loop are

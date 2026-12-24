@@ -7552,7 +7552,7 @@ translation of it.
 - **The assembly is a new kind, Assembly,** and a part's value another, Placed, which only its assembly takes. Every operation
   refuses an assembly by name, in one place (`Parameter.RefusesAssembly`, `swarf.assembly-not-taken`), with what to do instead; a
   list or group holding one is refused or taken as the assembly itself is. A sweep of the registry holds every operation to it. An
-  assembly in an assembly waits for step 19.
+  assembly can itself be a part of another (C36).
 - **The model's end counts it** (C27), as a solid does: an assembly after its shapes is the model, and they aren't written beside it.
 - **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first that isn't placed by joints (C35). A
   grounded part that is suppressed leaves nothing grounded, and the row says why; one that is deleted leaves the first part left.
@@ -7679,6 +7679,36 @@ translation of it.
   - A viewer given Kerf's own `Assembly` (VS Code's) knows no joints, so its parts go out from their middle.
 - **In C#,** a part whose Placed by is worked out from something else isn't written (`Unwritten`); everything else is, and refuses as the graph does.
 - *Not said by anything:* two parts passing through each other (Check fit says, and step 18 will); and that "the top face" of a part turned over is its other face, where the two look alike (C34).
+
+**C36. An assembly can be a part of another, as one rigid thing, and every shape in it is told by the way to it.** *Proposed* (23 December 2026,
+`feat/sub-assemblies`, step 19 of [kerf-features.md](kerf-features.md)).
+
+- **A Part's Shape may be an assembly** made above it, placed as any part is: by its Offset and turn, or by joints. Its own joints hold it inside, and nothing outside moves one part of it
+  against another. The same one may be placed several times, and may hold assemblies itself. One used inside itself is refused by name (`swarf.assembly-in-itself`); one made inside another's
+  block is refused with where to put it.
+- **A shape in it is called by its whole way,** names with dots (C7): `left hinge.flap`. That is its name in the view, the list of bodies, Check fit, a message and a joint. One Part node is
+  then in an assembly more than once, so a shape is known by the Part nodes that lead to it, never by the last alone.
+- **A way in is found a step at a time, by real names** (`AssemblyShapes.Step`), each step one part of one assembly, and by nothing else: never by comparing whole names, nor by a part's place in
+  the block. A name no part has, or that more than one has, is an error (`swarf.no-property`), never the nearest thing to it. So a part's name has no dot, slash or bracket, and no two parts of one assembly have one
+  name, capitals aside: the app gives none such, a file with one isn't read, and the assembly isn't made (`swarf.assembly-names`).
+- **"part 2" is only what a part with no name is shown as.** No path leads by it, as deleting an earlier part would move it to another; the error says to name the part. Where another part is really named that,
+  the one with no name reads "unnamed part 2".
+- **What a delete costs is asked first:** a frame outside on a part inside is named as losing it, and so is a part left with no joint to hold it, as its assembly can't then be made.
+- **A new Part** takes the nearest solid or mesh above that nothing places yet, and an assembly only where there is none.
+- **One way to go through an assembly,** `AssemblyValue.Every`: every shape once for each time it is there, with its way, its whole name, its place in the whole and its colour. What draws,
+  lists, counts, measures or writes an assembly goes by it, and by nothing else.
+- **A joint outside may take its frame on a part inside,** written `@left hinge.flap`: the joint moves the whole inner assembly, or holds something to it, and follows the frame when an inner joint
+  or part changes. Two picks inside one inner assembly are refused, with where to join them. A pick on an inner part with no name names it.
+- **What an inner assembly says, the outer says too,** by name: an error, a warning, and what is suppressed (`left hinge.pin`). What its joints leave free is held where it is shown, and said (Free inside, in the inspector; a note
+  with an export). It isn't counted among the outer's degrees of freedom, as nothing outside can move it.
+- **Colours** are by shape through the whole: one shape, one colour, wherever it is. A Custom colour on the part that places an assembly paints all of it.
+- **In the view** a click on a shape inside takes the outer's part, whole; with that selected, a click takes the part inside it, in the inner assembly. **Exploded,** an inner assembly goes out whole and
+  doesn't come apart; with the part that places it selected, or the assembly itself, it comes apart along its own joints.
+- **Files:** a STEP has an assembly in the assembly, named for the part that places it, each shape still written once; a shape in it has its own name there, or its whole one where that would be another's. A note on an
+  assembly a STEP had to rename gives the whole way to each place it is in. A 3MF has one object for it,
+  holding its parts, so a slicer moves it as one; a glTF a node round them. An STL and a BREP are flat, as before. Parts hidden are left out by their whole way, and an inner assembly with nothing left isn't written.
+  The C# is written once the model is worked out, as only that tells an inner shape's colour in the whole; written before (a caller with no results), the program and a warning (`swarf.export-not-worked-out`) say so.
+- *Not built:* an inner assembly whose joints stay free in the outer one (flexible), which waits for a solver.
 
 ## The viewer
 

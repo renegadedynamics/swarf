@@ -372,10 +372,10 @@ public static class Handles
         }
 
         static Vector3D V(Direction3D d) => new(d.X, d.Y, d.Z);
-        var (x, z) = (V(on.Frame.XDirection), V(on.Frame.ZDirection));
+        var (x, z) = (V(on.OnPart.XDirection), V(on.OnPart.ZDirection));
         // Anticlockwise is seen from the tip of the frame it is held to, which two that face each other see from opposite ends.
         var y = V(on.Shown.ZDirection).Dot(V(other.Shown.ZDirection)) < 0 ? x.Cross(z) : z.Cross(x);
-        var out_ = middle - on.Frame.Origin;
+        var out_ = middle - on.OnPart.Origin;
         var (a, b) = (out_.Dot(x), out_.Dot(y));
         if (Math.Max(Math.Abs(a), Math.Abs(b)) <= 1e-3 * GripsOf.SizeOf(shape))
         {

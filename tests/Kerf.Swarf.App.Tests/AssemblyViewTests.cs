@@ -254,7 +254,7 @@ public sealed class AssemblyPickTests
         Assert.Equal(picks.Part.Faces().Min(f => f.Center().Z), picks.Part.Faces()[picks.Numbers[0]].Center().Z, 6);
         Assert.Equal("What is made goes on its shape, lid, so it changes other too.", Views.PicksPanel.OnShape(s, picks));
 
-        var at = PartPicks.AsDrawn(s, over.Id, new Vector3(105, 4, 20));
+        var at = PartPicks.AsDrawn(s, over.Id.Value, new Vector3(105, 4, 20));
         Assert.True(Vector3.Distance(at, new Vector3(5, -4, 0)) < 1e-4f, at.ToString());
         Assert.NotEqual(other.Id, picks.On);
     }

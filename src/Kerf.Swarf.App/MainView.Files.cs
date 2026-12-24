@@ -466,8 +466,24 @@ public sealed partial class MainView
 
     public async Task ExportAsync()
     {
+        using var cancel = new CancellationTokenSource();
+        const string waiting = "Exporting as C#, once the model is worked out…";
         try
         {
+            // Of the model once its results are in, as every export is: what colours the shapes of an assembly in an assembly have only they tell (C36).
+            if (!Store.Idle.IsCompleted)
+            {
+                ShowMessage(waiting, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel), now: true);
+                try
+                {
+                    await Store.Idle.WaitAsync(cancel.Token);
+                }
+                finally
+                {
+                    WithdrawMessage(waiting);
+                }
+            }
+
             var s = Store.State;
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var className = CSharpExport.Identifier(stem, "Model", pascal: true);
@@ -477,9 +493,13 @@ public sealed partial class MainView
             {
                 var off = Suppressing.Said(s.Graph);
                 var files = Core.Operations.BuiltIn.FilesNamed(s.Graph);
-                var also = string.Join(" ", new[] { off, files }.OfType<string>());
+                var also = string.Join(" ", new[] { off, files, Suppressing.Uncoloured(s) }.OfType<string>());
                 ShowMessage(also.Length == 0 ? $"Exported as {name}." : $"Exported as {name}. {also}", error: false, warning: also.Length > 0, now: true);
             }
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            ShowMessage("The export was cancelled; nothing was written.", error: false, now: true);
         }
         catch (Exception e)
         {
