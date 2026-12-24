@@ -225,7 +225,20 @@ public static class Clashes
     public static MeshMeeting.FitMesh Meshed(Shape solid)
     {
         var options = new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = Kerf.Geometry.Angle.FromDegrees(15), IsRelative = false, Parallel = true, MaxTriangles = 4_000_000 };
-        return Meshed(Warned.Value(Kerf.Meshing.Mesher.Mesh(solid, options)), 0.01);
+        return Finer(solid, Meshed(Warned.Value(Kerf.Meshing.Mesher.Mesh(solid, options)), 0.01));
+    }
+
+    /// <summary>A solid's triangles, or, where those of a face are too far off it to compare with a mesh, finer ones if they are nearer: all of it again, as
+    /// one face meshed apart wouldn't close with the rest. Tried once.</summary>
+    public static MeshMeeting.FitMesh Finer(Shape solid, MeshMeeting.FitMesh meshed)
+    {
+        if (meshed.Off is not { Length: > 0 } off || off.Max() <= MeshMeeting.Furthest)
+        {
+            return meshed;
+        }
+
+        var options = new Kerf.Meshing.MeshOptions { LinearDeflection = 0.002, AngularDeflection = Kerf.Geometry.Angle.FromDegrees(15), IsRelative = false, Parallel = true, MaxTriangles = 1_000_000 };
+        return Kerf.Meshing.Mesher.Mesh(solid, options).TryGetValue(out var mesh) && Meshed(mesh, 0.01) is var finer && finer.Off!.Max() < off.Max() ? finer : meshed;
     }
 
     /// <summary>

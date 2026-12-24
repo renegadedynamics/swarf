@@ -374,6 +374,60 @@ public sealed class MeshMeetingTests(ITestOutputHelper output)
         Assert.True(wrong.Count == 0, $"{wrong.Count} of {asked} wrong:\n{string.Join("\n", wrong.Take(12))}");
     }
 
+    private static FitMesh Plate(double x0, double y0, double z0, double x1, double y1, double z1) =>
+        Mesh([(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)],
+             [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
+
+    /// <summary>A mesh pin that just fits a hole is as near as that hole's own triangles are, whatever else the solid has: the same answer, distance and excuse as for the block alone.</summary>
+    [Fact]
+    public void A_doubt_is_as_near_as_the_faces_that_meet_and_not_the_worst_of_the_solid()
+    {
+        var at = Placement.Translation(35, 0, 3);
+        var hole = Placement.Translation(40, 0, 3);
+        var vase = (Part)(Shape)Curved["a hollowed loft"]();
+        var arm = (Part)(vase + (Part)((Part)(at * new Box(30, 12, 6)) - (Part)(hole * new Cylinder(3, 20))));
+        var fit = Clashes.Meshed((Shape)arm.Solids()[0]);
+        Assert.True(fit.Off!.Max() > 5 * Close);
+        var pin = Clashes.Meshed((Shape)((Part)(hole * new Cylinder(3, 30))).Solids()[0]);
+        var said = Clashes.OfMeshes(fit, FitMesh.Of(pin.P, pin.T, closed: true));
+        Assert.Equal((Clashes.Verdict.Unknown, true), (said.Is, said.Near));
+        Assert.Contains("within 0.01 mm", Values.InWords.Plain(said.Why), StringComparison.Ordinal);
+    }
+
+    /// <summary>A face whose triangles are too far off it leaves a pair unchecked only where the two could meet: told of a plate under the other end, and of a post well clear of it.</summary>
+    [Fact]
+    public void A_face_that_cant_be_followed_matters_only_to_what_it_could_meet()
+    {
+        var ball = Clashes.Meshed((Shape)new Sphere(10).Solids()[0]);
+        // As such a face comes: known to be 0.4 mm off in its upper half, or not at all.
+        foreach (var bad in new[] { 0.4, double.PositiveInfinity })
+        {
+            var fit = FitMesh.Of(ball.P, ball.T, true, [.. ball.Off!.Select((o, t) => ball.Boxes[6 * t + 2] > 2 ? bad : o)]);
+            Assert.Equal(Meets.Unmeasured, MeshMeeting.Of(fit, Plate(-20, -20, 9.9, 20, 20, 15), -1, 1e-6, Token).How);
+            if (double.IsFinite(bad))
+            {
+                Assert.Equal(Meets.Overlap, MeshMeeting.Of(fit, Plate(-20, -20, -15, 20, 20, -9), -1, 1e-6, Token).How);
+                Assert.Equal(Meets.Apart, MeshMeeting.Of(fit, Plate(-20, -20, -15, 20, 20, -10.1), -1, 1e-6, Token).How);
+                Assert.Equal(Meets.Apart, MeshMeeting.Of(fit, Plate(-20, -20, 11.5, 20, 20, 15), -1, 1e-6, Token).How);
+            }
+        }
+    }
+
+    /// <summary>A gently waisted revolved side, which Kerf 0.13.0 meshes 0.6 mm off when asked for 0.01, is meshed once more, finer, and can then be compared.</summary>
+    [Fact]
+    public void A_face_meshed_too_far_off_is_tried_once_more_finer()
+    {
+        static Point3D At(double t) => new(20 + 0.2 * (t * t * t - t), 0, 20 * t);
+        var line = new Spline([.. Enumerable.Range(-2, 5).Select(k => At(k / 2.0))]);
+        var outline = Kerf.Modeling.Operations.FillOutline([line, new Polyline(At(1), new Point3D(0, 0, 20), new Point3D(0, 0, -20), At(-1))]).Value;
+        var solid = (Shape)((Part)Kerf.Modeling.Operations.Revolve(outline, Axis3D.ZAxis).Value).Solids()[0];
+        var fit = Clashes.Meshed(solid);
+        output.WriteLine($"true to {fit.Off!.Max():0.0000}");
+        Assert.InRange(fit.Off!.Max(), Close, Furthest);
+        Assert.Equal(Clashes.Verdict.Clear, Clashes.OfMeshes(fit, Plate(-50, -50, -30, 50, 50, -20.5)).Is);
+        Assert.Equal(Clashes.Verdict.Overlap, Clashes.OfMeshes(fit, Plate(-50, -50, -30, 50, 50, -19)).Is);
+    }
+
     /// <summary>What the method takes of Kerf's mesh of a solid: its faces are the solid's, in its order, its nodes' points close it, and are kept in double precision wherever it is.</summary>
     [Theory]
     [MemberData(nameof(CurvedNames))]

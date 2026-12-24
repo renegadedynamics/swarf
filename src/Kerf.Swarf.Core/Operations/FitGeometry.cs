@@ -551,8 +551,9 @@ public static class MeshMeeting
     /// more, by a piece that isn't closed; <c>Gap</c>, whether how near they come was measured to the end.</summary>
     public sealed record Met(Meets How, FitGeometry.Nearest? Found = null, FitMesh? Of = null, double? Volume = null, bool About = false, bool AtLeast = false, bool Gap = true)
     {
-        /// <summary>How far the triangles of <c>Of</c> may be from it, where that is what leaves it in doubt.</summary>
-        public double Within => Of?.Off is { Length: > 0 } off ? off.Max() : 0;
+        /// <summary>How far the triangles of <c>Of</c> may be from it, where that is what leaves it in doubt: of the faces that come that near the other body, never of
+        /// the worst of it wherever that is.</summary>
+        public double Within { get; init; }
     }
 
     /// <summary>How far a solid's triangles may be from it and still be as close as they are asked for, a hundredth of a millimetre, with what is allowed over that.</summary>
@@ -593,9 +594,54 @@ public static class MeshMeeting
             : new Met(found is not null && (found.Crossing || found.Distance <= meeting) ? Meets.Touching : Meets.Apart, found);
     }
 
-    private static Met Sharing(FitMesh a, FitMesh b, double meeting, System.Threading.CancellationToken cancellationToken)
+    private static Met Sharing(FitMesh wholeA, FitMesh wholeB, double meeting, System.Threading.CancellationToken cancellationToken)
     {
-        // Where a solid's face is isn't known closely enough: their own boxes, which are the solids', met.
+        var (a, b) = (By(wholeA, wholeB), By(wholeB, wholeA));
+        var met = Shared(a, b, meeting, cancellationToken);
+        return met.Of is not { } of ? met : met with
+        {
+            Of = ReferenceEquals(of, a) ? wholeA : ReferenceEquals(of, b) ? wholeB : of,
+            Within = met.How != Meets.TooNear ? 0 : ReferenceEquals(of, a) ? Nearing(a, b, cancellationToken) : Nearing(b, a, cancellationToken),
+        };
+
+        // How far off the faces that meet the other body are: the worst of those that come as near as that.
+        static double Nearing(FitMesh of, FitMesh other, System.Threading.CancellationToken cancellationToken)
+        {
+            foreach (var off in of.Off!.Where(o => o > Close).Distinct().OrderDescending())
+            {
+                var face = FitMesh.Of(of.P, [.. Enumerable.Range(0, of.Count).Where(t => of.Off![t] == off).SelectMany(t => new[] { of.T[3 * t], of.T[3 * t + 1], of.T[3 * t + 2] })], closed: false);
+                if (FitGeometry.Of(face, other, 2 * off, MostWork, cancellationToken) is not null)
+                {
+                    return off;
+                }
+            }
+
+            return Close;
+        }
+    }
+
+    // A body as another meets it: a face its triangles follow less closely than most, but too far from the other for that to matter, taken as any other face.
+    // The solid's own face is as far from the other as that too, so nothing of it is left out.
+    private static FitMesh By(FitMesh mesh, FitMesh other)
+    {
+        if (mesh.Off is not { Length: > 0 } off || off.Max() <= Close)
+        {
+            return mesh;
+        }
+
+        var slack = Math.Min(Slack(other), 2 * Furthest);
+        bool Reaches(int t)
+        {
+            var (by, box) = (2 * off[t] + slack, mesh.Boxes);
+            return !double.IsFinite(by) || Meet(new D3(box[6 * t], box[6 * t + 1], box[6 * t + 2]), new D3(box[6 * t + 3], box[6 * t + 4], box[6 * t + 5]), other.Min, other.Max, by);
+        }
+
+        return FitMesh.Of(mesh.P, mesh.T, mesh.Closed, [.. off.Select((o, t) => o <= Close || Reaches(t) ? o : Close)]);
+    }
+
+    private static Met Shared(FitMesh a, FitMesh b, double meeting, System.Threading.CancellationToken cancellationToken)
+    {
+        // Where a solid's face is isn't known closely enough, and it may come to the other.
         if (Slack(a) > 2 * Furthest || Slack(b) > 2 * Furthest)
         {
             return new Met(Meets.Unmeasured, Of: Slack(a) > 2 * Furthest ? a : b);

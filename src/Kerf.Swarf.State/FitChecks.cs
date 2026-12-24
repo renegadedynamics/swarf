@@ -1646,7 +1646,7 @@ public static class FitChecks
         }
 
         // How far the triangles really are from it, measured, as Kerf doesn't always say.
-        var fit = Clashes.Meshed(mesh.Source!, PrintGeometry.MeshTolerance);
+        var fit = Clashes.Finer(solid, Clashes.Meshed(mesh.Source!, PrintGeometry.MeshTolerance));
         if (fit.Off is { Length: > 0 } off && off.Max() is var most and > Close)
         {
             Note(missed, "swarf.fit-mesh-off-tolerance", most > Furthest ? $"{Cap(name)} has a face that can't be turned into triangles that follow it closely, so a gap from it to a mesh isn't known closely either."
