@@ -92,7 +92,7 @@ public sealed class KerfEntryPointTests
         [("SketchFaces.cs", "triangles")] = (1, "exported code, a sketch's planar face's triangles for a point inside it, each confirmed by Good before it is used"),
         [("ThickenedFaces.cs", "triangles")] = (1, "exported code, a curved face's triangles and its thickness's, for whether it hangs over itself and runs into itself: a warning only, never a figure"),
         [("Clashes.cs", "boolean")] = (1, "exported code, what two parts of an assembly share: its warnings kept by Warned.KeepOnce, and one that leaves it in doubt says the pair isn't known (Checks.Doubts)"),
-        [("Clashes.cs", "mesh")] = (1, "exported code, a solid's triangles to compare with a mesh's, kept by Warned.Value: at Check fit's tolerance, whose own go through SolidMesh.Of"),
+        [("Clashes.cs", "mesh")] = (2, "exported code, a solid's triangles to compare with a mesh's, kept by Warned.Value: at Check fit's tolerance, whose own go through SolidMesh.Of; and finer ones (Finer), used only where Kerf warns of nothing in them but their distance, which is measured"),
         [("Clashes.cs", "triangles")] = (1, "exported code, a mesh's own triangles read back from Kerf's face of them, its warnings kept by Warned.KeepOnce"),
         [("SceneItem.cs", "triangles")] = (1, "the view's display mesh: drawn, never measured"),
         [("ModelView.cs", "triangles")] = (1, "the view's display meshes, every body's through MeshOf, at ViewTolerances' fineness: drawn, never measured"),

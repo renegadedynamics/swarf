@@ -229,7 +229,8 @@ public static class Clashes
     }
 
     /// <summary>A solid's triangles, or, where those of a face are too far off it to compare with a mesh, finer ones if they are nearer: all of it again, as
-    /// one face meshed apart wouldn't close with the rest. Tried once.</summary>
+    /// one face meshed apart wouldn't close with the rest. Tried once, and not used if Kerf warns of anything in them but how far off they are, which is measured
+    /// here: a face left out would only seem nearer. The first triangles' warnings are said either way.</summary>
     public static MeshMeeting.FitMesh Finer(Shape solid, MeshMeeting.FitMesh meshed)
     {
         if (meshed.Off is not { Length: > 0 } off || off.Max() <= MeshMeeting.Furthest)
@@ -238,7 +239,8 @@ public static class Clashes
         }
 
         var options = new Kerf.Meshing.MeshOptions { LinearDeflection = 0.002, AngularDeflection = Kerf.Geometry.Angle.FromDegrees(15), IsRelative = false, Parallel = true, MaxTriangles = 1_000_000 };
-        return Kerf.Meshing.Mesher.Mesh(solid, options).TryGetValue(out var mesh) && Meshed(mesh, 0.01) is var finer && finer.Off!.Max() < off.Max() ? finer : meshed;
+        var again = Kerf.Meshing.Mesher.Mesh(solid, options);
+        return again.TryGetValue(out var mesh) && again.Diagnostics.All(d => d.Severity != global::Kerf.Severity.Warning || d.Code == Kerf.Meshing.MeshDiagnostics.DeflectionExceeded) && Meshed(mesh, 0.01) is var finer && finer.Off!.Max() < off.Max() ? finer : meshed;
     }
 
     /// <summary>
