@@ -434,8 +434,12 @@ public static partial class BuiltIn
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         // Grown where it lies, so its own plane is the sketch's (D10): a Revolve after it turns about its own vertical.
         Evaluate = i => From(Kerf.Modeling.Operations.Offset(i.Sketch("shape"), i.Number("distance"))) is var made && made is SketchValue grown
-            ? grown with { Frame = (i["shape"] as SketchValue)?.Frame }
+            ? grown with
+            {
+                Frame = (i["shape"] as SketchValue)?.Frame,
+                Warnings = Losses.Shut(i.Sketch("shape"), i.Number("distance")) ? [.. grown.Warnings, new Notice(Losses.PieceLost, Losses.ShutSaid) { Try = Losses.OffsetTry }] : grown.Warnings,
+            }
             : made,
-        Export = e => $"Warned.Kept(Offset({e["shape"]}, {e["distance"]})).Value",
+        Export = e => $"Losses.Said({e["shape"]}, {e["distance"]}, Warned.Kept(Offset({e["shape"]}, {e["distance"]})).Value)",
     };
 }

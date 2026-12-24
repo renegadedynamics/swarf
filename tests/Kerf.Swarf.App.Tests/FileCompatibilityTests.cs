@@ -2449,7 +2449,7 @@ public sealed class FileCompatibilityTests
                 through = Through(At(named, 0), At(plain, 20));
                 yield return ("loft-with-a-name-missing", Graph.Of(named, plain, through, N("op.loft", ("sections", Ref(through)), ("joins", new Literal(new ChoiceValue("named"))))));
 
-                // What a loft follows (step 12b): a rail off its section, one Kerf leaves out, sections askew to a centreline, and a
+                // What a loft follows (step 12b): a rail off its section, one Kerf 0.12.1 left out and later ones follow, sections askew to a centreline, and a
                 // ring of two.
                 sheet = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
                 through = Through(At(sheet, 0), At(sheet, 30));

@@ -285,16 +285,7 @@ public static partial class BuiltIn
                 return points;
             }
 
-            Kerf.Result<Sketch> result;
-            try
-            {
-                result = Cornering.Rounded(sketch, i.Number("radius"));
-            }
-            catch (Refused refused)
-            {
-                return ErrorValue.Of(refused) with { Input = "sketch" };
-            }
-
+            var result = SketchShapes.Rounded(sketch, i.Number("radius"));
             if (!result.TryGetValue(out var shape))
             {
                 return ErrorValue.From(result);
@@ -304,7 +295,7 @@ public static partial class BuiltIn
             // Kerf's warnings travel on its result alone (Kerf 0.10.0), so they are read from it.
             return new SketchValue(shape) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) };
         },
-        Export = e => $"Warned.Kept(Cornering.Rounded({e["sketch"]}, {e["radius"]})).Value",
+        Export = e => $"Warned.Kept(SketchShapes.Rounded({e["sketch"]}, {e["radius"]})).Value",
     };
 
     /// <summary>

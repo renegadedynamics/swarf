@@ -459,8 +459,8 @@ public static class FeatureDepth
     /// a Last is all the prism but what is reached so from its far end, coming back.
     /// Cutting shadows away takes at most <paramref name="seconds"/>, then is refused (<see cref="NextOutOfTime"/>): the time
     /// decides whether there is an answer, never which.
-    /// Not Kerf's own <c>Until</c>, which refuses what this does (probed on Kerf 0.12.1): the next face from a profile on the
-    /// solid's own face, and one narrower than the profile (a boss within the path), <c>modeling.extent-not-reached</c>.
+    /// Not Kerf's own <c>Until</c>, which refuses a next face narrower than the profile, a boss within the path
+    /// (<c>modeling.extent-not-reached</c>, probed on Kerf 0.13.0).
     /// </para>
     /// </summary>
     public static Part UpToNext(System.Collections.Generic.IReadOnlyList<Face> faces, Part solid, bool last, bool into, out string? doubt, Vector3D? along = null, double seconds = ShadowSeconds)
@@ -995,11 +995,7 @@ public static class FeatureDepth
         var found = new System.Collections.Generic.List<Face>();
         foreach (var piece in pieces)
         {
-            // The plane placed by its point nearest the piece: Kerf 0.12.1's Section finds nothing, or too little, and says
-            // nothing, of a plane whose own point lies well away from the solid, though the plane itself goes through it.
-            var normal = plane.ZDirection.ToVector();
-            var middle = Boxes.Of(piece).Holding.Center;
-            if (Checks.Ask(Section(piece, Frame3D.At(middle - (middle - plane.Origin).Dot(normal) * normal, zDirection: normal)), out _).TryGetValue(out var section))
+            if (Checks.Ask(Section(piece, plane), out _).TryGetValue(out var section))
             {
                 found.AddRange(section.Faces());
             }
@@ -1410,7 +1406,7 @@ public static class FeatureDepth
                 return CantOffset;
             }
 
-            // Kerf can't offset a curved outline (an 8's, an h's) here and there along its way (0.12.1), though it keeps its shape
+            // Kerf can't offset a curved outline (an 8's, an h's) here and there along its way (0.13.0), though it keeps its shape
             // there: so not made is no proof that it closed, but of straight sides, worked out above.
             return (taper > 0 ? Closes(Filled() ? "a hole runs into the edge or another hole" : "the profile, or a part of it, narrows to nothing")
                 : faces.Count == 1 ? ChangesShape("a gap in the profile closes") : Closes("two of the profile's faces run into each other")) with { Uncertain = exactly is null };
@@ -1552,7 +1548,7 @@ public static class FeatureDepth
             return [.. moved.Faces()];
         }
 
-        // Kerf can't offset a letter here and there along its way (0.12.1), and so no sign that it comes to nothing. Rounded,
+        // Kerf can't offset a letter here and there along its way (0.13.0), and so no sign that it comes to nothing. Rounded,
         // moving twice is moving by the two together, exactly.
         if (manner.Rounded && Asked(Offset((Shape)loop.Region, amount * 0.6, manner.Offset), "offset.approximated") is var first && first.TryGetValue(out var part) && !Approximate(first) &&
             Asked(Offset((Shape)part, amount * 0.4, manner.Offset), "offset.approximated") is var second && second.TryGetValue(out var grown) && grown.Faces().Count > 0)
@@ -1601,7 +1597,7 @@ public static class FeatureDepth
         var loops = Loops(faces);
         // Each loop moved, and whether its shape there is known: one Kerf couldn't move, or only nearly, isn't, and nor is a rounded
         // one whose corners don't agree, as Kerf's rounded offset leaves a spur beside some slight corners, or one with a
-        // free-form side, as its sharp offset may lose a short side beside one (0.12.1), saying nothing of either.
+        // free-form side, as its sharp offset may lose a short side beside one (seen on 0.12.1, not tried since), saying nothing of either.
         var moved = new System.Collections.Generic.List<(Face? Region, bool Known)>();
         // What it looks to be where that isn't known, for the words if Kerf's own taper refuses it too.
         Fault? looks = null;

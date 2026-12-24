@@ -362,7 +362,7 @@ public sealed class TaperCornersAndHolesTests
     [Fact]
     public async Task A_shell_round_a_rounded_taper_that_fails_offers_square_corners_which_build()
     {
-        // Kerf 0.12.1 can't round the corners outside a taper whose own corners are rounded, and can carry the walls on.
+        // Kerf 0.13.0 can't round the corners outside a taper whose own corners are rounded, and can carry the walls on.
         var square = Rect(20, 20);
         var flared = Tapered(square, 10, -10, Rounded).Named("flared");
         Node Shell(string side, string corners) => Node("op.shell", ("openings", TopOf("select.faces", Ref(flared))), ("thickness", Mm(1)), ("side", Choice(side)), ("corners", Choice(corners)));

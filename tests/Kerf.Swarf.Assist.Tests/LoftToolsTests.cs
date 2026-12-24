@@ -70,7 +70,7 @@ public sealed class LoftToolsTests
         Assert.Contains("centreline: not used, as follow isn't A centreline, Rails and a centreline", said, StringComparison.Ordinal);
         // What it did (step 12d), as the inspector says it.
         Assert.Contains("  Twist: none.", said, StringComparison.Ordinal);
-        Assert.Contains("  Rails: its sides run along all 2, within 0.001 mm.", said, StringComparison.Ordinal);
+        Assert.Contains("  Rails: its sides run along all 2, within 0.00001 mm, as measured.", said, StringComparison.Ordinal);
         Assert.Contains("  Bulge: about ", said, StringComparison.Ordinal);
 
         await tools.Set("hull", Args(("follow", "Rails and a centreline"), ("centreline", "@path")), Token);

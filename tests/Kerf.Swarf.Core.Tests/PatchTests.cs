@@ -208,7 +208,7 @@ public sealed class PatchTests
         }
     }
 
-    // Kerf 0.12.1 makes this one with a fold in it, calls it valid and exact, and says nothing.
+    // Kerf 0.13.0, as 0.12.1, makes this one with a fold in it, calls it valid and exact, and says nothing.
     [Fact]
     public async Task A_patch_that_folds_back_is_said_to_and_a_flat_one_of_the_same_outline_isnt()
     {

@@ -214,9 +214,9 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
 
         if (options.Rails.Length > 0)
         {
-            // What was proved of the solid all the way along each (Lofts), not Kerf's own figure, which is taken at a few places.
-            var within = Lofts.RailWithin(options.Rails.Max(r => r.Path.Length));
-            figures.Add(new Figure("Rails", $"its sides run along {(options.Rails.Length == 1 ? "the rail" : $"all {options.Rails.Length}")}, within {{0}}", Length(within)));
+            // The bound each was held to (Lofts) and not Kerf's own figure, which is rounding alone: how it is known is Kerf's.
+            var known = report.Rails.Max(r => r.Deviation.Basis);
+            figures.Add(new Figure("Rails", $"its sides run along {(options.Rails.Length == 1 ? "the rail" : $"all {options.Rails.Length}")}, within {{0}}", Length(Lofts.RailHeld)) { Basis = known });
         }
 
         if (report.Centerline is { TightestRatio: > 0 } centre && double.IsFinite(centre.TightestRadius))

@@ -336,7 +336,7 @@ public static class AssemblyExport
         }
 
         // Each solid is a child of its own, so its name is in the file as well as the part's. Kerf writes the colour of a part of several
-        // solids on each, but gives none when it reads such a part back (0.12.1); a child's it does.
+        // solids on each, but gives none when it reads such a part back (0.13.0); a child's it does.
         return new Assembly(Written(part, solids.Count).Zip(bodies, (i, called) => Look(new Part((Shape)solids[i]), called, colour)), name);
     }
 

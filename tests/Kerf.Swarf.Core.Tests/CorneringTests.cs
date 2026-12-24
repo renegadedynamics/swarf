@@ -12,7 +12,7 @@ using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
 
-/// <summary>Round corners' and Chamfer corners' check of what Kerf made (<see cref="Cornering"/>): the wrong mended or refused, the right let by.</summary>
+/// <summary>Round corners (<see cref="SketchShapes.Rounded"/>) on outlines of one or two curves with one corner. Kerf 0.12.1 filled such a hole in and said nothing.</summary>
 public sealed class CorneringTests
 {
     private static Edge Line(double x, double y, double u, double v) => ShapeFactory.Line(new Point3D(x, y, 0), new Point3D(u, v, 0)).Value;
@@ -34,15 +34,10 @@ public sealed class CorneringTests
     [InlineData(0.001)]
     [InlineData(0.05)]
     [InlineData(0.5)]
-    public void A_hole_of_two_curves_with_one_corner_is_rounded_where_Kerf_alone_all_but_fills_it(double radius)
+    public void A_hole_of_two_curves_with_one_corner_is_rounded_and_not_filled(double radius)
     {
         var drop = Drop();
-        // Kerf 0.12.1's fault, asked for: where this fails Kerf has mended it, and Cornering may go.
-        var alone = Kerf.Modeling.Operations.Fillet(drop, drop.Vertices(), radius).Value;
-        Assert.True(alone.Area > 1998, $"{alone.Area}");
-        Assert.False(Cornering.Right(drop, alone, radius));
-
-        var made = Cornering.Rounded(drop, radius).Value;
+        var made = Rounded(drop, radius);
         // The four corners off, and the drop's filled in: near enough by its sides' straight beginnings, 3 across to 4 up.
         var change = Taken(radius, 2 * Math.Atan(0.75)) - (4 * Taken(radius, Math.PI / 2));
         Assert.Equal(drop.Area + change, made.Area, (0.2 * radius * radius) + 1e-6);
@@ -78,32 +73,18 @@ public sealed class CorneringTests
     [Fact]
     public void Where_one_spline_runs_smoothly_into_another_there_is_no_corner_to_round()
     {
-        // The drop with its long side in two parts: Kerf alone says the smooth place between them has no room for the radius.
+        // The drop with its long side in two parts.
         var side = Curve((0, 0), (3, 4), (6, 12), (0, 12));
         var parts = new[] { side.Trim(0, 0.4), side.Trim(0.4, 1), Curve((0, 12), (-6, 12), (-3, 4), (0, 0)) };
         var drop = new Sketch(ShapeFactory.FromWire(Wired(parts), planarOnly: true, fix: true).Value);
-        var made = Cornering.Rounded(drop, 0.5).Value;
+        var made = Rounded(drop, 0.5);
         Assert.Equal(drop.Area - Taken(0.5, 2 * Math.Atan(0.75)), made.Area, 0.05);
         Assert.Equal(4, made.Edges().Count);
 
         // One all of whose places are smooth is as it was.
         var egg = new Sketch(ShapeFactory.FromWire(Wired(Curve((0, 0), (6, 0), (6, 12), (0, 12)), Curve((0, 12), (-3, 12), (-3, 0), (0, 0))), planarOnly: true, fix: true).Value);
-        Assert.Equal(egg.Area, Cornering.Rounded(egg, 0.5).Value.Area, 9);
+        Assert.Equal(egg.Area, Rounded(egg, 0.5).Area, 9);
     }
 
-    [Fact]
-    public void What_isnt_the_sketch_with_its_corners_done_is_refused()
-    {
-        var square = new Sketch(ShapeFactory.FromWire(Wired(Line(0, 0, 10, 0), Line(10, 0, 10, 10), Line(10, 10, 0, 10), Line(0, 10, 0, 0)), planarOnly: true, fix: true).Value);
-        Sketch Rounded(Sketch s, int corners, double radius) => Kerf.Modeling.Operations.Fillet(s, s.Vertices().Take(corners), radius).Value;
-
-        Assert.True(Cornering.Right(square, Rounded(square, 4, 2), 2));
-        Assert.True(Cornering.Right(square, Kerf.Modeling.Operations.Chamfer(square, square.Vertices(), 2).Value, 2));
-        Assert.False(Cornering.Right(square, square, 2));
-        Assert.False(Cornering.Right(square, Rounded(square, 3, 2), 2));
-        Assert.False(Cornering.Right(Drop(), square, 2));
-        var refused = Assert.Throws<Refused>(() => Cornering.Chamfered(square, 2, s => new ShapeList<Vertex>(s.Vertices().Take(3))));
-        Assert.Equal(Cornering.Wrong, refused.Code);
-        Assert.False(string.IsNullOrEmpty(refused.Try));
-    }
+    private static Sketch Rounded(Sketch sketch, double radius) => SketchShapes.Rounded(sketch, radius).Value;
 }

@@ -400,9 +400,15 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.Leads("edges", carriesOn: "edges"),
         Evaluate = i => OfSolid(i.Edges("edges"), "A fillet rounds",
-            solid => Results.From(Kerf.Modeling.Operations.Fillet(solid, i.Edges("edges").Edges, i.Number("radius")))),
-        Export = e => $"Warned.Kept(Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]})).Value",
+            solid => Lost(solid, i.Edges("edges").Edges, Results.From(Kerf.Modeling.Operations.Fillet(solid, i.Edges("edges").Edges, i.Number("radius"))))),
+        Export = e => $"Losses.Said({e.Of("edges")}, {e["edges"]}, Warned.Kept(Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]})).Value)",
     };
+
+    // A solid with its edges rounded or cut, warned of where a face they don't touch went too (Losses).
+    private static Value Lost(Part solid, IReadOnlyList<Edge> edges, Value made) =>
+        made is PartValue { Part: var part } && Losses.Gone(solid, edges, part) is { Count: > 0 } gone
+            ? made with { Warnings = [.. made.Warnings, new Notice(Losses.FacesGone, Losses.GoneSaid(gone.Count)) { Try = Losses.RoundTry, Where = Values.Place.Of(gone.Select(f => (Kerf.Topology.Shape)f)) }] }
+            : made;
 
     // Chamfer: BuiltIn.Chamfers.cs (one length, two lengths, or a length and an angle).
 

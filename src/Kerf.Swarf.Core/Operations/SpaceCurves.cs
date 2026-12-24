@@ -478,38 +478,30 @@ public static class SpaceCurves
         for (var k = 0; k < course.Stretches.Count; k++)
         {
             var stretch = course.Stretches[k];
-            // An edge that closes on itself is asked about by halves: Kerf gives a meeting at its seam half-way round instead,
-            // and can give one there that isn't on the face at all.
-            var pieces = stretch.Start.DistanceTo(stretch.End) < Join
-                ? new[] { (Piece: new Stretch(stretch.Piece(0, stretch.Length / 2), false), From: 0.0), (Piece: new Stretch(stretch.Piece(stretch.Length / 2, stretch.Length), false), From: stretch.Length / 2) }
-                : [(Piece: stretch, From: 0.0)];
-            foreach (var (piece, from) in pieces)
+            foreach (var m in Warned.Kept(ReferencePoints.Intersections(stretch.Edge, face, new Kerf.Measurement.MeetingOptions { StretchLength = Join })).Value)
             {
-                foreach (var m in Warned.Kept(ReferencePoints.Intersections(piece.Edge, face, new Kerf.Measurement.MeetingOptions { StretchLength = Join })).Value)
+                if (m.Kind == Kerf.Measurement.MeetingKind.Stretch && LiesIn(stretch, face, m))
                 {
-                    if (m.Kind == Kerf.Measurement.MeetingKind.Stretch && LiesIn(piece, face, m))
-                    {
-                        throw new Refused("swarf.edge-in-face", $"The curve lies in the face from {P(m.Start.Point)} to {P(m.End.Point)}, so there is no one point where it meets it.",
-                            "Pick a face the curve passes through, or use Point along a curve for a point on the curve.");
-                    }
-
-                    var along = course.DistanceTo(k, from + piece.DistanceTo(m.Point.Parameter));
-                    // What Kerf says is on both is looked at: a place that isn't is never given as a point.
-                    if (course.At(along).DistanceTo(m.Point.Point) > OnBoth || OffFace(m.Point.Point, face) > OnBoth)
-                    {
-                        throw new Refused("swarf.meeting-unsure", $"Kerf found the curve meeting the face at {P(m.Point.Point)}, which isn't on both, so where they meet can't be told.",
-                            "Move the curve or the face a little, or use Point along a curve.");
-                    }
-
-                    found.Add(new Met(along, m.Point.Point, m.Kind != Kerf.Measurement.MeetingKind.Crossing, m.Flags.HasFlag(Kerf.Measurement.MeetingFlags.AtEdgeEnd)));
+                    throw new Refused("swarf.edge-in-face", $"The curve lies in the face from {P(m.Start.Point)} to {P(m.End.Point)}, so there is no one point where it meets it.",
+                        "Pick a face the curve passes through, or use Point along a curve for a point on the curve.");
                 }
+
+                var along = course.DistanceTo(k, stretch.DistanceTo(m.Point.Parameter));
+                // What Kerf says is on both is looked at: a place that isn't is never given as a point.
+                if (course.At(along).DistanceTo(m.Point.Point) > OnBoth || OffFace(m.Point.Point, face) > OnBoth)
+                {
+                    throw new Refused("swarf.meeting-unsure", $"Kerf found the curve meeting the face at {P(m.Point.Point)}, which isn't on both, so where they meet can't be told.",
+                        "Move the curve or the face a little, or use Point along a curve.");
+                }
+
+                found.Add(new Met(along, m.Point.Point, m.Kind != Kerf.Measurement.MeetingKind.Crossing, m.Flags.HasFlag(Kerf.Measurement.MeetingFlags.AtEdgeEnd)));
             }
         }
 
         var places = new System.Collections.Generic.List<Met>();
         foreach (var met in found.OrderBy(m => m.Along))
         {
-            // Where two of its edges join, or a closed one was cut, each only ends on the face: whether the curve goes through
+            // Where two of its edges join, or a closed one starts, each only ends on the face: whether the curve goes through
             // there is seen from either side. At an end of the whole curve there is no other side to see.
             var ends = !course.Closed && (met.Along < Join || met.Along > course.Length - Join);
             var touches = met.AtEnd ? !ends && !GoesThrough(course, met, face) : met.Touches;

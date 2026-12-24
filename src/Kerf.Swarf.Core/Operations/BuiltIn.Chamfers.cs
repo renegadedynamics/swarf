@@ -71,14 +71,14 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("edges", carriesOn: "edges"),
-        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Chamfered(i, solid)),
-        Export = e => (e.Literal("kind") as ChoiceValue)?.Choice switch
+        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Lost(solid, i.Edges("edges").Edges, Chamfered(i, solid))),
+        Export = e => $"Losses.Said({e.Of("edges")}, {e["edges"]}, " + (e.Literal("kind") as ChoiceValue)?.Choice switch
         {
             TwoLengths => $"Warned.Kept(FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"two lengths\"), {e["length"]}, {e["second"]}, null)).Value",
             LengthAndAngle => $"Warned.Kept(FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"a length and an angle\"), {e["length"]}, " +
                               $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]})).Value",
             _ => $"Warned.Kept(Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]})).Value",
-        },
+        } + ")",
     };
 
     private static Value Chamfered(Inputs i, Part solid)

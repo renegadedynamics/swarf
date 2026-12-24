@@ -42,7 +42,7 @@ internal static class SweepFigures
         // Past where its reach is the bend's radius the profile folds, which Kerf refuses: how near it is, is the news.
         if (double.IsFinite(report.TightestRadius) && report.TightestRadius < 1e6 && report.TightestExtent > 0)
         {
-            // With several sections Kerf 0.12.1 takes the largest to be all along the path (a square growing from 4 mm to 36 is said to reach 18 mm at the
+            // With several sections Kerf 0.13.0 takes the largest to be all along the path (a square growing from 4 mm to 36 is said to reach 18 mm at the
             // first bend, where the solid reaches 4 to 6), so it is said as that and not as what the solid does.
             var by = swept.Apart ? "by the larger of the sections either side" : "by its largest section";
             figures.Add(new Figure(LoftFound.NearestToFolding, swept.Places.Count > 1 ? $"{by}: the path's radius there is {{0}}, and that section would reach {{1}} towards the inside"

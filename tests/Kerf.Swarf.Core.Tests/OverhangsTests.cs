@@ -93,8 +93,7 @@ public sealed class OverhangsTests
                 _ => (new Interval(from, from + Math.Min(turn, 6.2)), curve.Range),
             };
 
-            // A ring's comes from a solid ring: Kerf 0.12.1 makes a face of part of a ring's surface with two of its edges in the
-            // wrong place. A surface that bends sharply is several faces.
+            // A surface that bends sharply is several faces.
             var round = (n % 7) switch
             {
                 3 => (Part)new Torus(9, 3, Angle.FromRadians(Next(-1, 1)), Angle.FromRadians(Next(1.2, 5)), Angle.FromRadians(turn)),
@@ -239,7 +238,7 @@ public sealed class OverhangsTests
         Assert.True(seen);
         if (radius >= 1000)
         {
-            return; // Kerf 0.12.1 refuses to cut the whole solid
+            return; // Kerf 0.13.0 refuses the cut the last part of this needs (kerf.invalid-result)
         }
 
         // Up to it and past it to a plate: refused, or said, never quiet.
