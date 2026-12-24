@@ -12,12 +12,25 @@ namespace Kerf.Swarf.App.Views;
 /// there.</summary>
 public sealed record PickAction(string Id, string Label, string Icon, Action Run, string? Unavailable = null, string? Toolbar = null)
 {
+    /// <summary>For an action that may find there is nothing to do only once it is run: runs it, and gives what it has to say.</summary>
+    public Func<string?>? Attempt { get; init; }
+
     /// <summary>Does it, or says why it can't, as a palette command does.</summary>
     public void Invoke(Action<string> say)
     {
         if (Unavailable is { } why)
         {
             say(why);
+            return;
+        }
+
+        if (Attempt is not null)
+        {
+            if (Attempt() is { } said)
+            {
+                say(said);
+            }
+
             return;
         }
 
@@ -165,6 +178,11 @@ public static class PickActions
                     return Commands.UseSelection(st, registry, node.Id, p.Name, picks.Of, steps, selected, picks.Source);
                 }), why));
             }
+        }
+
+        if (picks.Of == Selects.Edges)
+        {
+            actions.Add(new("smooth-run", SmoothRuns.Name, "route", () => { }, Toolbar: "Smooth run") { Attempt = () => PicksPanel.TakeSmoothRun(store, picks) });
         }
 
         actions.Add(new("similar", "Select similar", "search", () => PicksPanel.SelectSimilar(store, picks), Toolbar: "Similar"));

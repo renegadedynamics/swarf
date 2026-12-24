@@ -446,6 +446,20 @@ public sealed partial class MainView
                     PicksPanel.SelectSimilar(Store, picks);
                 }
             }, Command: "select.similar"),
+            new(SmoothRuns.Name, "Select", Icons.Route, () =>
+            {
+                if (Store.State.Choosing is not null)
+                {
+                    Store.Dispatch(s => SmoothRuns.Choosing(s, Store.Search));
+                }
+                else if (PicksPanel.Read(Store.State).Picks is { Of: Core.Selection.Selects.Edges } edges && PicksPanel.TakeSmoothRun(Store, edges) is { } said)
+                {
+                    Say(said);
+                }
+            }, Description: SmoothRuns.About, Command: "select.smooth-run")
+            {
+                Unavailable = state.Choosing is null && PicksPanel.Read(state).Picks is not { Of: Core.Selection.Selects.Edges } ? SmoothRuns.NothingPicked : null,
+            },
             // Placing one part against another (the roadmap's phase 3): the pick's actions, so the palette, the panel and the
             // menu say the same, each always here, unavailable saying what to pick where the picks don't fit.
             .. PlacementCommands(state),

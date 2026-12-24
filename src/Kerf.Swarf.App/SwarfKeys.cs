@@ -108,6 +108,7 @@ public static class SwarfKeys
         R("A", View, "view.show-all", "Swarf's own"),
         R("Q", View, "view.focus", "Swarf's own"),
         R("G", View, "view.model-behind", "Swarf's own"),
+        R("T", View, "select.smooth-run", "Swarf's own: T for tangent, what most programs call such a run (proposed, 24 December 2026)"),
         // Shift+G in every mode (owner, 1 December 2026): a key of the view acts in sketch mode too, where no tool has it.
         R("Shift+G", View, "view.model-behind", "The owner's ruling (1 December 2026): Shift+G in every mode"),
         R("I", View, "measure.pin", "Fusion. Onshape's [ and Tinkercad's R each have one program too; Fusion's breaks the tie"),
@@ -266,7 +267,7 @@ public static class SwarfKeys
         "node.copy", "node.cut", "node.paste", "node.expand", "node.collapse",
         "node.move-up", "node.move-down", "node.move-in", "node.move-out", "node.splice-up", "node.splice-down", "node.splice-in", "node.splice-out",
         "node.move-alone-up", "node.move-alone-down", "node.move-alone-in", "node.move-alone-out",
-        "select.previous", "select.next", "select.extend-up", "select.extend-down", "select.similar",
+        "select.previous", "select.next", "select.extend-up", "select.extend-down", "select.similar", "select.smooth-run",
         "function.new", "function.back",
         "picture.import", "picture.scale", "picture.show-hide", "drawing.make-editable",
         "export.csharp", "export.stl", "export.3mf", "export.gltf", "export.step", "export.brep", "export.svg", "export.dxf", "export.tolerance-fine", "export.tolerance-coarse", "export.size",

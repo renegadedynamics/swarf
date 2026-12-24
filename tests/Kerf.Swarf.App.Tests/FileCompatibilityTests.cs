@@ -1259,6 +1259,9 @@ public sealed class FileCompatibilityTests
                 ("kind", Choice(kind)), ("length", Mm(1)), figure, ("face", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")));
             yield return ("chamfer-two-lengths", Graph.Of(box, Chamfer("two-lengths", ("second", Mm(3)))));
             yield return ("chamfer-length-and-angle", Graph.Of(box, Chamfer("angle", ("angle", new Literal(new NumberValue(30, Dimension.Angle))))));
+            // The whole smooth run on from one edge picked: the rim of a plate with its uprights rounded.
+            var eased = N("op.fillet", ("edges", Sel.Edges(Ref(box), ".ParallelTo(Axis.Z)")), ("radius", Mm(3)));
+            yield return ("chamfer-a-smooth-run", Graph.Of(box, eased, N("op.chamfer", ("edges", Sel.Edges(Ref(eased), ".Near(0, -10, 10).Chain()")), ("length", Mm(1)))));
             yield return ("scale-a-solid", Graph.Of(box, N("op.scale", ("shape", Ref(box)), ("factor", new Literal(new NumberValue(1.5, Dimension.None))),
                 ("about", By(-15, -10, 0)))));
             var sketch = Rectangle();

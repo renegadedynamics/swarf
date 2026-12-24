@@ -1,3 +1,5 @@
+using Kerf.Swarf.State;
+
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
@@ -211,6 +213,7 @@ public static class PaletteSynonyms
         // Check fit: the words other programs use for it (Fusion's and SolidWorks' interference, OrcaSlicer's), and a maker's own.
         ["Check fit: do the parts overlap or touch?"] = ["interference", "check interference", "clearance", "collision", "clash", "intersecting parts", "parts fit", "gap between parts"],
         ["List everything under the cursor"] = ["pick behind", "cycle selection", "select other"],
+        [SmoothRuns.Name] = ["tangent chain", "tangent edges", "tangency", "loop", "edge loop", "edge chain", "select chain", "smooth edges"],
         ["Select similar"] = ["select same", "select like", "matching"],
         ["Dark theme"] = ["dark mode", "night"],
         ["Light theme"] = ["light mode", "day"],

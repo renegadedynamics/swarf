@@ -23,7 +23,8 @@ another; then the simplest rules by position and kind; then, for a single pick, 
 nearest where you picked, which comes after the others because that point stays where it is in space while the part
 moves or grows round it, so after a change above it may find another edge. It offers them and what you can do with them: Fillet, Chamfer or Sweep along for edges, Extrude, Thicken, Shell or Draft
 for faces, a selector node of its own, or **Use for…** the selected node's own edges or faces (or, for one flat face,
-its plane: [planes and axes](/swarf/concepts/planes-and-axes/)). **Select similar** picks every edge
+its plane: [planes and axes](/swarf/concepts/planes-and-axes/)). **Smooth run** (or **T**) takes the edges
+picked on to [the whole of their smooth run](/swarf/how-to/round-and-bevel-edges/#a-whole-smooth-run). **Select similar** picks every edge
 in the same direction or of the same radius, or every face facing the same way.
 
 ![The top edges of a box picked in the view, the picks panel showing the suggested selectors with "top edges" chosen and the Fillet and Chamfer actions.](../../../assets/generated/screens/picks-panel.png)
@@ -48,7 +49,7 @@ There are eight kinds of step:
 | Parallel to an axis | those along X, Y or Z, or an axis from another node | "parallel to Z" | `.ParallelTo(Axis.Z)`, `.ParallelTo(@pivot)` |
 | One group | those grouped along an axis, or by length, area or radius, and one group taken: the first, the last, or one between | "the last along Z", "longest", "largest radius" | `.GroupBy(Axis.Z).Last()`, `.GroupBy(ShapeKey.Length).Last()`, `.GroupBy(Axis.X)[1]` |
 | Round some faces | the edges round faces chosen by a selector of their own, taken together: all of them, the outside of the region they make, or the edges round its holes | "outer edges of the top faces" | `.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`, `.EdgesOf(…)`, `.HoleEdgesOf(…)` |
-| Chain | each edge carried on along the edges that run smoothly into it, such as a rounded outline | "carried on along smooth edges" | `.Chain()` |
+| Chain | each edge with the whole smooth run it is part of, such as a rounded outline | "with their whole smooth runs" | `.Chain()` |
 | Nearest a point | the edge or face nearest a point, or the nearest few | "the nearest a point" | `.Near(10 mm, 0 mm, 5 mm)`, `.Near(10 mm, 0 mm, 5 mm, 2)` |
 | Made by | what one node made: the wall and rims a cut made, the faces a fillet made, a boss's walls and top ([below](#what-a-node-made)) | "made by drilled" | `.MadeBy(@drilled)` |
 | By number | edges or faces by their numbers, alone ([below](#when-no-selector-fits)) | "edges 3, 7 (by number)" | `.Numbered(3, 7)` |
@@ -57,8 +58,8 @@ There are eight kinds of step:
 region they make: an edge between two of them is inside it, so it is neither an outer edge nor a hole's (the top of a
 box and one side together have six outer edges, not eight). Of the region's edges, the loop that reaches furthest is
 its outside and the rest are its holes, even where the region isn't flat: the top of a plate taken with a hole's wall
-has the hole's bottom rim as its hole. A hole whose corner touches the edge of a face is still a hole. Round some faces and Chain select edges only. Two edges run smoothly into one another where they meet with no corner at all; one a hair off straight is a
-corner, and the chain stops there. Nearest's point stays where it is in space: move the part, or make it bigger, and
+has the hole's bottom rim as its hole. A hole whose corner touches the edge of a face is still a hole. Round some faces and Chain select edges only. Two edges run smoothly into one another where they turn by half a degree or less;
+at any more it is a corner, and the chain stops there, as it does where two edges carry on alike. Nearest's point stays where it is in space: move the part, or make it bigger, and
 the nearest may be another edge, so prefer another rule where one fits. Where two are exactly as near the point as
 each other and Nearest keeps only one, that is the node's error, never a guess: give a point nearer the one you mean.
 

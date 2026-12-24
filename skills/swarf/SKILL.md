@@ -149,8 +149,8 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   `[pass(@holes)]` (the pass of the loop the node is in). An axis can be a node: `.ParallelTo(@pivot)`. Swarf's own
   steps: `.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))` (the top face's outer edges, not a hole's rim; also
   `.EdgesOf(…)` for all of a face's edges and `.HoleEdgesOf(…)` for its holes'; several faces are taken together, so an
-  edge between two of them is neither outer nor a hole's), `.Chain()` (each edge carried on along
-  the edges that run smoothly into it: a rounded outline from one of its edges), and `.Near(10 mm, 0 mm, 5 mm)` (the
+  edge between two of them is neither outer nor a hole's), `.Chain()` (each edge with the whole smooth run it is part of:
+  a rounded outline or a slot's rim from one of its edges; it stops at a corner of more than 0.5°, and where two edges carry on alike), and `.Near(10 mm, 0 mm, 5 mm)` (the
   one nearest a point; `.Near(…, 2)` for the nearest two; a tie is an error). Prefer a rule by position and kind to
   `Near`: its point stays where it is in space while the part moves or grows, so after a change it may select
   another. `.MadeBy(@cut1)` keeps what that node's operation made (the wall and rims a cut or a hole made, the faces

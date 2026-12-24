@@ -3111,9 +3111,8 @@ written inline in an argument.
     selection): written at its own place within the outer one (`SelectorPlace`, `edges/steps/0/faces`), so it is
     owed, paid, remembered and checked as any selector is, by every traversal; what it warns is said on the outer one
     ("Its faces: …"), and *Remember this selection* there remembers both, in one step. **Chain** carries each edge on
-    along every edge of the shape that meets it smoothly: a shared end, left in opposite directions to within 10⁻⁵
-    radian (a cusp, left the same way, is a corner). Kerf 0.9.0 has no test of tangency between edges, so this is
-    Swarf's, and loudly strict: a join a hair off straight is a corner, never quietly carried on. **Near** keeps the
+    along the edges of the shape that meet it smoothly (at first by a test of Swarf's own, to 10⁻⁵ radian; by Kerf's since 24 December 2026: *the whole
+    smooth run*, at the end of this convention). **Near** keeps the
     nearest to a point (Kerf's distance), as many as its count; where the last kept and the first left are as near as
     each other (to 10⁻⁶ mm) it is the selector's error, never a coin toss. Of and chain are for edges only: in a
     selector of faces they are refused by the check and are the selector's error. Each new step's fields that a maker
@@ -3433,6 +3432,20 @@ written inline in an argument.
     without moving is a click with Shift, which adds to or takes from the picks, as the guide has always said; only a
     Shift+drag is a box. While choosing, a quick second click takes a pick away and is never half of a double-click
     (`ViewerSession.DoubleClickFaces`).
+
+- *Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 21): **the whole smooth run.** From an
+  edge picked, every edge that carries smoothly on from it, at one press.
+  - **A chain step is Kerf's `TangentChain`** (*changes* what F7 settled above; the file is the same). Each edge brings the whole run it is part
+    of: at each end, on along the one edge there that turns from it by no more than 0.5° (Kerf's own figure), where Swarf's own test took 10⁻⁵
+    radian. An imported part's smooth edges meet a few hundredths of a degree out, and stopped the old one; a corner that shows is past it.
+    And it **stops where two edges carry on alike**, where the old one took both arms. Every edge picked is followed, so the order picked in never matters.
+  - **How a maker asks:** pick an edge, then **T** (for tangent), **Smooth run** in the choosing bar, beside the picks or in their menu, or **The whole
+    smooth run** in the palette, while choosing edges for any node and before a node is added. It isn't a double click: that fits a face in the view (C15), and
+    while choosing a quick second click takes a pick away. The picks become the run, and the rule kept is the picks' own with a chain step after
+    it, so the run is followed again after each edit; it stands first among the rules offered.
+  - **What it says, there and then:** that nothing carries on; that the run stops where more than one edge carries on smoothly; or that it stops at a slight
+    corner, of 5° or less, with its angle, which might be taken for none. Each says to pick the edge past it too. A plain corner says nothing.
+    The node has no standing warning of it: an edit that changes what the run selects is warned of already, as for any rule remembered.
 
 ## The app
 
