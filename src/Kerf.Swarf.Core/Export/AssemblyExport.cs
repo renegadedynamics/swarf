@@ -1,3 +1,4 @@
+using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
@@ -15,17 +16,60 @@ namespace Kerf.Swarf.Core.Export;
 /// <param name="Solids">Which of its solids are written, by number, one hidden in the view left out; a mesh is one.</param>
 public sealed record ExportPart(string Name, PlacedValue Placed, string? ShapeName, int Kind, string Colour, IReadOnlyList<int> Solids)
 {
+    /// <summary>Which of the assembly's shapes it is, by the way to it (<see cref="AssemblyLeaf.Id"/>).</summary>
+    public required string Id { get; init; }
+
+    /// <summary>What it is called in the assembly it is straight in, however deep that is: "pin", of "left hinge.pin".</summary>
+    public required string Short { get; init; }
+
     /// <summary>How many bodies a mesh file writes for it.</summary>
     public int Bodies => Placed.Placed is MeshValue { Bodies.Count: > 1 and var bodies } ? bodies : Solids.Count;
 }
 
-/// <summary>An assembly as a file writes it: its name and its parts, in order.</summary>
-public sealed record ExportAssembly(string Name, IReadOnlyList<ExportPart> Parts);
+/// <summary>An assembly as a file writes it: its name and its parts, in order, however deep each is in it.</summary>
+/// <param name="Name">What it is called.</param>
+/// <param name="Parts">What is written of it.</param>
+/// <param name="Of">The assembly, which says what is in what.</param>
+public sealed record ExportAssembly(string Name, IReadOnlyList<ExportPart> Parts, AssemblyValue Of)
+{
+    /// <summary>
+    /// The parts put together as they are: each part, and each assembly in it round its own (C36), one with nothing written left out.
+    /// </summary>
+    /// <param name="one">Makes a part, which is given with its place in the assembly it is straight in.</param>
+    /// <param name="several">Makes an assembly in it, from the part that places it and what is in it.</param>
+    public IReadOnlyList<T> Nested<T>(Func<ExportPart, Placement, T> one, Func<AssemblyPart, IReadOnlyList<T>, T> several)
+    {
+        var written = Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        return In(Of, "");
+
+        List<T> In(AssemblyValue assembly, string way)
+        {
+            var made = new List<T>();
+            foreach (var part in assembly.Parts)
+            {
+                if (part.Placed.Inner is not { } inner)
+                {
+                    if (written.TryGetValue(way + part.Node.Value, out var leaf))
+                    {
+                        made.Add(one(leaf, part.Placed.Place));
+                    }
+                }
+                else if (In(inner, $"{way}{part.Node.Value}/") is { Count: > 0 } within)
+                {
+                    made.Add(several(part, within));
+                }
+            }
+
+            return made;
+        }
+    }
+}
 
 /// <summary>
 /// An assembly in a file (step 16 of docs/kerf-features.md). A STEP keeps it: the parts by name, in their places and colours, each shape written
 /// once however many parts it is. A 3MF has an object for each part, and a glTF a node, so a slicer or a viewer moves each on its own. An
-/// STL is one list of triangles and a BREP the solids alone, which is said with the file.
+/// STL is one list of triangles and a BREP the solids alone, which is said with the file. An assembly in it (C36) is one in the file too: a STEP's
+/// sub-assembly, a 3MF's object of several, a glTF's node round its parts.
 /// </summary>
 public static class AssemblyExport
 {
@@ -39,15 +83,20 @@ public static class AssemblyExport
     /// <param name="notes">What is said with the file already.</param>
     public static ExportTarget Target(NodeId node, string what, string name, AssemblyValue assembly, Func<int, int, bool> hidden, ShapeFormat format, IEnumerable<Notice> notes)
     {
-        if (assembly.Parts.Count == 0)
+        if (assembly.Every.Count == 0)
         {
             throw new ShapeExportException($"{what} is an assembly with no parts in it{(assembly.LeftOut.Count == 0 ? " yet" : $", as {AssemblyValue.Listed(assembly.LeftOut)} {(assembly.LeftOut.Count == 1 ? "is" : "are")} suppressed")}: there's nothing to export.", "swarf.export-nothing");
         }
 
         var (parts, bodies, meshes, left) = (new List<ExportPart>(), new List<ExportBody>(), new List<ExportMesh>(), new List<string>());
-        for (var p = 0; p < assembly.Parts.Count; p++)
+        for (var p = 0; p < assembly.Every.Count; p++)
         {
-            var part = assembly.Parts[p];
+            var leaf = assembly.Every[p];
+            var part = leaf.Part;
+            ExportPart Written(IReadOnlyList<int> solids) => new(part.Name, part.Placed, part.ShapeName, part.Kind, part.Colour, solids)
+            {
+                Id = leaf.Id, Short = part.Name[(leaf.Way.Count > 1 ? part.Name.LastIndexOf('.') + 1 : 0)..],
+            };
             var colour = PartColours.Read(part.Colour) is var (red, green, blue) ? new Kerf.Color(red, green, blue) : (Kerf.Color?)null;
             if (part.Placed.Placed is MeshValue mesh)
             {
@@ -57,7 +106,7 @@ public static class AssemblyExport
                     continue;
                 }
 
-                parts.Add(new ExportPart(part.Name, part.Placed, part.ShapeName, part.Kind, part.Colour, [0]));
+                parts.Add(Written([0]));
                 meshes.AddRange(ShapeExport.MeshesOf(mesh, part.Name, bodies.Count).Select(m => m with { Colour = colour }));
                 continue;
             }
@@ -67,7 +116,7 @@ public static class AssemblyExport
             left.AddRange(shown.Count == 0 ? [part.Name] : Enumerable.Range(0, all.Count).Except(shown).Select(i => all[i].Name!));
             if (shown.Count > 0)
             {
-                parts.Add(new ExportPart(part.Name, part.Placed, part.ShapeName, part.Kind, part.Colour, shown));
+                parts.Add(Written(shown));
                 bodies.AddRange(shown.Select(i => all[i] with { Colour = colour }));
             }
         }
@@ -99,6 +148,15 @@ public static class AssemblyExport
             });
         }
 
+        // An assembly in it is held as it is shown, whatever its own joints leave free (C36).
+        if (assembly.HeldInside.Count > 0)
+        {
+            said.Add(new Notice(AsShown, $"The joints of the assemblies in it leave some of their parts free, and those are written where they are shown: {assembly.HeldWords()}. The file says nothing of the joints.")
+            {
+                Try = "Give the joint a value, in the assembly it is in, to have the part written there.", Note = true,
+            });
+        }
+
         if (format is ShapeFormat.Stl or ShapeFormat.Brep && parts.Count > 1)
         {
             said.Add(new Notice(PartsLost, $"The {parts.Count} parts are written in their places, but {(format == ShapeFormat.Stl ? "an STL is one list of triangles, so they are one thing to a slicer" : "a BREP holds the solids alone")}: their names and which is which are lost.")
@@ -109,7 +167,7 @@ public static class AssemblyExport
 
         return new ExportTarget(node, what, bodies.Count > 0 ? new Part(bodies.Select(b => b.Solid)) : meshes[0].Source!.Shown, bodies)
         {
-            Notes = said, Partial = left.Count > 0, Meshes = meshes, HiddenHeld = left.Count > 0, Assembly = new ExportAssembly(name, parts),
+            Notes = said, Partial = left.Count > 0, Meshes = meshes, HiddenHeld = left.Count > 0, Assembly = new ExportAssembly(name, parts, assembly),
         };
     }
 
@@ -137,10 +195,17 @@ public static class AssemblyExport
         foreach (var kind in kinds)
         {
             var parts = kind.ToList();
-            var wanted = parts.Count == 1 ? parts[0].Name : parts[0].ShapeName ?? parts[0].Name;
+            var wanted = parts.Count == 1 ? parts[0].Short : parts[0].ShapeName ?? parts[0].Short;
             // A part of several solids is written with each as a child, whose names are as much in the file as its own.
             var drawn = Drawn(parts[0], target, format, notes);
             var (name, bodies) = (wanted, BodiesOf(parts[0], drawn, wanted));
+            // One inside an assembly has its whole name where its own is another's: "left hinge.pin" says which as no number does.
+            if (parts.Count == 1 && parts[0].Short != parts[0].Name && (taken.Contains(name) || bodies.Any(taken.Contains)))
+            {
+                name = wanted = parts[0].Name;
+                bodies = BodiesOf(parts[0], drawn, name);
+            }
+
             for (var n = 2; taken.Contains(name) || bodies.Any(taken.Contains); n++)
             {
                 name = $"{wanted} {n}";
@@ -168,12 +233,32 @@ public static class AssemblyExport
             });
         }
 
+        // An assembly in it is a product of its own, by the name of the part that places it. Two of one name that aren't the same thing, however
+        // deep each is, are told apart, as shapes are; the same one in two places is one name.
+        var products = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var children = assembly.Nested<(ModelShape Shape, string Is)>(
+            (p, place) => (place * shapes[(p.Kind, p.Colour, Solids: string.Join(",", p.Solids))], $"{shapes[(p.Kind, p.Colour, Solids: string.Join(",", p.Solids))].Label} {place.Frame}"),
+            (part, within) =>
+            {
+                var (name, holds) = (part.Name, string.Join("; ", within.Select(w => w.Is)));
+                for (var n = 2; taken.Contains(name) || products.TryGetValue(name, out var other) && other != holds; n++)
+                {
+                    name = $"{part.Name} {n}";
+                }
+
+                if (products.TryAdd(name, holds) && name != part.Name)
+                {
+                    changed.Add($"the assembly {part.Name} is written as {name}, as something else in the file has the name {part.Name}");
+                }
+
+                return (part.Placed.Place * new Assembly(within.Select(w => w.Shape), name), $"{name} ({holds}) {part.Placed.Place.Frame}");
+            });
         if (format == ShapeFormat.Step && changed.Count > 0)
         {
             notes.Add(new Notice(StepNames, $"{Few(changed)}: another program could take two things of one name for one thing."));
         }
 
-        return new Assembly(assembly.Parts.Select(p => p.Placed.Place * shapes[(p.Kind, p.Colour, Solids: string.Join(",", p.Solids))]), assembly.Name);
+        return new Assembly(children.Select(c => c.Shape), assembly.Name);
     }
 
     // Of many kinds, the first few said and the rest counted: a note is read, and two hundred lines of it aren't.
