@@ -457,14 +457,18 @@ public static partial class BuiltIn
             solid =>
             {
                 var (openings, thickness) = (i.Faces("openings").Faces, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"));
-                var shelled = Kerf.Modeling.Operations.Offset(solid, thickness, new Kerf.Modeling.ModelOffsetOptions
+                var join = i.Choice("corners") == SharpCorners ? JoinKind.Intersection : JoinKind.Arc;
+                var shelled = Shells.Made(solid, thickness, new Kerf.Modeling.ModelOffsetOptions { Openings = [.. openings], Join = join });
+                var (refused, warned) = Shells.Judged(shelled, solid, openings, thickness, join);
+                if (refused is not null)
                 {
-                    Openings = [.. openings],
-                    Join = i.Choice("corners") == SharpCorners ? JoinKind.Intersection : JoinKind.Arc,
-                });
-                return Shells.StopsShort(shelled, solid, openings, thickness) is { } refused
-                    ? Refusal(refused)
-                    : OffsetChecks.Rim(Results.From(shelled), solid, openings, thickness > 0);
+                    return Refusal(refused);
+                }
+
+                var made = OffsetChecks.Rim(Results.From(shelled), solid, openings, thickness > 0);
+                return warned is { } said && made is PartValue part
+                    ? part with { Warnings = [.. part.Warnings, new Notice(said.Code, said.Said) { Try = said.Try }] }
+                    : made;
             }),
         Export = e =>
         {

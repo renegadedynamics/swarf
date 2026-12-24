@@ -310,10 +310,10 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
-        // Whether a shell's walls reach its openings.
+        // Whether a shell's walls reach its openings, and are as thick as asked: by distances, so written before the checks that take them.
         if (Calls("Shells."))
         {
-            Nested("Kerf.Swarf.Core.Operations.Shells.cs", "Shells", "Whether a shell's walls reach its openings, which the node refuses it by too (C9).");
+            Nested("Kerf.Swarf.Core.Operations.Shells.cs", "Shells", "Whether a shell's walls reach its openings and are as thick as asked, which the node refuses it by too (C9).");
         }
 
         // What a fillet, a chamfer or an offset took away unasked.
