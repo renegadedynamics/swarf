@@ -1129,6 +1129,15 @@ public static class Explain
                 : $"Part of the {c.Noun}'s surface, such as its filling of a corner where several edges meet, couldn't be confirmed within its tolerance of {Plain(c, "tolerance")}: " +
                   "Kerf couldn't prove how far it strays, and kept it.",
              "Look over the corners where three or more rounded edges meet before printing; one radius along all of them, in one node, fills the corner most simply.")),
+        // A sweep kept past the tolerance Swarf asks for is one whose surface has left its profile, and Kerf goes on to call it valid:
+        // measured, its side was out by a fifth of a millimetre where its volume was out by a two-thousandth, its mesh by a fourteenth and
+        // what was cut from it by half. So it is said as wrong, not as an approximation to look over.
+        new(["op.sweep"], ["geometry.conversion-inexact"], c =>
+            ("This sweep is likely wrong: " + (c.Value("geometry.conversion-inexact", "largest") is { } off
+                 ? $"Kerf couldn't keep to the path, and was off by up to {Plain(off)} (by its own measure, which may not be in millimetres) where it was asked for {Plain(c, "tolerance")}. "
+                 : "Kerf couldn't keep to the path, or prove how far off it is. ") +
+             "Its sides may be out of place, and its volume, its exported mesh, and anything cut from it or joined to it may be out by far more.",
+             "Make the path in two or more pieces, with a Sweep along each, and join them: Kerf keeps to an open curve better than to a loop. Or give it far fewer points. Don't print or measure this one as it is.")),
         // Kerf's `largest` is its approximation's worst deviation by its own measure, which may be in a surface's
         // parameters, not millimetres (Kerf request 57), so it is said as a figure with no unit.
         new([], ["geometry.conversion-inexact"], c =>

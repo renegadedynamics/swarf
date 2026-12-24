@@ -127,6 +127,8 @@ over itself beside how far the profile reaches towards its inside (with several 
   the profile there. **At the start** turns them for you.
 - **"The Rail doesn't run beside the whole path":** the rail stops short, runs past, or drifts ahead of the path. Make it a copy of the
   path moved square to it.
+- **"This sweep is likely wrong":** Kerf couldn't keep to the path, which mostly happens on a large loop through many points. What you see may
+  look right, but don't print it or measure it. Make the path in two or more curves, with a Sweep along each, and join them.
 
 The [Sweep](/swarf/reference/operations/features/op-sweep/) and [Helix](/swarf/reference/operations/curves/curve-helix/)
 reference pages list every parameter.

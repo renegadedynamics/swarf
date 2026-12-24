@@ -10401,6 +10401,20 @@ rail.**
   result is its solid as made, in the document's unit; the assistants and the command line say the same.
 - **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
 
+*Proposed* (24 December 2026): **a sweep asks Kerf for 0.0003 mm, not for Kerf's own tolerance.**
+
+- **Kerf 0.13.0's own is finer, and worse.** It is a share of the profile's size (0.000012 mm for a disc of 2.4 mm) where 0.12.1 worked to 0.0001. Along a curve through many
+  points the surface then leaves its profile, and Kerf calls it valid: for that disc round a loop through 48 points, the side is 0.02 mm out, the volume a two-thousandth, the
+  mesh 7% short, and a cut from it half of what it should be (Kerf's fault, and to be fixed there). At 0.0003 all of these are right (`SweepNearnessTests`).
+- **0.0003, and not 0.12.1's 0.0001,** by measuring a disc and a square round that loop at eight sizes from a twentieth to ten times, through 12 to 120 points, and pipes and springs. At 0.0001 the
+  disc is wrong or warned of from one and a half times the size up; at 0.0003 it is right and silent to twice, and at three times through 48 points. Nothing was worse for it, and
+  looser still, to 0.01, changed nothing.
+- **Every sweep Swarf makes asks for it** (`Sweeping.Nearness`): of one section, of several, and the line drawn to show a pattern's path. The exported C# has it in
+  so many words. Threads aren't Kerf's sweep, and don't need it.
+- **It isn't an input.** A maker has nothing to judge it by: no other value was found to be better, and a finer one is worse.
+- **One that Kerf still can't keep to its path is said to be likely wrong,** not to be an approximation to look over: its volume, its mesh and what is cut from it can be out by far more
+  than Kerf's figure. It is met where the model is large: the same rail at five times the size. What it says to try, the path in pieces, was right at five and ten times the size.
+
 *Settled* (owner, 23 December 2026; proposed 22 December 2026, step 12b of docs/kerf-features.md): **what a loft follows.**
 
 - **Two choices, both under More options,** so a plain loft looks as it did: Ends (`ends`: Open, Joined in a ring) and
@@ -10552,7 +10566,7 @@ close enclose a solid.**
   the loop's size is refused (`swarf.patch-tolerance-loose`), as a slip. Left out, nothing changes, and a file without it opens as before.
   A looser patch does close (what was said above was wrong): a box's four top edges raised 5 mm in the middle are refused at Kerf's own, and at 0.005 mm the box encloses
   as a valid solid, its edges within 0.0033 mm.
-  **No other operation has one,** because none was found where it helps. Kerf also
+  **No other operation has one,** because none was found where a maker's choice of it helps. (A Sweep needs another than Kerf's own, and Swarf always gives it: see above.) Kerf also
   takes a tolerance for a Shell and a Thicken; five shells of lofts and three thickenings were each made at seven tolerances from 0.000001 to 0.05 mm: none refused at Kerf's own was made at another, the gaps a Shell
   leaves (Kerf's issue 162) stayed as they were, and a looser one only made the edges of a Thicken worse. A Loft's changes only the curves within it. An input that
   does nothing a maker can see is one more thing to read.

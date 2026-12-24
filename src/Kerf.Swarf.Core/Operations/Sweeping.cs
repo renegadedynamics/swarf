@@ -82,6 +82,14 @@ public static class Sweeping
     // each place round it. As Kerf says of a loft.
     private const double Stray = 0.05;
 
+    /// <summary>
+    /// How near Kerf is asked to keep a sweep, in millimetres. Kerf 0.13.0's own is a share of the profile's size, finer than 0.12.1's
+    /// 0.0001, and a profile it then follows along a curve through many points comes out wrong: a disc 2.4 mm across round one through 48
+    /// points, its side a fiftieth of its radius out, its mesh 7% short, and a cut from it half of what it should be. This is a little looser
+    /// than 0.12.1's: measured, it is right at two and three times that size too, where 0.0001 isn't, and looser still changes nothing.
+    /// </summary>
+    public const double Nearness = 3e-4;
+
     /// <summary>Something to warn of: its code, what is so, and what to try.</summary>
     public sealed record Doubt(string Code, string Said, string Try);
 
@@ -147,7 +155,7 @@ public static class Sweeping
             Unturned(sections, route, at, frames, beside is not null ? "the Rail" : "the axis", doubts);
         }
 
-        var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1 };
+        var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1, Tolerance = Nearness };
         var (part, report, apart) = sections.Count == 1 ? One(sections[0], route, options) : Several(sections, route, options, at, frames, beside, doubts);
         (double, double, double)? near = null;
         if (beside is not null)
