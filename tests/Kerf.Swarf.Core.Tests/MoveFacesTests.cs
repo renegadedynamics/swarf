@@ -267,4 +267,194 @@ public sealed class MoveFacesTests
             File.Delete(file);
         }
     }
+
+    private static Part Bodies(params IEnumerable<ModelShape> parts) => new([.. parts.SelectMany(p => p.Solids())]);
+
+    private static Part Imported(Part part)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"swarf-move-faces-{Guid.NewGuid():N}.step");
+        try
+        {
+            Exporters3D.ExportStep(part, file, cancellationToken: TestContext.Current.CancellationToken);
+            return Bodies(Importers.ImportStep(file, cancellationToken: TestContext.Current.CancellationToken).Value);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    // The flat face furthest along a way, in the body whose middle is nearest a place.
+    private static List<Face> Furthest(Part part, Vector3D way, Point3D near)
+    {
+        var body = part.Solids().OrderBy(s => new Part([s]).Bounds().Value.Center.DistanceTo(near)).First();
+        double Along(Face f) => f.Center() is var c ? (c.X * way.X) + (c.Y * way.Y) + (c.Z * way.Z) : 0;
+        return [body.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && f.NormalAt().Dot(way) > 0.99).OrderByDescending(Along).First()];
+    }
+
+    private static readonly Vector3D X = new(1, 0, 0), Z = new(0, 0, 1);
+
+    // Bodies in one part, whose moved face takes in or runs into one that was clear of it, or that only stood against it.
+    [Theory]
+    [InlineData("a cube 8 mm off", 20, 1)]
+    [InlineData("a cube 8 mm off", 20, 0.01)]
+    [InlineData("a cube 8 mm off, far away", 20, 1)]
+    [InlineData("a cube 8 mm off, imported", 20, 1)]
+    [InlineData("a ball 8 mm off", 20, 1)]
+    [InlineData("a cube 8 mm off", 9, 1)] // part of the way through it
+    [InlineData("a cube 8 mm off", 8, 1)] // just up to it
+    [InlineData("a block against it", 1, 1)]
+    [InlineData("a block against it, imported", 0.01, 1)]
+    [InlineData("a block against its edge", 1, 1)]
+    public void A_body_taken_in_whole_or_run_into_is_refused(string name, double distance, double scale)
+    {
+        Part Cube(double x, double y, double z, double a, double b, double c) => At(x * scale, y * scale, z * scale) * new Box(a * scale, b * scale, c * scale, align: Up);
+        var block = Cube(0, 0, 0, 40, 30, 10);
+        var part = name.Split(',')[0] switch
+        {
+            "a ball 8 mm off" => Bodies(block, At(30, 0, 5) * new Sphere(2)),
+            "a block against it" => Bodies(block, Cube(40, 0, 0, 40, 30, 10)),
+            "a block against its edge" => Bodies(block, Cube(40, 0, 10, 40, 30, 10)),
+            _ => Bodies(block, Cube(30, 0, 3, 4, 4, 4)),
+        };
+        var at = name.EndsWith("far away", StringComparison.Ordinal) ? new Vector3D(1e5, -1e5, 0) : new Vector3D(0, 0, 0);
+        part = At(at.X, at.Y, at.Z) * part;
+        part = name.EndsWith("imported", StringComparison.Ordinal) ? Imported(part) : part;
+        // Against its edge, the top goes up past the edge and then the side into the other, in two moves: the first is sound, the second isn't.
+        var middle = new Point3D(at.X, at.Y, at.Z + (5 * scale));
+        if (name == "a block against its edge")
+        {
+            part = FaceMoves.Moved(part, Furthest(part, Z, middle), 2);
+        }
+
+        Assert.Equal(FaceMoves.RunsInto, Assert.Throws<Refused>(() => FaceMoves.Moved(part, Furthest(part, X, middle), distance * scale)).Code);
+    }
+
+    // Bodies that stand against each other, or lie one in another's hollow, before the move and after it.
+    [Theory]
+    [InlineData("side by side", 2.0)]
+    [InlineData("side by side", -2.0)]
+    [InlineData("side by side, imported", 0.1)]
+    [InlineData("side by side, imported", -0.1)]
+    [InlineData("side by side, far away", 2.0)]
+    [InlineData("by an edge", 2.0)]
+    [InlineData("by an edge, imported", 2.0)]
+    [InlineData("a peg in its hole", 2.0)]
+    [InlineData("a peg in its hole", -2.0)]
+    [InlineData("already into each other", -2.0)]
+    public void Bodies_that_touched_already_dont_stop_a_move(string name, double distance)
+    {
+        var part = name.Split(',')[0] switch
+        {
+            "side by side" => Bodies(Block, At(40, 0, 0) * Block),
+            "by an edge" => Bodies(Block, At(40, 0, 10) * Block),
+            "a peg in its hole" => Bodies((Part)(Block - At(0, 0, -5) * new Cylinder(4, 40, align: Up)), At(0, 0, -5) * new Cylinder(4, 40, align: Up)),
+            _ => Bodies(Block, At(39, 0, 0) * Block),
+        };
+        var far = name.EndsWith("far away", StringComparison.Ordinal) ? 1e5 : 0;
+        part = At(far, far, 0) * part;
+        part = name.EndsWith("imported", StringComparison.Ordinal) ? Imported(part) : part;
+        var faces = Furthest(part, Z, new Point3D(far - 1, far, 5));
+        var moved = FaceMoves.Moved(part, faces, distance);
+        Assert.Equal(distance * faces[0].Area, moved.Volume - part.Volume, 1e-6 * part.Volume);
+        Assert.Equal((null, null), FaceMoves.Judged(part, faces, distance, moved));
+    }
+
+    [Theory]
+    [InlineData(1.0, null)]
+    [InlineData(1.9, null)]
+    [InlineData(3.0, "swarf.move-faces-crosses")]
+    [InlineData(20.0, "swarf.move-faces-crosses")] // out past the whole block, and round it
+    public void A_ball_in_a_blocks_hollow_grows_until_it_meets_the_hollows_wall(double distance, string? code)
+    {
+        var part = Bodies((Part)(Block - At(0, 0, 5) * new Sphere(4)), At(0, 0, 5) * new Sphere(2));
+        var ball = part.Solids().OrderBy(s => s.Faces().Count).First().Faces().ToList();
+        Assert.Equal(code, Record.Exception(() => FaceMoves.Moved(part, ball, distance)) is Refused refused ? refused.Code : null);
+    }
+
+    [Fact]
+    public void Bodies_Kerf_cant_measure_against_each_other_for_sure_are_warned_of()
+    {
+        var part = Bodies(Block, At(40, 0, 0) * Block);
+        var faces = Furthest(part, Z, new Point3D(0, 0, 5));
+        var moved = FaceMoves.Moved(part, faces, 2);
+        using (KerfSeam.Booleans(null, Diagnostic.Warning(new DiagnosticCode("boolean.fuzzy-value"), "Kerf's words: made with a fuzzy value.")))
+        {
+            var (refused, warned) = FaceMoves.Judged(part, faces, 2, moved);
+            Assert.Null(refused);
+            Assert.Equal((FaceMoves.Unchecked, "Kerf couldn't measure the moved body against another beside it, so whether the moved faces run into something isn't known. Look it over where they went."), warned);
+        }
+    }
+
+    // Kerf made each of these and threw it away for its volume: the first right (285.333 more, by hand; Kerf #183), the second not.
+    [Theory]
+    [InlineData("a bar with two sides slanting out and two in", 2.0)]
+    [InlineData("a boss wider than its block", 20.0)]
+    public void A_move_Kerf_makes_and_doubts_isnt_said_to_be_too_far(string name, double distance)
+    {
+        var bar = Slanting();
+        var (part, faces) = name.StartsWith("a bar", StringComparison.Ordinal) ? (bar, Flat(bar, 2)) : (Part)(Block + At(0, 0, 10) * new Cylinder(4, 5, align: Up)) is var boss ? (boss, Curved(boss)) : default;
+        var refused = Assert.Throws<Refused>(() => FaceMoves.Moved(part, faces, distance));
+        Assert.Contains("its volume changed by", refused.Detail, StringComparison.Ordinal);
+        Assert.Equal("swarf.move-faces-unconfirmed", refused.Code);
+        Assert.StartsWith($"Moving the face out {distance} mm couldn't be confirmed", refused.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Part_of_the_way_and_then_the_rest_makes_the_move_Kerf_doubts_as_a_whole()
+    {
+        var bar = Slanting();
+        var half = FaceMoves.Moved(bar, Flat(bar, 2), 1);
+        Assert.Equal(856 / 3.0, FaceMoves.Moved(half, Flat(half, 3), 1).Volume - bar.Volume, 1e-6);
+    }
+
+    // 2 high, its ends leaning out as they rise and its sides in, 45° each: at height z it is 2(3 + z) by 2(9 − z).
+    private static Part Slanting()
+    {
+        // A section 2 high, half as wide at its foot and at its top, drawn out along Y.
+        static Part Along(double foot, double top) => At(0, 30, 0) * (Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) *
+            Extrude(FillOutline([new Polyline([new(-foot, 0, 0), new(foot, 0, 0), new(top, 2, 0), new(-top, 2, 0), new(-foot, 0, 0)])]).Value, 60).Value);
+        return (Part)(Along(3, 5) & Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)) * Along(9, 7));
+    }
+
+    [Fact]
+    public void Looking_the_result_over_stops_when_the_run_is_cancelled()
+    {
+        var part = Bored;
+        var faces = Flat(part, 10);
+        var moved = FaceMoves.Moved(part, faces, 1);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        using (Cancellation.Use(cancel.Token))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => FaceMoves.Judged(part, faces, 1, moved));
+        }
+    }
+
+    [Theory]
+    [InlineData(20, "swarf.move-faces-crosses")]
+    [InlineData(5, null)]
+    public async Task A_body_taken_in_is_refused_by_the_node_and_its_exported_code_alike(double distance, string? code)
+    {
+        var (block, cube) = (Box(40, 30, 10), Box(4, 4, 4));
+        var set = Node("op.move", ("shape", Ref(cube)), ("by", Vector(30, 0, 0)));
+        var both = Node("op.join", ("target", Ref(block)), ("tool", Ref(set)));
+        await Alike(await Filled(Moving([block, cube, set, both], ".GroupBy(Axis.X)[2]", distance)), code);
+    }
+
+    private static async Task Alike(Graph graph, string? code)
+    {
+        var value = (await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
+        var csharp = CSharpExport.Export(graph);
+        if (code is null)
+        {
+            Assert.Equal(Assert.IsType<PartValue>(value).Part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(csharp)).Volume, 1e-6);
+            return;
+        }
+
+        var refused = Assert.IsType<ErrorValue>(value);
+        Assert.Equal(code, refused.Code);
+        var thrown = Assert.ThrowsAny<Exception>(() => ExportTests.Run(csharp));
+        Assert.Contains(refused.Message, (thrown.InnerException ?? thrown).Message, StringComparison.Ordinal);
+    }
 }

@@ -34,7 +34,10 @@ To move a slot or a pocket whole, or to thicken every wall, pick all of its face
 
 - **"Moving the face in 12 mm is too far":** it would pass a face beside it, close a hole up, or run into something. Kerf's words beneath say more. Move it less. To go right through
   something, use a [Cut](/swarf/concepts/new-solid-join-cut-intersect/).
-- **"The faces run into another face of the solid, or into another body":** a pocket's floor has come out through the bottom, say. It can't be a solid part, so it is refused.
+- **"The move couldn't be confirmed":** Kerf made the solid, then threw it away, as its volume wasn't what Kerf reckons the move should give. That can happen to a right one, where some
+  of the sides beside slant in and others out. Move the face half of the way, then the rest with another Move faces.
+- **"The faces run into another face of the solid, or into another body":** a pocket's floor has come out through the bottom, say, or a small body now lies inside a larger one.
+  It can't be a solid part, so it is refused. Bodies that stood against each other before the move, and still only do, are fine.
 - **"The face can't be moved, however little":** often a round picked by itself, a corner where several rounds meet, or the end of a bar whose side is part round and part flat.
   Where everything beside a flat face is square to it, [Extrude](/swarf/concepts/new-solid-join-cut-intersect/) the face and join it on, or cut it off. Otherwise pick the
   faces beside it too. In a part you made, move the faces before the step that rounds it.
