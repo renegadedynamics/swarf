@@ -678,6 +678,10 @@ block with a thread in its bore after 16 to 25 s #193, and refuses some free-for
 Found by the assurance and surface work: `FindRegions` gives no assurance, so everything drawn is unverified even once proved #195, `Enclose` of a patch at the default tolerance takes over two
 minutes #196, and a sweep can't round a corner between two arcs #197.
 
+From the fourth batch of designs (a teapot, a house, a bicycle), all refusals: `OffsetFaces` on any face of a block with a boss over an edge, or a roof with a valley #198, and on a splined prism's end,
+by a wrong measure of its area #199; the same mitred sweep made in one place and refused in another #200; `Hollow` open at a step #201, and outwards round an inward corner #202; a frame swept from half way
+along a side #203; a gutter turned one way round a corner #204; `Thicken` over a valley #205. Asked for: dimensions and hatching on drawings #206.
+
 ### 140. Distance misses that a shape is inside a compound
 
 **What:** `Shape.Distance` to an outer compound, which is what a `Part`'s `Shape` is, gives the distance to its surface with `IsInside` false and no diagnostics when the first shape is
