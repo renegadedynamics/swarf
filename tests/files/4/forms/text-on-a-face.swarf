@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -68,10 +68,11 @@
             "types": [
               "plane"
             ],
-            "shape": {"centre": [0, 0, 4], "size": [60, 30, 8], "mean": [0, 0, 4]},
+            "shape": 1,
             "elements": [
               {"type": "plane", "at": [0, 0, 8], "size": [60, 30, 0], "measure": 1800, "facing": [[0, 0, 1]]}
             ],
+            "others": [],
             "frame": {
               "x": [
                 1,
@@ -106,6 +107,23 @@
           "node": "bgtrs47xqc"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 4],
+      "size": [60, 30, 8],
+      "mean": [0, 0, 4],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-30, -15, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, -15, 8], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, 15, 8], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, 15, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -15, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -15, 8], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, 15, 8], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, 15, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
     }
   ]
 }

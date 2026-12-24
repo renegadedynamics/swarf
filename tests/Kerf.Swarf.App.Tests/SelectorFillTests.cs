@@ -737,7 +737,10 @@ public sealed class SelectorFillTests
         var copy = store.State.Selected!.Value;
         await store.Settle();
 
-        Assert.Equal(TopEdges, Sel.In(store.State.Graph[copy]).Expect);
+        // What was said of the original and isn't answered comes with it, beside the edges as they were (C14).
+        var held = Sel.In(store.State.Graph[copy]).Expect!;
+        Assert.Equal(TopEdges, held with { Doubt = null });
+        Assert.Contains("5 edges instead of 4", held.Doubt, StringComparison.Ordinal);
         Assert.Contains("5 edges instead of 4", Changed(store.State, copy), StringComparison.Ordinal);
     }
 

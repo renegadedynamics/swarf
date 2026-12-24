@@ -2982,7 +2982,8 @@ written inline in an argument.
        ("What these edges were when the selector was made isn't recorded, so it can't warn if they change.") is
        shown only once the graph has settled with the selector still owed (or once the store has stopped waiting for
        an answer slow to come, rule 1).
-    5. **Remembering anew is a deliberate act**, and the only thing that replaces what a selector remembers:
+    5. **Remembering anew is a deliberate act**, and the only thing that accepts a selection that changed (what a quiet edit carries along with
+       its part is *Changed* 24 December 2026, below):
        **Remember this selection** in the inspector (`Commands.Remember`, an edit like any other), and the tool
        `remember` (C21), which remembers all a node's selectors at once, from one state, as one undo step, and says what
        that did at each (the third review of F5: one after another, the second read the first's stale results,
@@ -3164,7 +3165,7 @@ written inline in an argument.
     one of its edges, so which was meant can't be told"), marking each element it could be (`PlaceSource.Candidate`).
     Ambiguity is loud: a row of holes dimensioned from one end on a plate grown by two pitches warns for every hole
     picked alone, the true one too, since geometry can't tell which was meant; so does a part the same each way round,
-    turned. Beyond 256, it warns when the box round the selection isn't what it was in any of the frames (to a
+    turned. (Both are told since 23 December 2026: *Changed*, below.) Beyond 256, it warns when the box round the selection isn't what it was in any of the frames (to a
     hundredth of the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a
     look-alike added later, or one beside another at a shaft's shoulder, warns; holes kept in place, top edges at any
     length, a boss's or a fillet's radius changed, a pocket made larger, a part with one way round moved or turned a
@@ -3172,12 +3173,84 @@ written inline in an argument.
     about its own axis**, a drill's say, though its hole is the same: a known false alarm, as the point remembered on a rim or
     a round wall goes round with its seam. A rule that kept quiet where the box and the corners' mean agreed with such a turn was tried and
     taken out (23 December 2026): a row's pitch changed, and a part turned half round, can agree with one too, and
-    another circle was selected unsaid (`CirclesChangedTests`). Matching places, as joint frames are to do, may settle it. So does a half turn
+    another circle was selected unsaid (`CirclesChangedTests`). Matching places, as joint frames do, settled it (*Changed*, below). So does a half turn
     of a part about its own box's axis. What it says names, for each remembered element not given back, a point on it
     then and on what is selected in its place ("the circle through (9, 0, 2.5) mm in place of the one through (-3, 0,
     2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
     costs some 50 ms, and comparing them 60 to 150 ms more; a shape is measured once, and only as far as a comparison
     looks.
+    - *Changed* (*proposed*, 23 December 2026, `feat/a-moved-selection-warns`, draft 41): **a selection that quietly went to
+      another element of the same size warns**, as the owner agreed. The chamfer of "the last hole", that hole's cut suppressed, took
+      the hole before it unsaid: nothing remembered said that one had been there and wasn't chosen. Two things more are remembered:
+      - **`others`**, the elements there were **like** those selected that weren't: each its place and its length or area, at most 256, the
+        nearest first, and how many `more-others` there were. An element is not given back by a frame where one of those is as likely
+        the one now there; and a frame that gives everything back is still doubted where another that gives as much of the others back says that
+        one selected was there already. Of frames that name different elements, one that puts every one of the others back wins over one
+        that doesn't, so a row of holes from one end on a plate grown by a pitch is told, where it warned whichever was picked.
+      - **The shape's places** (`PartPlaces`: corners and the centres of round edges, at most 40, how each looks and which way round it was
+        made), by which the part's own turn, by any angle, move or mirroring is found and taken away before the frames are asked.
+        It is what a Joint frame goes by (C34), its common part taken out of `FrameMemory` into one class, not copied. The
+        box's quarter turns and the vertices' mean are asked only where there are no places (a ball, or an expectation built in code).
+      - **An element's `middle`**, where that isn't `at`: a round edge's centre, and the point on a round face's axis. It is compared by that,
+        so a cutter turned about its own axis, whose seam goes round, warns no more; `at` still names it to the maker.
+      - **In the file** a shape is written **once**, in the document's `shapes`, for every selector of it, and each says its number.
+        `others` is required, `[]` for none, and so is the shape: a file that doesn't say is refused, never trusted. The exported C# holds each
+        shape once too, and compares by the same code.
+      - **Counted** (`MovedSelectionSweepTests`: ten parts and sketches, 15 rules, every edit alone and 60 pairs of edits each): 268 of
+        2,904 real changes were silent, and none is; 2,140 of 9,608 unchanged selections were said to have changed, 457 at a single edit, and
+        429 are, 43 at a single edit.
+      - **Still said for nothing:** a row's pitch made wider, a ring of holes turned by about half the way to the next, a centred
+        row that gains a hole at each end, a disc or plate the same on both sides mirrored (it may as well have been turned over), and
+        a face tipped more than 30° (D10, meant). **Not seen:** a swap inside the box round more than 256 elements; and a part that looks
+        just as it would unturned is taken as not turned, as nobody could see otherwise.
+    - *Changed* (*proposed*, 24 December 2026, `feat/a-moved-selection-warns`, draft 41): **what a selector remembers goes along with each edit that
+      changes nothing of its selection, and what was said stands until it is answered**, as a Joint frame's memory does (C34). Until now each comparison was with the
+      part as it stood at the pick, however many edits ago. A 60 mm square plate with four holes was made longer, then wider, then its holes larger,
+      each rightly said to change nothing; turned a quarter after that, too little of the plate was as it had been to say it was turned, and
+      the chamfer went to another hole unsaid. Over one edit the part itself says what was done to it; over many, chance fits as well as the truth.
+      - **How it fits with rule 5, remembering anew.** What the *maker* chose is only ever changed by the maker: how many, of which
+        kinds, and *which*. What goes along is where those same elements are, with the part and the others there now. It goes along only where the
+        comparison found the selection to be the very elements remembered, so it never accepts another: that takes **Remember this selection** (or another rule, or a pick), as before.
+      - **Once something is said, nothing goes along.** The memory stays as it was before that edit, and what was said is written beside it (`doubt`). So
+        a later edit can't quieten it: it is said again, as it is then found, or, where nothing is found any more, "Said after an earlier
+        change, and not answered yet: …". It goes when the maker remembers, picks or gives another rule; or when the part and the selection are just as they were
+        (the hole suppressed is put back, or the edit undone).
+      - **Small changes still add up** where that is what matters: the ways each element faced, a face's frame and an axis's line are kept as they were at the pick, turned with the part.
+        A face tipped 2° at a time is said once it has gone 10°, and so is an axis taken from an edge (one taken from a hole's wall, at 30°). The box round more than 256 elements goes along only when it is carried exactly.
+      - **When.** Inside the next edit, from what the graph before it gave (`Followings`): in that edit's undo step, so undo is one step and takes the memory back too.
+        A copy has its original's memory, for each pass and call as well as outside them; one pasted where the original is gone and the part has changed since says so.
+      - **Edits it missed.** Where the graph before an edit gave no selection to go by, the memory can't go along: a step above in error, an edit made before the last was worked out, a rule
+        that found nothing. One rule covers them all. Once more than one change has been made to what the selector's shape is made from since the memory was true, it is marked `missed`; and from
+        then on nothing found is no proof. It stays quiet only where the part is plainly as it was: every corner and round edge remembered in its place and made as it was, sizes free, with the chosen elements and
+        those like them where they were, and no more of any. Otherwise it says that the selection couldn't be followed through those changes and to check it, and that stands as any other warning does. Changes that come to
+        one figure set are one (a length typed twice), and those that undo one another none. The mark is in the file, and undo takes it back with its edit. Of a file opened, whose selection
+        isn't worked out yet or can't be, one change is taken to have been made before: what it holds is of the graph before the last edit saved. So an edit made before the opened part is worked out is asked about.
+        **A selector's own node suppressed**, or in a suppressed group, misses nothing: its shape is worked out all the same, so what it would select is, and the memory goes along with that. Nothing shows it.
+      - **An assistant's edit, and the command line's**, are edits like any other: each waits for the graph before it to be worked out, so each is
+        compared by itself, however many a call or a script makes. **A file opened** compares with what it holds, which is the graph before the last edit saved; opening changes nothing in it.
+        **An exported program** holds the memory as it was exported, `doubt` and all, and never changes it: sizes changed in it are compared over all of them at once,
+        so it can miss, or say for nothing, what the app, which sees them one at a time, would not.
+      - **The cost, said plainly:** an edit now rewrites what the selectors below it remember, so a saved file differs in more lines than the one that was edited.
+      - **An axis taken from an element keeps the way it was given** (D10), so where its part is turned over it runs the other way along the part. A line can't tell that, lying as it did; the part's motion can, and it is said:
+        "a line that went end for end with its part". Turned about X it was as quiet as about Y.
+      - **A turn needs evidence.** The part is known to be turned or mirrored only where the places put back are no fewer than three, and at least half of
+        those whose like the part still has (or all of them, of a part with one or two). Two of twelve once called a plate made half as large again "mirrored". What fewer places say
+        of a turn can only *raise* a warning, never quieten one, and is left out where stretching the part with its box puts more of them back; the box and its corners' mean are asked too, as before draft 41.
+      - **Also told now:** a counterbore filled in, where its bore's rim came up to where its own was; and **no longer said for nothing**: a shaft's step, a collar or a groove made
+        larger beside another round edge with the same middle, and one of several separate bodies taken away.
+      - **Counted** (`MovedSelectionWalkTests`: the same parts and rules, edits one at a time through the app's store, two to six of them, scale included; `SWARF_WALKS=300`): 3,000 walks, 11,893 edits, 24,727 selections really
+        changed by one of them. Warned of from what was remembered at the pick, 2,257 were silent before draft 41 and 48 with it as first drafted; none is now. Of 142,123 left as they
+        were, 19,749 were said to have changed, then 5,557, and now 2,179. The two-at-once and single edits above, with scales added: none silent of 2,892, and 475 said for nothing of 9,853, 43 at a single edit.
+      - **Counted where edits are missed** (the same walks, two to four edits at a time, 80 walks a part from each of two seeds): suppressed meanwhile, 238 of some 27,400 real changes were silent and none is,
+        with 2,607 of 59,900 unchanged said to have changed, where 6,840 were; with a step above in error, or all sent before any was worked out, the same 238 were silent and none is, but more than nine
+        in ten of the unchanged (58,147 and 54,743) are now said to need checking, as little of such a part is where it was. One edit at a time: none silent, 1,163 of 76,028 said for nothing (1,159 before); with nothing ever remembered, none, and 2,386 of 60,095 (2,378).
+        A part turned onto itself on the way, after which nobody can say which hole is which, isn't counted among the real changes: 147 while suppressed, 285 never remembered.
+      - **A nearer one of another size is not the one that moved**, where one of the very size is about: three holes and a larger one all moved in one edit took a 4 mm hole for the 6 mm one unsaid.
+      - **Known, not seen:** two things in one edit that together look like one that changes nothing (a countersink and the last hole both suppressed at once); more than 256 like elements, told only by how many there are.
+        **Known, said for nothing:** a ring of holes begun 25° to 47° round, which may as well have gone the other way to the next; a pitch made wider; things measured from the far end of a plate made longer; a plate or disc the same on both sides mirrored; and most selections
+        that missed several real changes, for which nothing can vouch.
+        A ring begun more than half way to the next hole round is the ring begun the other way by less, and is taken so.
+      - What a curve's start and a meeting remember (C9) doesn't go along: that is compared by the edges' numbers and lengths, not by this.
   - **The old selection's marks:** a changed selection's warning carries where it changed (D17's `Where`): each
     remembered element the shape now doesn't give back, where it was when made (a point, `PlaceSource.WasSelected`)
     and the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
@@ -7628,8 +7701,9 @@ translation of it.
 - *Said by its pick alone, at first:* an edge rounded off, or a post deleted, whose rule then finds the edge beside it. The next edit writes that down as the frame's.
 - *In a file,* its kind is a frame's own (`"part-frame"`), and a memory of another kind is refused by name.
 - **The view** marks a frame on its part, where that is: a ball at its place, a long arrow the way it points and a short one along its X.
-- *Known:* C14's own check tells a circle or a round face by a point at its seam, so turning the cutter of a hole warns that the selection has changed, though the frame
-  hasn't. It is a false alarm, and an old one.
+- *Changed* (23 December 2026, `feat/a-moved-selection-warns`): what finds the part's motion is shared with C14's selections (`PartPlaces`), and turning the cutter of a hole no
+  longer warns there. A turn must do better than each way of laying the part unturned by some way of laying it turned, no longer by one alone, so a part turned over and made longer
+  before the turn was worked out is now said.
 
 **C35. A joint puts one part where it is held to another, and the parts run out from the fixed ones as a tree.** *Proposed* (23 December 2026,
 `feat/joints`, the second half of step 17 of [kerf-features.md](kerf-features.md)), but for what is marked *settled* (owner, 23 December 2026).

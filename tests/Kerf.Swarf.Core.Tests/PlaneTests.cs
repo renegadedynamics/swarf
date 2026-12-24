@@ -526,12 +526,11 @@ public sealed class PlaneTests
         Assert.Contains("frame has turned by", across);
         // Tilting the same way without crossing, or turning the part about Z, carries the frame with it: quiet.
         Assert.Null(before.Differences(Top(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(40)), 40), "faces"));
-        // (A part with one way round, a hole off its centre: a plain box turned a quarter is the same box turned over too,
-        // so which face was its top can't be told, and that warns, D6.)
+        // (A plain box turned a quarter looks the same as one turned over too: the ways its edges were made to run say which, C14.)
         Part holed = ((Part)new Box(30, 20, 10)).Subtract(Placement.At(new Point3D(8, 3, 0)) * new Cylinder(2, 20)).Value;
         var level = Top(holed);
         Assert.Null(level.Differences(Top(holed.Rotated(Axis3D.ZAxis, Angle.FromDegrees(90))), "faces"));
-        Assert.Contains("may not be what was chosen", Top(new Box(30, 20, 10)).Differences(Top(new Box(30, 20, 10).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90))), "faces"));
+        Assert.Null(Top(new Box(30, 20, 10)).Differences(Top(new Box(30, 20, 10).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90))), "faces"));
         // And it survives the file: both directions are kept in the selector's "expect", as its frame.
         var graph = Linked(Box(30, 20, 10), Selecting("select.faces", Up, ".GroupBy(Axis.Z).Last()", before));
         var json = Files.GraphFile.Write(graph);

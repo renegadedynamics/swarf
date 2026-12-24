@@ -609,6 +609,11 @@ public sealed record OffValue(Graphs.NodeId Root, Value? Passed) : Value
 {
     public override ValueKind Kind => ValueKind.Off;
 
+    /// <summary>For a selector of a node that is off: what it selects of its shape all the same, compared with what it remembers, so that
+    /// what it remembers goes along with each edit meanwhile (C14). Nothing uses it and nothing shows it. Null for a node, and for a
+    /// selector whose shape isn't worked out.</summary>
+    public Value? Would { get; init; }
+
     public override string Summary => Passed is { } passed ? $"off, passing on {passed.Summary}" : "off";
 
     internal override string Worded => Passed is { } passed ? $"off, passing on {passed.Worded}" : "off";

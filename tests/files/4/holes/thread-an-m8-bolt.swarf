@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -128,16 +128,33 @@
             "types": [
               "cylinder"
             ],
-            "shape": {"centre": [0, 0, 10.5], "size": [16, 16, 21], "mean": [6, 0, 7.75]},
+            "shape": 1,
             "elements": [
-              {"type": "cylinder", "at": [4, 0, 13], "size": [8, 8, 16], "measure": 402.1239, "facing": [[1, 0, 0]]}
-            ]
+              {"type": "cylinder", "at": [4, 0, 13], "size": [8, 8, 16], "measure": 402.1239, "facing": [[1, 0, 0]], "middle": [0, 0, 13]}
+            ],
+            "others": [
+              {"like": 0, "at": [[0, 0, 2.5, 251.3274]]}
+            ],
+            "line": [0, 0, 1]
           }
         },
         "thread": {
           "choice": "M8"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 10.5],
+      "size": [16, 16, 21],
+      "mean": [6, 0, 7.75],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, 0, 5], "size": 8, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [0, 0, 0], "size": 8, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 5], "size": 4, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 21], "size": 4, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
     }
   ]
 }

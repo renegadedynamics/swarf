@@ -448,7 +448,10 @@ public sealed class SelectorTextTests
         said = await new AssistantTools(meddled).Remember("drafted", cancellationToken: Token);
         Assert.DoesNotContain("remembered anew", said, StringComparison.Ordinal);
         Assert.Contains("faces: not remembered: what it selects isn't worked out", said, StringComparison.Ordinal);
-        Assert.Equal(before, (Held("faces").Expect, Held("plane").Expect));
+        // As they were, with what the edit between found said of them and not answered, which stands beside them (C14).
+        Assert.NotNull(Held("faces").Expect!.Doubt);
+        Assert.NotNull(Held("plane").Expect!.Doubt);
+        Assert.Equal(before, (Held("faces").Expect! with { Doubt = null }, Held("plane").Expect! with { Doubt = null }));
     }
 
     // A workspace whose first command is preceded by another edit, as the maker's might be in the app.

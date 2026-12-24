@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -92,22 +92,24 @@
                       "types": [
                         "line"
                       ],
-                      "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 5]},
+                      "shape": 1,
                       "elements": [
                         {"type": "line", "at": [-15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, -1, 0]]},
                         {"type": "line", "at": [-15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, 1, 0]]}
-                      ]
+                      ],
+                      "others": []
                     },
                     "2nmhhw92v9#1": {
                       "count": 2,
                       "types": [
                         "line"
                       ],
-                      "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [-4.3333, 0, 5]},
+                      "shape": 2,
                       "elements": [
                         {"type": "line", "at": [15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, -1, 0], [1, 0, 0]]},
                         {"type": "line", "at": [15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, 1, 0], [1, 0, 0]]}
-                      ]
+                      ],
+                      "others": []
                     }
                   }
                 },
@@ -119,6 +121,46 @@
             }
           ]
         }
+      ]
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 5],
+      "size": [30, 20, 10],
+      "mean": [0, 0, 5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-15, -10, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, -10, 10], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 10], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 10], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 10], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
+    },
+    {
+      "centre": [0, 0, 5],
+      "size": [30, 20, 10],
+      "mean": [-4.3333, 0, 5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-15, -8, 0], "look": [0, 0, 1], "made": [0, 0, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, -8, 10], "look": [0, 0, -1], "made": [0, 0, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 8, 0], "look": [0, 0, 1], "made": [0, 2, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 8, 10], "look": [0, 0, -1], "made": [0, 2, 1]},
+        {"kind": "corner", "outline": true, "at": [-13, -10, 0], "look": [0, 0, 1], "made": [2, 0, 1]},
+        {"kind": "corner", "outline": true, "at": [-13, -10, 10], "look": [0, 0, -1], "made": [2, 0, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 10], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-13, 10, 0], "look": [0, 0, 1], "made": [2, 0, 1]},
+        {"kind": "corner", "outline": true, "at": [-13, 10, 10], "look": [0, 0, -1], "made": [2, 0, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 0], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 10], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "arc", "outline": true, "at": [-13, -8, 0], "size": 2, "look": [0, 0, 1]},
+        {"kind": "arc", "outline": true, "at": [-13, 8, 0], "size": 2, "look": [0, 0, -1]},
+        {"kind": "arc", "outline": true, "at": [-13, -8, 10], "size": 2, "look": [0, 0, 1]},
+        {"kind": "arc", "outline": true, "at": [-13, 8, 10], "size": 2, "look": [0, 0, -1]}
       ]
     }
   ]

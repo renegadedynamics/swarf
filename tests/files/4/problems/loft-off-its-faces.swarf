@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -183,16 +183,34 @@
             "types": [
               "plane"
             ],
-            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "shape": 1,
             "elements": [
               {"type": "plane", "at": [-20, 0, 10], "size": [0, 30, 20], "measure": 600, "facing": [[-1, 0, 0]]},
               {"type": "plane", "at": [20, 0, 10], "size": [0, 30, 20], "measure": 600, "facing": [[1, 0, 0]]},
               {"type": "plane", "at": [0, -15, 10], "size": [40, 0, 20], "measure": 800, "facing": [[0, -1, 0]]},
               {"type": "plane", "at": [0, 15, 10], "size": [40, 0, 20], "measure": 800, "facing": [[0, 1, 0]]}
-            ]
+            ],
+            "others": []
           }
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 10],
+      "size": [40, 30, 20],
+      "mean": [0, 0, 10],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-20, -15, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, -15, 20], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 15, 20], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 15, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -15, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -15, 20], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 15, 20], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 15, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
     }
   ]
 }

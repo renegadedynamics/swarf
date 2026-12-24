@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -164,10 +164,11 @@
                 "types": [
                   "cylinder"
                 ],
-                "shape": {"centre": [0, 0, 2], "size": [60, 40, 4], "mean": [3.6, 0, 2]},
+                "shape": 1,
                 "elements": [
-                  {"type": "cylinder", "at": [18, 0, 2], "size": [6, 6, 4], "measure": 75.3982, "facing": [[-1, 0, 0]]}
+                  {"type": "cylinder", "at": [18, 0, 2], "size": [6, 6, 4], "measure": 75.3982, "facing": [[-1, 0, 0]], "middle": [15, 0, 2]}
                 ],
+                "others": [],
                 "line": [0, 0, 1]
               }
             },
@@ -183,6 +184,25 @@
           "node": "7dvknc3zns"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 2],
+      "size": [60, 40, 4],
+      "mean": [3.6, 0, 2],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-30, -20, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, -20, 4], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, 20, 4], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, 20, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -20, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -20, 4], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, 20, 4], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, 20, 0], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "ring", "outline": false, "at": [15, 0, 4], "size": 3, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [15, 0, 0], "size": 3, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
     }
   ]
 }

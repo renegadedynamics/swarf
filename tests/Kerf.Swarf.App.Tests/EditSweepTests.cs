@@ -645,8 +645,9 @@ public sealed class EditSweepTests
         Assert.Equal(3, Selectors.All(graph).Count());
         // Each remembers: outside every block its expect, inside a loop or a function a case for each pass and call (C14).
         Assert.All(Selectors.All(graph), found => Assert.True(found.Selector.Expect is not null || !found.Selector.Cases.IsEmpty, $"{found.Place} remembers nothing"));
-        // The loop's last pass's case: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
-        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Cases.Entries.Last().Value.Expect.Around.Centre);
+        // The loop's last pass's case: the top after one pass has raised it a millimetre, at 11, not the plate's 10. (Where along it is the
+        // middle of its outline, which its rounded corners put a little off the plate's.)
+        Assert.Equal(11, Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Cases.Entries.Last().Value.Expect.Around.Centre[2]);
     }
 
     [Fact]

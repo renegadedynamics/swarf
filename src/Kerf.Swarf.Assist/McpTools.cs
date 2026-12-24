@@ -149,11 +149,14 @@ public static class McpTools
         until remembered): if a change
         above makes it select something different, its node warns (swarf.selection-changed, saying what is selected in
         place of what; a box made longer, holes kept where they are or dimensioned from an end, a radius or a pocket
-        changed, a part moved or turned a quarter, don't); where the change fits more than one reading, as a row of
-        holes from one end grown by a pitch or a symmetric part turned, it warns that this may not be what was chosen,
-        never guessing; look (`picture`, `describe`), and if the
+        changed, a part moved, turned or mirrored, don't; the last hole's cut suppressed, so that the rule finds the hole
+        before it, does); where the change fits more than one reading, as a centred row that gains a hole at each end or
+        a ring of holes turned halfway to the next, it warns that this may not be what was chosen, never guessing; look (`picture`, `describe`), and if the
         new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
-        it remembered 4). Nothing else replaces what a selector remembers. A point.along or a curve.of-edges on picked
+        it remembered 4). Nothing else accepts a changed selection: until then it goes on warning, whatever is changed next
+        ("Said after an earlier change, and not answered yet"), unless the part is put back as it was. An edit that changes nothing of a selection
+        needs no remember: the selector goes along with it. Several edits made while a step above was in error, or while the rule found nothing, can't be
+        followed: it then warns that it couldn't be, unless the part is plainly as it was. A point.along or a curve.of-edges on picked
         edges remembers in the same way where it starts and which way it runs, and a point.meeting which place it took and
         of how many: an edit above that flips the edge, or adds a meeting before it, warns with the same code, though a part
         moved, resized or turned a quarter doesn't; accept it with `remember`, or mend it with reverse, which or number,

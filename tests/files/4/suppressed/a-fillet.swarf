@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -64,13 +64,14 @@
             "types": [
               "line"
             ],
-            "shape": {"centre": [0, 0, 3], "size": [40, 20, 6], "mean": [0, 0, 3]},
+            "shape": 1,
             "elements": [
               {"type": "line", "at": [-20, 0, 6], "size": [0, 20, 0], "measure": 20, "facing": [[-1, 0, 0], [0, 0, 1]]},
               {"type": "line", "at": [20, 0, 6], "size": [0, 20, 0], "measure": 20, "facing": [[0, 0, 1], [1, 0, 0]]},
               {"type": "line", "at": [0, -10, 6], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, 1]]},
               {"type": "line", "at": [0, 10, 6], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
-            ]
+            ],
+            "others": []
           }
         },
         "radius": {
@@ -104,6 +105,23 @@
           }
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 3],
+      "size": [40, 20, 6],
+      "mean": [0, 0, 3],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-20, -10, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, -10, 6], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 10, 6], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 10, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -10, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -10, 6], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 10, 6], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 10, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
     }
   ]
 }

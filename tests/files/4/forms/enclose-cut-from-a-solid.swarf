@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -85,10 +85,11 @@
                     "types": [
                       "circle"
                     ],
-                    "shape": {"centre": [0, 0, 10], "size": [20, 20, 20], "mean": [10, 0, 10]},
+                    "shape": 1,
                     "elements": [
-                      {"type": "circle", "at": [-10, 0, 20], "size": [20, 20, 0], "measure": 62.8319, "facing": [[-1, 0, 0], [0, 0, 1]]}
-                    ]
+                      {"type": "circle", "at": [-10, 0, 20], "size": [20, 20, 0], "measure": 62.8319, "facing": [[-1, 0, 0], [0, 0, 1]], "middle": [0, 0, 20]}
+                    ],
+                    "others": []
                   }
                 }
               }
@@ -113,10 +114,12 @@
                     "types": [
                       "cylinder"
                     ],
-                    "shape": {"centre": [0, 0, 10], "size": [20, 20, 20], "mean": [10, 0, 10]},
+                    "shape": 1,
                     "elements": [
-                      {"type": "cylinder", "at": [10, 0, 10], "size": [20, 20, 20], "measure": 1256.6371, "facing": [[1, 0, 0]]}
-                    ]
+                      {"type": "cylinder", "at": [10, 0, 10], "size": [20, 20, 20], "measure": 1256.6371, "facing": [[1, 0, 0]], "middle": [0, 0, 10]}
+                    ],
+                    "others": [],
+                    "line": [0, 0, 1]
                   }
                 }
               }
@@ -146,10 +149,11 @@
                     "types": [
                       "plane"
                     ],
-                    "shape": {"centre": [0, 0, 10], "size": [20, 20, 20], "mean": [10, 0, 10]},
+                    "shape": 1,
                     "elements": [
                       {"type": "plane", "at": [0, 0, 0], "size": [20, 20, 0], "measure": 314.1593, "facing": [[0, 0, -1]]}
                     ],
+                    "others": [],
                     "frame": {
                       "x": [
                         1,
@@ -184,6 +188,17 @@
           "node": "gkdh2g9chk"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 10],
+      "size": [20, 20, 20],
+      "mean": [10, 0, 10],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, 0, 20], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [0, 0, 0], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
     }
   ]
 }

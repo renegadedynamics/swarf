@@ -146,7 +146,8 @@ public sealed class SelectorStateTests
         var edges = Sel.In(Named(s, "eased"));
         Assert.Equal(new Missing("plate", "plate"), edges.Of);
         Assert.Equal(steps, edges.Steps);
-        Assert.Equal(given, edges.Expect);
+        // Kept, and marked: neither the graph as it was opened nor this edit of it was worked out.
+        Assert.Equal(given with { Missed = true }, edges.Expect);
         Assert.Equal(new Missing("plate", "plate"), Sel.Of(Named(s, "top"), "select"));
         GraphFile.Read(GraphFile.Write(s.Graph)); // it saves and opens: nothing refers to the plate
 
@@ -176,7 +177,7 @@ public sealed class SelectorStateTests
         var missing = Assert.IsType<Missing>(edges.Of);
         Assert.Equal("the input shape", missing.Deleted);
         Assert.Equal(".ParallelTo(Axis.Z)", Selectors.Text(Graph.Empty, null, edges.Steps));
-        Assert.Equal(TopEdges, edges.Cases["fn.ease"]!.Expect);
+        Assert.Equal(TopEdges with { Missed = true }, edges.Cases["fn.ease"]!.Expect); // none of it worked out
         Assert.Null(edges.Expect);
         GraphFile.Read(GraphFile.Write(s.Graph));
     }

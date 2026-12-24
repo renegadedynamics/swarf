@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -62,10 +62,11 @@
             "types": [
               "circle"
             ],
-            "shape": {"centre": [0, 0, 5], "size": [20, 20, 10], "mean": [7.5, 0, 5]},
+            "shape": 1,
             "elements": [
-              {"type": "circle", "at": [-5, 0, 10], "size": [10, 10, 0], "measure": 31.4159, "facing": [[-0.8944, 0, 0.4472], [0, 0, 1]]}
-            ]
+              {"type": "circle", "at": [-5, 0, 10], "size": [10, 10, 0], "measure": 31.4159, "facing": [[-0.8944, 0, 0.4472], [0, 0, 1]], "middle": [0, 0, 10]}
+            ],
+            "others": []
           }
         },
         "beside": {
@@ -87,10 +88,12 @@
             "types": [
               "cone"
             ],
-            "shape": {"centre": [0, 0, 5], "size": [20, 20, 10], "mean": [7.5, 0, 5]},
+            "shape": 1,
             "elements": [
-              {"type": "cone", "at": [6, 0, 8], "size": [20, 20, 10], "measure": 526.8611, "facing": [[0.8944, 0, 0.4472]]}
-            ]
+              {"type": "cone", "at": [6.6667, 0, 6.6667], "size": [20, 20, 10], "measure": 526.8611, "facing": [[0.8944, 0, 0.4472]], "middle": [0, 0, 3.3333]}
+            ],
+            "others": [],
+            "line": [0, 0, 1]
           }
         },
         "points": {
@@ -118,6 +121,17 @@
           "choice": "2-minutes"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 5],
+      "size": [20, 20, 10],
+      "mean": [7.5, 0, 5],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, 0, 10], "size": 5, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [0, 0, 0], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
     }
   ]
 }
