@@ -276,7 +276,20 @@ public abstract class PartPlaces
         {
             var box = Boxes.Of(shape).Known;
             double[] size = box is { IsEmpty: false } b ? [b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z] : [0, 0, 0];
-            Mark[] all = [.. MarksOf(shape, null, size).Select(m => Mark(m.Kind, m.Outline, m.At, m.Size, m.Look, m.Made))];
+            Mark[] all;
+            try
+            {
+                // One too small to have a size as it is remembered says nothing, and a file refuses it.
+                all = [.. MarksOf(shape, null, size).Select(m => Mark(m.Kind, m.Outline, m.At, m.Size, m.Look, m.Made))
+                    .Where(m => (m.Kind is not ("ring" or "arc" or "ball") || m.Size > 0) && m.At.Append(m.Size).Concat(m.Look).Concat(m.Made).All(double.IsFinite))];
+            }
+            catch (System.Exception e) when (KerfFaults.Catches(e, asWas: e is System.InvalidOperationException or System.ArgumentException or System.NotSupportedException or System.ArithmeticException, out var threw))
+            {
+                // Asked for as late as a save: a shape whose places can't be found has none, and its selections are compared by its box alone.
+                KerfFaults.Caught(e, threw, "a shape's corners and round edges, to remember how it lies");
+                all = [];
+            }
+
             return (Chosen(all, Middle(all), Most), all);
         });
 
@@ -352,6 +365,7 @@ public abstract class PartPlaces
         internal Laid(System.Collections.Generic.IReadOnlyList<Mark> marks, double[] from, double size, System.Collections.Generic.IReadOnlyList<Mark> all, double[] to, double near, double[][] frame, double allowed)
         {
             (_marks, _from, _to, _size, Near) = (marks, from, to, size, near);
+            _asUnturned = new(() => Turns.Count == 0 ? null : Stills.OrderByDescending(s => s.Worth).FirstOrDefault(s => WholeBack(Turns[0].Fit, s)));
             All = [.. all.OrderBy(m => m.At[0])];
             _some = Chosen(All, to, 4 * Most);
             _xs = [.. All.Select(m => m.At[0])];
@@ -421,7 +435,9 @@ public abstract class PartPlaces
 
         /// <summary>The way of laying it unturned that leaves the whole part as it is looking just as the likeliest turn does: a plate the same on
         /// both sides, mirrored as its corners were rounded, where nobody could see that it was. Null where none does.</summary>
-        internal Fit? AsUnturned => Turns.Count == 0 ? null : Stills.OrderByDescending(s => s.Worth).FirstOrDefault(s => WholeBack(Turns[0].Fit, s));
+        internal Fit? AsUnturned => _asUnturned.Value;
+
+        private readonly System.Lazy<Fit?> _asUnturned;
 
         // Whether the part as it is looks the same laid on itself by a turn made beside having stayed.
         private bool WholeBack(Fit moved, Fit still) => All.All(m =>
