@@ -95,6 +95,23 @@ As [assemblies.md](assemblies.md) plans them, in its order:
 | 19 | **Sub-assemblies**, rigid. *Built* (23 December 2026; C36) | M |
 | 20 | **Loops**, and dragging parts in the view: when Kerf's solver arrives, before 1.0 or after | L |
 
+### G. What Kerf 0.13.0 added
+
+All in 0.13.0 but the last (owner, 24 December 2026: no rush to release).
+
+| # | Step | From Kerf | Size |
+|---|---|---|---|
+| 21 | **The whole smooth run** from one edge picked, for a Fillet, a Chamfer and any selector | `TangentChain` | S |
+| 22 | **Move faces:** picked faces of a solid, an imported one too, moved in or out, the rounds beside them following | `OffsetFaces` | M |
+| 23 | **A Chamfer by a ball's radius** | `ChamferMode.RollingBall` | S |
+| 24 | **A Patch that matches curvature,** not only direction | `PatchOptions.CurvatureTo` | S |
+| 25 | **Bridge:** a curve that joins two others smoothly | `BridgeCurve` | M |
+| 26 | **Curves on faces:** one projected onto them, one where faces meet, and one from two views | `ProjectedCurve`, `SectionCurve` | M |
+| 27 | **Openings:** the holes left in a set of surfaces, each ready to Patch | `Openings` | M |
+| 28 | **How sure a figure is,** exact, proved or measured, in the inspector, and an export that can ask for proof | `Assurance`, `AssuranceOptions` | M |
+| 29 | **Tolerance,** under More options, where a maker needs it | `ModelingTolerances`, each operation's `Tolerance` | S |
+| 30 | **A surface through a grid of curves:** waits for Kerf's fixes (its issues 151 and 152) | `NetworkSurface` | L |
+
 ## The order
 
 1. **Ship 0.12.0.**
