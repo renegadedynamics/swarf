@@ -69,7 +69,7 @@ public static class Takings
         var gave = Gave(s);
         var changed = s.Graph.EveryNode().Where(n => n.Taken is not null && registry.Find(n.Operation) is { Answers: not null }).Select(n => (Was: n, Now: Following(s.Graph, s.Graph, n, gave)))
             .Where(n => !ReferenceEquals(n.Was, n.Now)).Select(n => n.Now).ToList();
-        return Followings.Kept(s.Graph, changed.Count == 0 ? s.Graph : s.Graph.ReplaceAll(changed), gave);
+        return Followings.Kept(s, changed.Count == 0 ? s.Graph : s.Graph.ReplaceAll(changed), gave, out _);
     }
 
     /// <summary>What each selector gave in the graph a state shows, where its results are that graph's.</summary>

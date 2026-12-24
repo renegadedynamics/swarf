@@ -179,6 +179,11 @@ public static class CSharpExport
             parts.Add($"Doubt = {StringLiteral(InWords.Plain(said))}");
         }
 
+        if (e.Missed)
+        {
+            parts.Add("Missed = true");
+        }
+
         if (e.Shape is { } shape)
         {
             parts.Add($"Shape = {X(shape)}");

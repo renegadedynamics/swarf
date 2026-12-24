@@ -692,6 +692,15 @@ public sealed class ElementTests
         Assert.Equal(doubted, Assert.IsType<Selector>(GraphFile.Read(held).Nodes[1].Arguments["select"]).Expect);
         JsonEdit(json, e => e["doubt"] = " ", "its \"doubt\" is what was said of it and isn't answered yet, or isn't there");
         JsonEdit(json, e => e["doubt"] = 3, "it is text, or a list of text and lengths");
+        // That its part was changed more than once unseen: true, or not there.
+        var missed = then with { Missed = true };
+        held = GraphFile.Write(Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), missed)));
+        Assert.Contains("\"missed\": true", held);
+        Assert.DoesNotContain("missed", json);
+        Assert.Equal(missed, Assert.IsType<Selector>(GraphFile.Read(held).Nodes[1].Arguments["select"]).Expect);
+        Assert.NotEqual(then, missed);
+        JsonEdit(json, e => e["missed"] = false, "\"missed\" is true, or left out");
+        JsonEdit(json, e => e["missed"] = 1, "\"missed\" is true, or left out");
         // A shape no selector is of, and no shapes at all.
         Refused(json.Replace("\"shapes\": [", "\"shapes\": [ {\"centre\": [0, 0, 0], \"size\": [1, 1, 1], \"mean\": [0, 0, 0], \"marks\": []},"), "shape 2: no selector is of it");
         Assert.Contains("there is no 1", Assert.Throws<GraphFileException>(() => GraphFile.Read(json[..json.IndexOf(",\n  \"shapes\"", StringComparison.Ordinal)] + "}")).Message);

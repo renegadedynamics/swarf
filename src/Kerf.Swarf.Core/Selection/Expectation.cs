@@ -111,6 +111,13 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// </summary>
     public string? Doubt { get; init; }
 
+    /// <summary>
+    /// Whether its part was changed more than once since this was remembered, with no selection worked out between (a step above in error, its
+    /// own node off with its shape, edits made faster than they were worked out, a rule that found nothing). One comparison over several
+    /// changes may find a motion that fits by chance, so nothing found is then no proof: only the part being plainly as it was is.
+    /// </summary>
+    public bool Missed { get; init; }
+
     // <not-exported>
     /// <summary>What a frame taken from a part is remembered as: <see cref="Types"/> says so, and <see cref="Framed"/> holds it.</summary>
     public const string FrameKind = "frame";
@@ -913,7 +920,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         // <not-exported>
         (Framed is { } frame ? $"frame={frame};" : "") +
         // </not-exported>
-        (Doubt is null ? "" : $"{Doubt};") + $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
+        (Doubt is null ? "" : $"{Doubt};") + (Missed ? "missed;" : "") + $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
         (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") + (Line is { } line ? $";line={Join(line)}" : "") +
         (Elements is { } elements ? $";e={elements.Count}" : "") + (Places is { } places ? $";p={string.Join("|", places.Select(Join))}@{Chosen};r={string.Join(",", Run)};on={string.Join("|", On.Select(o => Join([o.Edge, o.Part])))};c={string.Join("|", Corners.Select(Join))}" : "");
 
@@ -940,7 +947,25 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             return PlacesDiffer(now);
         }
 
-        return Fresh(now, what, axis) ?? (Doubt is null || Back(now) ? null : Doubt);
+        return Fresh(now, what, axis) ?? (Doubt is { } doubt ? Back(now) ? null : doubt : Missed && !Still(now)
+            ? $"These may not be the {what} that were chosen: the part was changed more than once while what this selects wasn't worked out, so it couldn't be followed through those changes. Check which {what} it selects now."
+            : null);
+    }
+
+    // Whether what was chosen is plainly where it was, with no motion to be guessed: every place of the part, made and looking as it was, every
+    // element chosen and every one like them, and no more of any. Their sizes may differ: a hole made larger is where it was.
+    private bool Still(Expectation now)
+    {
+        if (Elements is not { } mine || now.Elements is not { } theirs || Others is not { More: 0 } others || now.Others is not { More: 0 } today || Shape is not { } was || now.Shape is not { } box)
+        {
+            return Back(now);
+        }
+
+        var tolerance = Tolerance(was, box);
+        return now.Count == Count && now.Types.SequenceEqual(Types) && (Part is null || now.Part is null || Part.Lies(now.Part, tolerance, sized: false)) &&
+               mine.All(e => theirs.Any(n => n.Type == e.Type && Distance(n.Place, e.Place) <= tolerance && Alike(e, e.Facing, n))) &&
+               others.Like.Sum(o => o.At.Count) == today.Like.Sum(o => o.At.Count) &&
+               others.Like.SelectMany(o => o.At).All(o => today.Like.SelectMany(t => t.At).Any(t => Distance(o, t) <= tolerance));
     }
 
     // What the comparison itself finds, whatever was said before it.
@@ -996,7 +1021,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
         if (said is not null)
         {
-            return Doubt is null ? this with { Doubt = $"{NotAnswered}{said}", _present = null } : this;
+            return Doubt is null ? this with { Doubt = $"{NotAnswered}{said}", Missed = false, _present = null } : this;
         }
 
         if (now.Count != Count || !now.Types.SequenceEqual(Types) || now.Shape is null || now.Mean is null || now.Part is not { } part)
@@ -1050,7 +1075,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// was when this was remembered, one comparison over all of that can't be trusted, so it is said.</summary>
     public Expectation Pasted() => Doubt is not null || Places is not null || Framed is not null ? this : this with
     {
-        Doubt = "It was pasted from a copy, and its part isn't now as it was when that was remembered. So it may select something else on it.",
+        Missed = false, Doubt = "It was pasted from a copy, and its part isn't now as it was when that was remembered. So it may select something else on it.",
     };
 
     /// <summary>Finds all that remembering this would take from the shape it is of.</summary>
@@ -1123,9 +1148,15 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
         // The line an axis is taken from, turned (D10): the axis keeps the way it was given, so a line carried past square to that in
         // one step has its axis pointing the other way along it, and nothing else may have changed that the elements could tell.
-        if (axis && Line is { } oldLine && now.Line is { } newLine && LineTurned(oldLine, newLine) is var by && by >= TurnAllowed - 0.01)
+        if (axis && Line is { } oldLine && now.Line is { } newLine && LineTurned(oldLine, newLine) is var by && by >= (Types is ["line"] ? FacingAllowed : TurnAllowed) - 0.01)
         {
             changes.Add($"a line {Math.Round(by)}° from the one it was (an axis taken from it keeps the way it was given, which may now be the other way along it: check which way it points)");
+        }
+        else if (axis && changes.Count == 0 && Line is { } first && now.Line is { } last && Elements is not null && Weighed(now).Went is { } went &&
+                 Dot(went.Forth([first])[0], last) * Dot(first, last) < -1e-6)
+        {
+            // Along the same line as it was, or near it, while the part went half round: the line can't tell, and what went with the part can.
+            changes.Add("a line that went end for end with its part (an axis taken from it keeps the way it was given, so on the part it now runs the other way: check which way it points)");
         }
 
         return changes;
@@ -1293,12 +1324,11 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         // A turn that puts back only a few of the places there still are the like of may be chance: a part made larger, whose holes come to
         // lie where others would have. Then nothing is known of how it lies but its box and its corners' mean, and the turn may only
         // speak, never silence; nor that, where the part stretched as its box was puts more of them back.
-        int Back(PartPlaces.Fit fit) => fit.Found.Count(f => f.Place == 3);
-        var known = laid.Turns.Where(t => Back(t.Fit) is var back && (back == t.Fit.Found.Length || (back >= 3 && 2 * back >= t.Fit.Found.Count(f => f.Place > 0)))).ToList();
+        var known = laid.Turns.Where(t => t.Fit.Told).ToList();
         if (laid.Turns.Count > 0 && known.Count == 0 && laid.AsUnturned is null)
         {
             var stretched = part.Stretched(was, Shape.Centre, Shape.Size, box.Centre, box.Size, 10 * Tolerance(Shape, box));
-            var likely = laid.Turns.Where(t => Back(t.Fit) >= stretched).ToList();
+            var likely = laid.Turns.Where(t => t.Fit.Back >= stretched).ToList();
             doubtful = likely.Count > 0 ? Turned(likely) : [];
             return [new(new Seen(present, null), Frames.Of(Shape, box, Mean, now.Mean ?? present.Mean), null)];
         }
@@ -1474,7 +1504,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         // <not-exported>
         Equals(Framed, other.Framed) &&
         // </not-exported>
-        Doubt == other.Doubt && (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) &&
+        Doubt == other.Doubt && Missed == other.Missed && (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
         (Line ?? []).SequenceEqual(other.Line ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []) &&
@@ -2375,6 +2405,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                 .OrderBy(c => Math.Abs(now.Element(c.j).Measure - was.Measure)).ThenBy(c => Distance(now.Element(c.j).Size, size)).ThenBy(c => selected.Contains(c.j) ? 0 : 1)
                 .First().j;
             var at = now.At(best);
+            bool Differs(Element e) => Math.Abs(e.Measure - was.Measure) > tolerance + 1e-6 * was.Measure;
             var clear = true;
             var rival = -1;
             foreach (var (j, _) in like.Where(c => c.j != best))
@@ -2393,6 +2424,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                     // How far along the line from the best to the other the place lies, from the best.
                     var along = Enumerable.Range(0, 3).Sum(i => (place[i] - at[i]) * (other[i] - at[i])) / apart;
                     plain = 2 * Math.Abs(along) + tolerance < Math.Abs(apart - along);
+                    // Nearer, but of another size and not at the place, where one of the very size is about: which of the two moved can't be told.
+                    plain = plain && !(Distance(at, place) > tolerance && Differs(now.Element(best)) && !Differs(now.Element(j)));
                 }
 
                 if (!plain)

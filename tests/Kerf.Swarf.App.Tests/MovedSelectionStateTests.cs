@@ -78,10 +78,14 @@ public sealed class MovedSelectionStateTests
         Assert.NotNull(Changed(store.State, copy.Id));
         store.Dispatch(Commands.Undo);
 
-        // Unsuppressed, or undone, there is nothing to say.
+        // Unsuppressed, it stands, the plate not being as it was; that put back too, there is nothing to say. Nor is what was said lost by undoing.
         store.Dispatch(s => Commands.Suppress(s, last, false));
         await store.Settle();
+        Assert.NotNull(Changed(store.State, chamfer));
+        store.Dispatch(s => Commands.SetArgument(s, Id(s, "plate"), "height", Mm(14)));
+        await store.Settle();
         Assert.Null(Changed(store.State, chamfer));
+        store.Dispatch(Commands.Undo);
         store.Dispatch(Commands.Undo);
         await store.Settle();
         Assert.NotNull(Changed(store.State, chamfer));

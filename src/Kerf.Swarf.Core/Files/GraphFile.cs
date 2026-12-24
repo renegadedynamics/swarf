@@ -802,6 +802,12 @@ public static partial class GraphFile
             WriteDoubt(w, said);
         }
 
+        // Or that its part went through more than one change it wasn't compared after.
+        if (expect.Missed)
+        {
+            w.WriteBoolean("missed", true);
+        }
+
         // The shape (its box, and the mean of its vertices, which tells which quarter turn a turned part made), and
         // either each element or (beyond the most kept one by one) the box round them all (D6): each on a line of its
         // own, so 256 elements cost 256 lines.
@@ -2016,11 +2022,11 @@ public static partial class GraphFile
     {
         if (aCase)
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt", "as-made");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt", "missed", "as-made");
         }
         else
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt", "missed");
         }
 
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
@@ -2034,7 +2040,7 @@ public static partial class GraphFile
         // and never neither (D6).
         if (e.TryGetProperty("places", out _))
         {
-            if (new[] { "elements", "box", "frame", "line", "others", "more-others", "doubt" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
+            if (new[] { "elements", "box", "frame", "line", "others", "more-others", "doubt", "missed" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
             {
                 throw new GraphFileException($"{where}: it holds \"places\" and \"{also}\" both: places are what a node's own rule took, the rest what a selector selected.");
             }
@@ -2096,6 +2102,7 @@ public static partial class GraphFile
             Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
             Line = e.TryGetProperty("line", out _) ? Three(e, "line", where) : null,
             Doubt = e.TryGetProperty("doubt", out var doubt) ? Doubted(doubt, $"{where}, its \"doubt\"") : null,
+            Missed = e.TryGetProperty("missed", out var missed) && (missed.ValueKind == JsonValueKind.True ? true : throw new GraphFileException($"{where}: \"missed\" is true, or left out.")),
         };
         if (!e.TryGetProperty("frame", out var frame))
         {

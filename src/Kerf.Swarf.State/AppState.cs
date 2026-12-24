@@ -1,4 +1,5 @@
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Schematiq.Collections;
@@ -7,7 +8,12 @@ namespace Kerf.Swarf.State;
 
 /// <summary>One place in the history: a graph, and what the edit that made it said (<see cref="AppState.Told"/>), so
 /// undoing or redoing it brings back the account that goes with that graph, never one of another.</summary>
-public sealed record Step(Graph Graph, Told? Told);
+public sealed record Step(Graph Graph, Told? Told)
+{
+    /// <summary>What selectors remember that was true of this graph, worked out, and was kept as it was by the edit after it: from here, and not
+    /// from some graph before it, is counted what they weren't compared after (<see cref="Followings"/>). Null where there is none.</summary>
+    public IReadOnlySet<Expectation>? True { get; init; }
+}
 
 /// <summary>Undo and redo: a history of graphs, each with what was said of it (C15), the latest last.</summary>
 public sealed record History(ISchematiqList<Step> Undo, ISchematiqList<Step> Redo)

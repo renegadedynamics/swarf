@@ -1954,10 +1954,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             (_said, _before) = (told, s.Graph);
 
             // The commands inside a call each push an undo step; the call is one, back to the graph before it.
+            var step = a.History.Undo.Count > s.History.Undo.Count && a.History.Undo[s.History.Undo.Count] is var first && ReferenceEquals(first.Graph, s.Graph) ? first : new Step(s.Graph, s.Told);
             return a with
             {
                 Graph = Marks.ByAssistant(s.Graph, a.Graph, naming is { } n ? [n] : null),
-                History = new History(Commands.Pushed(s.History.Undo, new Step(s.Graph, s.Told)), Schematiq.Collections.SchematiqList.Empty<Step>()),
+                History = new History(Commands.Pushed(s.History.Undo, step), Schematiq.Collections.SchematiqList.Empty<Step>()),
             };
         });
         if (refused is not null)

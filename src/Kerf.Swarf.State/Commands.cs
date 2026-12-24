@@ -175,13 +175,14 @@ public static partial class Commands
         // (Choose.Rule).
         var choosing = Choose.AfterEdit(s, graph);
         // Last, what each selector remembers brought up to the graph before this edit (C14, Followings): it is no part of what the edit
-        // did, so nothing above is told of it.
-        graph = Followings.Kept(s.Graph, graph, gave);
+        // did, so nothing above is told of it. An account names each selector as it then is, or its change couldn't be put back.
+        graph = Followings.Kept(s, graph, gave, out var held);
+        told = Accounted(told, graph);
         return s with
         {
             Graph = graph,
             WaysOwed = owed,
-            History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
+            History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told) { True = held }), SchematiqList.Empty<Step>()),
             // The selection kept, what is gone dropped (Selecting.Kept); a command that selects another node selects it alone.
             Selection = select is null || select == s.Selected ? Kept(graph, s.Selection, editing) : NodeSelection.Of(Keep(graph, select, editing)),
             Picked = choosing is null ? new HashSet<ElementRef>() : s.Picked,
@@ -1182,7 +1183,7 @@ public static partial class Commands
             told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid, Rows = differ };
         }
 
-        return (Selected(Edit(s, Followings.Pasted(s.Graph, Names.OnDemand(settled, registry), ids.Values), copy.Id, told), copies), null);
+        return (Selected(Edit(s, Followings.Pasted(s.Graph, Names.OnDemand(settled, registry), ids), copy.Id, told), copies), null);
 
         // What a call of a function in the clip's graph calls here: the same function, brought if this graph hasn't it,
         // or brought under a free name if this graph's of that name is another; null if the clip's graph hasn't it either.

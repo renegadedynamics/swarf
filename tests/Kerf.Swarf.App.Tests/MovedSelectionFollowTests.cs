@@ -347,7 +347,7 @@ public sealed class MovedSelectionFollowTests
         var then = Sel.In(store.State.Graph[Id(store, "chamfer")]).Expect;
         store.Dispatch(s => Commands.Edit(s, Off("holec")(s.Graph)));
         store.Dispatch(s => Commands.Edit(s, Set("plate", "height", Mm(14))(s.Graph)));
-        Assert.Equal(then, Sel.In(store.State.Graph[Id(store, "chamfer")]).Expect);
+        Assert.Equal(then! with { Missed = true }, Sel.In(store.State.Graph[Id(store, "chamfer")]).Expect);
         await store.Settle();
         Assert.NotNull(Said(store));
     }
@@ -378,5 +378,294 @@ public sealed class MovedSelectionFollowTests
         store.Dispatch(s => Commands.Paste(s, registry, clip).State);
         await store.Settle();
         Assert.Contains("pasted", Said(store));
+    }
+
+    // ----- Edits a selector wasn't compared after
+
+    // The four edits of a square plate's review: each says nothing by itself but the last, whose selection is of another hole.
+    private static readonly (string, double, double, double)[] Odd = [("a", -20, -20, 6), ("b", 20, -20, 6), ("c", -20, 20, 6), ("d", 12, 20, 6)];
+
+    private static List<Node> Square() => Turning(Holed(Box(60, 60, 6), Odd));
+
+    private static Func<Graph, Graph> Drilled(double d, params string[] holes) => Both([.. holes.Select(h => Set("drill" + h, "diameter", Mm(d)))]);
+
+    private static readonly Func<Graph, Graph> Longer = Set("plate", "length", Mm(80)),
+        Wider = Both(Set("plate", "width", Mm(70)), Set("plate there", "by", Literals.Vector(0, 5, 0))), Larger = Drilled(7, "a", "b", "c", "d"), Quarter = Set("turn", "angle", Deg(90));
+
+    private const string Lost = "changed more than once while what this selects wasn't worked out";
+
+    // Whatever it is that keeps the chamfer's selection from being worked out, while the four edits are made.
+    public static TheoryData<string> Unseen => ["suppressed", "in a suppressed group", "a hole in error", "sent at once", "no rims to find"];
+
+    private static (Func<Graph, Graph> Hide, Func<Graph, Graph>[] Edits, Func<Graph, Graph> Show) Way(string unseen) => unseen switch
+    {
+        "suppressed" => (Off("chamfer"), [Longer, Wider, Larger, Quarter], Off("chamfer", false)),
+        "in a suppressed group" => (Off("held"), [Longer, Wider, Larger, Quarter], Off("held", false)),
+        "a hole in error" => (Drilled(-1, "a"), [Longer, Wider, Drilled(7, "b", "c", "d"), Quarter], Drilled(7, "a")),
+        "no rims to find" => (Both([.. Odd.Select(o => Off("hole" + o.Item1))]), [Longer, Wider, Larger, Quarter], Both([.. Odd.Select(o => Off("hole" + o.Item1, false))])),
+        _ => (g => g, [Longer, Wider, Larger, Quarter], g => g),
+    };
+
+    private static async Task<PumpedStore> OpenedFor(string unseen, List<Node> nodes, string rule)
+    {
+        if (unseen != "in a suppressed group")
+        {
+            return await Opened(nodes, rule);
+        }
+
+        var store = new PumpedStore();
+        var chamfer = N("chamfer", "op.chamfer", ("edges", Sel.Edges(Ref(nodes[^1]), rule)), ("length", Mm(0.4)));
+        store.Dispatch(_ => Commands.Opened(Graph.Of([.. nodes, N("held", Flow.Group).WithBlocks(Block.Of("nodes", chamfer))]), "part.swarf"));
+        await store.Settle();
+        Assert.Null(Said(store));
+        return store;
+    }
+
+    private static async Task Send(PumpedStore store, bool settled, params Func<Graph, Graph>[] edits)
+    {
+        foreach (var edit in edits)
+        {
+            store.Dispatch(s => Commands.Edit(s, edit(s.Graph)));
+            if (settled)
+            {
+                await store.Settle();
+            }
+        }
+
+        await store.Settle();
+    }
+
+    private static async Task<PumpedStore> Again(PumpedStore store)
+    {
+        var text = GraphFile.Write(store.State.Graph);
+        var opened = new PumpedStore();
+        opened.Dispatch(_ => Commands.Opened(GraphFile.Read(text), "part.swarf"));
+        await opened.Settle();
+        Assert.Equal(text, GraphFile.Write(opened.State.Graph));
+        return opened;
+    }
+
+    [Theory]
+    [MemberData(nameof(Unseen))]
+    public async Task Edits_made_while_its_selection_wasnt_worked_out_are_never_taken_for_none(string unseen)
+    {
+        var (hide, edits, show) = Way(unseen);
+        var store = await OpenedFor(unseen, Square(), Rims + ".GroupBy(Axis.X).First()");
+        await Send(store, unseen != "sent at once", [hide, .. edits]);
+        await Send(store, true, show);
+        var said = Said(store);
+        Assert.NotNull(said);
+        Assert.True(unseen == "suppressed" ? said.Contains("in place of the one", StringComparison.Ordinal) : said.Contains(Lost, StringComparison.Ordinal), said);
+
+        // It stands through the next edit, a save and an open, and what undo and redo bring back says the same.
+        await Edit(store, Set("plate", "height", Mm(8)));
+        Assert.NotNull(Said(store));
+        store = await Again(store);
+        Assert.NotNull(Said(store));
+        await Edit(store, Set("plate", "height", Mm(9)));
+        var stood = Said(store);
+        Assert.NotNull(stood);
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+        Assert.NotNull(Said(store));
+        store.Dispatch(Commands.Redo);
+        await store.Settle();
+        Assert.Equal(stood, Said(store));
+
+        // Remembering it answers it.
+        store.Dispatch(s => Commands.Remember(s, Id(store, "chamfer"), "edges"));
+        await store.Settle();
+        Assert.Null(Said(store));
+        await Edit(store, Set("plate", "height", Mm(10)));
+        Assert.Null(Said(store));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_saved_and_opened_while_it_wasnt_worked_out_still_knows_of_the_edits(bool undone)
+    {
+        var store = await Opened(Square(), Rims + ".GroupBy(Axis.X).First()");
+        await Send(store, true, Drilled(-1, "a"), Longer, Wider);
+        Assert.True(Sel.In(store.State.Graph[Id(store, "chamfer")]).Expect!.Missed);
+        if (undone)
+        {
+            store.Dispatch(Commands.Undo);
+            store.Dispatch(Commands.Redo);
+            await store.Settle();
+        }
+
+        store = await Again(store);
+        await Send(store, true, Drilled(7, "b", "c", "d"), Quarter, Drilled(7, "a"));
+        Assert.Contains(Lost, Said(store));
+
+        // Before a second edit a file says nothing of it, and the one after the file is opened is a second, whatever the first was.
+        store = await Opened(Square(), Rims + ".GroupBy(Axis.X).First()");
+        await Send(store, true, Drilled(-1, "a"));
+        Assert.False(Sel.In(store.State.Graph[Id(store, "chamfer")]).Expect!.Missed);
+        store = await Again(store);
+        await Send(store, true, Both(Drilled(7, "a", "b", "c", "d"), Longer, Wider, Quarter));
+        Assert.NotNull(Said(store));
+    }
+
+    [Fact]
+    public async Task Nothing_is_said_where_the_part_is_plainly_as_it_was_or_only_one_thing_was_changed()
+    {
+        // Suppressed and not, with nothing between, and with edits between that each change nothing of it.
+        foreach (var unseen in new[] { "suppressed", "in a suppressed group", "a hole in error", "no rims to find" })
+        {
+            var (hide, _, _) = Way(unseen);
+            var store = await OpenedFor(unseen, Square(), Rims + ".GroupBy(Axis.X).First()");
+            await Send(store, true, hide, unseen == "a hole in error" ? Drilled(6, "a") : Way(unseen).Show);
+            Assert.Null(Said(store));
+            Assert.False(Sel.In(store.State.Graph.EveryNode().Single(n => n.Name == "chamfer")).Expect!.Missed, unseen);
+        }
+
+        var off = await Opened(Square(), Rims + ".GroupBy(Axis.X).First()");
+        await Send(off, true, Off("chamfer"), Longer, Wider, Larger, Off("chamfer", false));
+        Assert.Null(Said(off));
+
+        // Put right at another size, with the others made that too: more than one change, and every hole where it was.
+        var wrong = await Opened(Square(), Rims + ".GroupBy(Axis.X).First()");
+        await Send(wrong, true, Drilled(-1, "a"), Drilled(7, "b", "c", "d"), Drilled(7, "a"));
+        Assert.Null(Said(wrong));
+        await Edit(wrong, Longer);
+        Assert.False(Sel.In(wrong.State.Graph[Id(wrong, "chamfer")]).Expect!.Missed);
+
+        // The same length typed over and over before any was worked out is one change; so is one beside what isn't its part's.
+        var quick = await Opened(Square(), Rims + ".GroupBy(Axis.X).First()");
+        await Send(quick, false, Longer, Set("plate", "length", Mm(90)), Set("chamfer", "length", Mm(0.3)), Set("plate", "length", Mm(100)));
+        Assert.Null(Said(quick));
+
+        // And so is one made straight after remembering, or after an undo.
+        await Edit(quick, Quarter);
+        Assert.NotNull(Said(quick));
+        quick.Dispatch(s => Commands.Remember(s, Id(quick, "chamfer"), "edges"));
+        await Send(quick, false, Set("plate", "height", Mm(8)));
+        Assert.Null(Said(quick));
+        quick.Dispatch(Commands.Undo);
+        await Send(quick, false, Set("plate", "height", Mm(9)));
+        Assert.Null(Said(quick));
+    }
+
+    // ----- Copies of loops
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_loop_pasted_remembers_what_its_original_has_followed(bool remembered)
+    {
+        var registry = Registry.Default;
+        var nodes = Square();
+        var chamfer = N("chamfer", "op.chamfer", ("edges", Sel.Edges(Ref(nodes[^1]), Rims + ".GroupBy(Axis.X).First()")), ("length", Mm(0.4)));
+        var again = N("again", "flow.repeat", ("count", Plain(1))).WithBlocks(Block.Of("body", chamfer));
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of([.. nodes, again]), "part.swarf"));
+        await store.Settle();
+        if (remembered)
+        {
+            store.Dispatch(s => Commands.RememberUnder(s, again.Id).State);
+            await store.Settle();
+        }
+
+        var clip = Clip.Of(store.State, [again.Id])!;
+        await Send(store, true, Longer, Wider, Larger, Quarter);
+        Assert.NotNull(Said(store));
+        var had = store.State.Graph.EveryNode().Select(n => n.Id).ToHashSet();
+        store.Dispatch(s => Commands.Paste(s, registry, clip).State);
+        await store.Settle();
+        var copy = store.State.Graph.EveryNode().Single(n => !had.Contains(n.Id) && n.Operation == "op.chamfer");
+        Assert.Contains("in place of the one", store.State.ResultOf(copy.Id)!.Warnings.Single(w => w.Code == BuiltIn.SelectionChanged).Message);
+    }
+
+    [Fact]
+    public async Task A_hole_of_another_size_moved_nearer_is_not_taken_for_the_one_that_moved_off()
+    {
+        // Both moved in one edit, as a pattern begun further round: the 4 mm hole comes nearer to where the 6 mm one was than that itself went.
+        var store = await Opened(Holed(Box(70, 70, 16), ("a", 1.63, 22.49, 4), ("b", -23.29, 5.81, 4), ("c", 15.43, -18.39, 4), ("d", 18.22, -6.43, 6)), Rims + ".GroupBy(Axis.X).Last()");
+        await Edit(store, Both(Set("therec", "by", Literals.Vector(22.95, -7.02, 0)), Set("thered", "by", Literals.Vector(18.79, 4.53, 0)),
+            Set("therea", "by", Literals.Vector(-10.89, 19.75, 0)), Set("thereb", "by", Literals.Vector(-22.69, -7.81, 0))));
+        Assert.NotNull(Said(store));
+
+        // One made larger where it is, or moved and made larger with no other of its old size, is still that one.
+        store = await Opened(Holed(Box(70, 70, 16), ("a", -20, 0, 4), ("b", 20, 0, 6)), Rims + ".GroupBy(Axis.X).Last()");
+        await Edit(store, Set("drillb", "diameter", Mm(7)));
+        Assert.Null(Said(store));
+        await Edit(store, Both(Set("drillb", "diameter", Mm(8)), Set("thereb", "by", Literals.Vector(21, 0, 0))));
+        Assert.Null(Said(store));
+    }
+
+    // ----- What an edit says it did
+
+    [Fact]
+    public async Task A_step_added_above_is_put_back_after_the_memory_below_it_followed()
+    {
+        var store = await Opened(Holed(Box(60, 40, 10), ("a", -20, 0, 6), ("b", 20, 0, 6)), Rims + ".GroupBy(Axis.X).Last()");
+        await Edit(store, Set("plate", "length", Mm(70)));
+        var was = Sel.In(store.State.Graph[Id(store, "chamfer")]).Of;
+        store.Dispatch(s => Commands.AddNode(Commands.Select(s, Id(store, "holeb")), Registry.Default, "op.move"));
+        await store.Settle();
+        var change = Assert.Single(store.State.Told!.Changes, c => c.Node == Id(store, "chamfer"));
+        Assert.NotEqual(was, Sel.In(store.State.Graph[Id(store, "chamfer")]).Of);
+        Assert.True(Commands.Applies(store.State.Graph, change));
+        store.Dispatch(s => Commands.PutBack(s, Registry.Default, change.Node, [change.Parameter]));
+        Assert.Equal(was, Sel.In(store.State.Graph[Id(store, "chamfer")]).Of);
+    }
+
+    // ----- An axis
+
+    private static async Task<PumpedStore> Spun(string of, string about)
+    {
+        List<Node> part = of == "wall" ? Holed(N("plate", "part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(12)), ("align", Centre)), ("a", 12, 5, 8)) : [Box(20, 10, 40)];
+        var turned = N("turned", "op.rotate", ("shape", Ref(part[^1])), ("axis", new Literal(AxisValue.Named(about)!)), ("angle", Deg(0)));
+        var from = of == "wall" ? Sel.Faces(Ref(turned), ".Where(GeomType.Cylinder)")
+            : Sel.Edges(Ref(turned), ".Where(GeomType.Line).GroupBy(ShapeKey.Length).Last().GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()");
+        var pin = Pin("pin", 5, 30);
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of([.. part, turned, pin, N("spun", "op.rotate", ("shape", Ref(pin)), ("axis", Sel.Pointing(from, "plus-z")), ("angle", Deg(10)))]), "part.swarf"));
+        await store.Settle();
+        Assert.Null(Said(store, "spun"));
+        return store;
+    }
+
+    [Theory]
+    [InlineData("Y", 180d)]
+    [InlineData("Y", 168d)]
+    [InlineData("Y", 28d, 168d)]
+    [InlineData("X", 180d)]
+    [InlineData("X", 28d, 168d)]
+    public async Task An_axis_from_a_wall_whose_part_is_turned_over_runs_the_other_way_along_it(string about, params double[] angles)
+    {
+        var store = await Spun("wall", about);
+        foreach (var angle in angles[..^1])
+        {
+            await Edit(store, Set("turned", "angle", Deg(angle)));
+            Assert.Null(Said(store, "spun"));
+        }
+
+        await Edit(store, Set("turned", "angle", Deg(angles[^1])));
+        Assert.Contains("end for end with its part", Said(store, "spun"));
+        await Edit(store, Set("plate", "length", Mm(64)));
+        Assert.NotNull(Said(store, "spun"));
+
+        // About its own line, or not turned at all, it is as it was.
+        store = await Spun("wall", "Z");
+        await Edit(store, Set("turned", "angle", Deg(180)));
+        Assert.Null(Said(store, "spun"));
+        await Edit(store, Set("plate", "height", Mm(14)));
+        Assert.Null(Said(store, "spun"));
+    }
+
+    [Theory]
+    [InlineData("X")]
+    [InlineData("Y")]
+    public async Task An_axis_from_an_edge_tipped_a_little_at_a_time_is_said_once_past_ten_degrees(string about)
+    {
+        var store = await Spun("edge", about);
+        foreach (var angle in new[] { 4, 8, 12, 16 })
+        {
+            await Edit(store, Set("turned", "angle", Deg(angle)));
+            Assert.Equal(angle > 10, Said(store, "spun") is not null);
+        }
     }
 }

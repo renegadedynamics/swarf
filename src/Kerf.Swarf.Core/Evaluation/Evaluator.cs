@@ -600,6 +600,7 @@ public sealed class Evaluator
                 // is worked out again; or, with nothing to hand on, nothing.
                 Mark(node.Blocks, new OffValue(off.Root, null));
                 result = (off.Passes ? await PassOn(node, scope, index, off.Root).ConfigureAwait(false) : new OffValue(off.Root, null), false);
+                await Would(node, scope, index, off.Root).ConfigureAwait(false);
             }
             else if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
@@ -720,6 +721,20 @@ public sealed class Evaluator
             }
 
             return result.Value;
+        }
+
+        // What the selectors of a node that is off select of their shapes as those are, told as off, for what they remember to go along with (C14):
+        // else a Chamfer suppressed through several edits would be compared over all of them at once. Only where their shape is worked out.
+        private async Task Would(Node node, Scope scope, int index, NodeId root)
+        {
+            foreach (var (path, selector) in OnSelection is null ? [] : SelectorPlace.In(node))
+            {
+                if (path != SelectorPlace.Taken && (scope.Way is { } way ? selector.Cases[way] is not null : selector.Expect is not null) &&
+                    await WorkedOut(selector, scope, index, path, unused: true).ConfigureAwait(false) is SelectionValue would)
+                {
+                    OnSelection!(new SelectorResult(new SelectorPlace(node.Id, path, scope.Way), new OffValue(root, null) { Would = would }) { Shown = scope.Shows });
+                }
+            }
         }
 
         // What a node is whose result the nodes inside it made ("a Repeat", "a call of the function Ease"); null for any other.
@@ -2788,7 +2803,7 @@ public sealed class Evaluator
             return value;
         }
 
-        private async Task<Value> WorkedOut(Selector selector, Scope scope, int index, string path)
+        private async Task<Value> WorkedOut(Selector selector, Scope scope, int index, string path, bool unused = false)
         {
             var (pending, source) = Resolve(selector.Of, SelectorShape, scope, index, path);
             // Its shape off: handed what a delete would hand it, or off itself, and so is its node.
@@ -2995,7 +3010,8 @@ public sealed class Evaluator
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token,
                                                          place: new SelectorPlace(scope.Nodes[index].Id, path, scope.Way)).ConfigureAwait(false);
-            var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
+            var remembered = Off(unused ? BuiltIn.Remembered(selection, scope.Way is { } way ? selector.Cases[way]?.Expect : selector.Expect, selector.Selects, AxisSources.Has(graph, selector))
+                : Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
             // Of a part, by name: a frame's faces are of the one part, and which is what the maker looks for.
             if (ofPart && remembered is ErrorValue { Code: Selection.NothingSelected.Code } none && AssemblyShapes.FramePart(graph, scope.Nodes[index], path.Split('/')[0]) is { } on)
             {
