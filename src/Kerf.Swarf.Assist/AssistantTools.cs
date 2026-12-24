@@ -336,6 +336,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             var value = workspace.State.ResultOf(id);
             var taken = KerfWarnings.Taken(() => Detail(value));
             text.Append(taken.Value);
+            if (Sure.Said(workspace.State, id) is { } sure)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  How sure: {sure}");
+            }
+
             Measured(text, taken.Warnings, value);
         }
         // The nodes it is inside are among them where they say what their blocks work on (D3 of docs/format-4.md).
@@ -726,6 +731,45 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
     }
 
+    /// <summary>How long a close check may take before it is given up, and said to be.</summary>
+    private static readonly TimeSpan LongestCheck = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// How sure a node's figures are, once Kerf has checked its shapes closely (<see cref="CloseChecks"/>): what "How sure?" says in the app after Check
+    /// closely. Given up after two minutes, and then said not to have finished, with what was known before.
+    /// </summary>
+    public async Task<string> HowSure(string node, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var id = Addresses.Find(Graph, node);
+        var s = workspace.State;
+        var shapes = Sure.Shapes(s.ResultOf(id));
+        if (shapes.Count == 0)
+        {
+            return $"{Telling.Name(Graph, id)} has no solid, sketch, surface or curve to check: {(Sure.HoldsMesh(s.ResultOf(id)) ? "a mesh's figures are its triangles' own" : "it gives no shape")}.";
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(LongestCheck);
+        var unfinished = "";
+        try
+        {
+            await Task.Run(() =>
+            {
+                foreach (var shape in shapes)
+                {
+                    CloseChecks.Check(shape, limit.Token);
+                }
+            }, limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            unfinished = $"Not finished: the close check was given up after {LongestCheck.TotalMinutes:0} minutes, so this is what Kerf said as it made the shape. ";
+        }
+
+        return $"{Telling.Name(Graph, id)}: {unfinished}{Sure.Said(s, id)}";
+    }
+
     /// <summary>
     /// Check fit (FitChecks): whether the bodies of what an export would write (a list's items, a part of several solids)
     /// overlap, touch or come closer than the least gap the maker wants between parts printed together (their preference, as
@@ -766,6 +810,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             var report = FitChecks.Run(OfTheGraph(workspace.State), least, only: only, cancellationToken: cancellationToken, gapChosen: chosen);
             var text = FitChecks.Text(report.In(Unit), id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+            // Of the solids the pairs were measured on, as the panel says it when asked.
+            if (report.Pairs.Count > 0 && Sure.Said(workspace.State, report.Node) is { } sure)
+            {
+                text = $"{text.TrimEnd()}{Environment.NewLine}How sure the solids are that this was measured on: {sure}";
+            }
+
             return printer.ProblemIn(Unit) is { } problem ? $"WARNING {problem} (swarf.print-preferences){Environment.NewLine}{text}" : text;
         }
         catch (ShapeExportException e)
@@ -2256,9 +2306,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// by number, for SVG and DXF; without it they take a sketch. The path must end with the format's extension, and a
     /// file already there is written over only if it is a file of that format; the file appears whole or not at all.
     /// </summary>
-    public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default)
+    public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default, string? proof = null)
     {
         var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, gltf, step, brep, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
+        var asked = proof?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => Proof.NotAsked,
+            "say" => Proof.Said,
+            "require" => Proof.Required,
+            _ => throw new AssistException($"proof is say (write it, and say whether it is proved) or require (write it only if it is proved), not \"{proof}\". Nothing was written."),
+        };
         var full = Path.GetFullPath(path);
         string[] extensions = kind switch
         {
@@ -2302,7 +2359,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         ShapeFile file;
         try
         {
-            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken, proof: asked), cancellationToken).ConfigureAwait(false);
         }
         catch (ShapeExportException refused)
         {

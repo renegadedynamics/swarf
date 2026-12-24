@@ -26,6 +26,10 @@ wrong in words, and keeps the file one Swarf will open.
    (0.2 mm to start; `gap=0.3mm` for one check, `bodies=lid,box` for some pairs). A thread in its tapped hole and a nut
    in its trap are said as their own fit. A pair not checked is said: never take it as clear. It reads only.
 
+7. When the maker asks how far a figure can be trusted: `describe` says how sure Kerf is of the shape (exact, proved, measured but not
+   proved, not known), and `swarf how-sure FILE NODE` has it look closely and prove what it can. `swarf export … --proof require` writes a file only
+   if the model is proved. Say no more than it says: measured isn't proved, and not known isn't wrong.
+
 An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right node).
 Each gives its code in brackets, then `Try:` (what to do), `Where:` (the edges or faces by their number, as
 `.Numbered(…)` counts them, and where they are) and `Kerf:` (Kerf's own words, which can say more, such as the most a

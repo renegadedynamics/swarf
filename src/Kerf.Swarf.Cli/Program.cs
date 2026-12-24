@@ -24,6 +24,8 @@ public static class Program
         Reading
           swarf show FILE                      every node, with its place, name, operation and result
           swarf describe FILE NODE              one node in full: parameters, result, what it can refer to
+          swarf how-sure FILE NODE              whether its figures are exact, proved or measured, after a close check
+                                               that can take as long as the shape took to make
           swarf ops [WORDS...]                 the operations there are, with their parameters
           swarf check FILE                     every error and warning (code, what to try, where, Kerf's
                                                words, what waits on it), and the graph's result
@@ -71,7 +73,7 @@ public static class Program
 
         Seeing and exporting
           swarf render FILE [NODE] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
-          swarf export FILE csharp|stl|3mf|gltf|step|brep|svg|dxf [--node NODE] [--face N] --out PATH
+          swarf export FILE csharp|stl|3mf|gltf|step|brep|svg|dxf [--node NODE] [--face N] [--proof say|require] --out PATH
                                                 a mesh to the document's tolerance, each body of a 3MF or a glTF named by
                                                 its node (gltf: a .glb); step and brep: the exact shape;
                                                 svg and dxf: a sketch, or a flat face of the node's result by number
@@ -202,7 +204,7 @@ public static class Program
         ["add"] = ["after", "into", "name"],
         ["import"] = ["embed", "after", "name", "units", "unit"],
         ["render"] = ["out", "size", "view"],
-        ["export"] = ["out", "face", "node"],
+        ["export"] = ["out", "face", "node", "proof"],
     };
 
     /// <summary>
@@ -245,7 +247,7 @@ public static class Program
     /// <summary>The commands that open a document.</summary>
     private static readonly HashSet<string> CommandNames = new(StringComparer.Ordinal)
     {
-        "show", "describe", "check", "print-check", "fit-check", "add", "set", "import", "remember", "name", "delete", "duplicate", "move", "parameter",
+        "show", "describe", "how-sure", "check", "print-check", "fit-check", "add", "set", "import", "remember", "name", "delete", "duplicate", "move", "parameter",
         "suppress", "edit-in-place", "keep-as-copy", "settings", "table", "case", "function", "sketch", "sketch-add", "sketch-remove", "sketch-dimension",
         "render", "export",
     };
@@ -256,6 +258,7 @@ public static class Program
             "show" => await tools.Show().ConfigureAwait(false),
             "describe" => await tools.Describe(Need(rest, 0, "a node")).ConfigureAwait(false),
             "check" => await tools.Check().ConfigureAwait(false),
+            "how-sure" => await tools.HowSure(Need(rest, 0, "a node")).ConfigureAwait(false),
             "print-check" => await tools.PrintCheck(Pairs(rest).GetValueOrDefault("face"), Pairs(rest).GetValueOrDefault("turn-exports")).ConfigureAwait(false),
             "fit-check" => await tools.FitCheck(Pairs(rest).GetValueOrDefault("bodies"), Pairs(rest).GetValueOrDefault("gap")).ConfigureAwait(false),
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
@@ -354,7 +357,7 @@ public static class Program
         }
 
         // The assistants' own export: the same rules, the same bytes, the same notes.
-        return await tools.Export(format, output, options.GetValueOrDefault("node"), face).ConfigureAwait(false);
+        return await tools.Export(format, output, options.GetValueOrDefault("node"), face, proof: options.GetValueOrDefault("proof")).ConfigureAwait(false);
     }
 
     private static bool? Embed(string? given) => given?.ToLowerInvariant() switch

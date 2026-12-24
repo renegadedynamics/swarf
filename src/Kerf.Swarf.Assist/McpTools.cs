@@ -17,6 +17,12 @@ namespace Kerf.Swarf.Assist;
 /// </summary>
 public static class McpTools
 {
+    /// <summary>What the how sure tool does, for the MCP server and the chat panel alike.</summary>
+    public const string HowSureWords =
+        "How sure a node's figures are (its volume, area, lengths, and distances measured on it), after a close check: exact, proved, measured but not proved, or not known, and which steps leave it so. " +
+        "describe already says how sure Kerf was as it made the shape; this has Kerf look at every edge again and prove it where it can, which can take as long as the shape took to make (it gives up after two minutes). " +
+        "Not known is no sign that anything is wrong. Never tell the maker more than it says: measured isn't proved.";
+
     /// <summary>What the print check tool does, for the MCP server and the chat panel alike.</summary>
     public const string PrintCheckWords =
         "Will it print: whether what an export would write fits the maker's printer's bed, the overhangs steeper than their limit (45° from vertical to start) " +
@@ -273,6 +279,10 @@ public static class McpTools
             ([Description("The node: its name, or its place (3, 6.body.2, hole:1).")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Describe(node)));
+        Add("how_sure", HowSureWords,
+            ([Description("The node: its name, or its place.")] string node,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, dataFolder, file, t => t.HowSure(node)));
         Add("check", "Every error and warning, with each node's place, its code, what to try, where and Kerf's words. Each failure is listed once, at its root, " +
             "with what waits on it under it: the nodes not run until it's fixed, and any loop, if, group or function call that failed only because of it. " +
             "Then the counts (as Swarf's problems list counts them) and the graph's result.",
@@ -400,8 +410,9 @@ public static class McpTools
              [Description("The file to write, with its extension.")] string path,
              [Description("The node (name or place); leave out for the model.")] string? node = null,
              [Description("For svg or dxf: a face of the node's result, by its number (as check and describe number faces), to write that flat face's outline in place of a sketch.")] int? face = null,
+             [Description("Leave out unless the maker wants proof. say: Kerf checks the model closely first, and the reply says whether it is proved. require: the file is written only if it is proved. Either can take as long as the model took to make.")] string? proof = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, dataFolder, file, t => t.Export(format, path, node, face)));
+                Run(live, dataFolder, file, t => t.Export(format, path, node, face, proof: proof)));
         Add("import", "Imports a file into the graph as a node, by its kind: STEP (.step, .stp) as solids, each a body; a FreeCAD document (.FCStd) as the solids FreeCAD shows, each a body named by its label, with no history (hidden shapes, links and what is not a solid left out and said); BREP (.brep, .brp: Open CASCADE's text format) as solids, read as millimetres, as it says no unit or names; STL (.stl), 3MF (.3mf) or glTF (.glb, or a .gltf holding its own data) as a mesh with a report of its health (not a solid: mesh.solid makes a sound one a solid; a 3MF's or a glTF's parts are its bodies, named from the file, a 3MF in its own unit, a glTF from metres); SVG (.svg) or DXF (.dxf) as a sketch at true size, its closed paths faces; a picture (.png, .jpg) as a reference image to draw over, never part of the model (scale it by setting scale=points with its two points' pixels and the distance); a font (.ttf, .otf, .ttc) as a Text in it. Only the file named is read (an ordinary file of one of those kinds), nothing it refers to. Kept in the document up to 2 MB, by its path beyond, unless embed says. An STL says no unit: ask the maker and give units; never guess (a unit given is taken as the maker's, and nothing warns of it). Without units it is read as millimetres and warned. The reply says what it became and every warning (what was left out, a unit assumed, a mesh's faults).",
             ([Description("The file to import, with its extension.")] string path,
              [Description("true to keep it in the document, false to keep it by its path beside the document; leave out for Swarf's choice by size.")] bool? embed = null,
