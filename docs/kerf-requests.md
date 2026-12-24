@@ -686,6 +686,9 @@ From the fifth (a desk fan, a bottle and its mould, a sheet-metal lantern). Sile
 other parts hold them together), and a mirrored sketch's `Center()` is the origin #208 (Swarf asks for none). A closed spline bends unevenly by where it begins #209; a fillet refused "on 0 of 1 edges" #210;
 the foot of a square boss can't be rounded #211; `BendPosition` is public and unused #212. Asked for: reading DXF #213.
 
+**The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
+faults are temporary until then (C37).
+
 ### 140. Distance misses that a shape is inside a compound
 
 **What:** `Shape.Distance` to an outer compound, which is what a `Part`'s `Shape` is, gives the distance to its surface with `IsInside` false and no diagnostics when the first shape is
