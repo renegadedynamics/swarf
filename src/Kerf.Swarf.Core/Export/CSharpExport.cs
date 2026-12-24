@@ -134,7 +134,7 @@ public static class CSharpExport
 
     /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact. Its lines end in
     /// \n, as every helper's text here does, which <c>Add</c> in <see cref="Helpers"/> turns into the file's own line ending.</summary>
-    private static string Remembering(Expectation e, string indent = "        ")
+    private static string Remembering(Expectation e, IDictionary<PartPlaces.Whole, int> shapes, string indent = "        ")
     {
         static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
         static string A(IEnumerable<double> xs) => $"[{string.Join(", ", xs.Select(N))}]";
@@ -158,10 +158,26 @@ public static class CSharpExport
             parts.Add($"Mean = {A(mean)}");
         }
 
+        // The places of its shape, written once for every selection of that shape.
+        if (e.Part is { } part)
+        {
+            if (!shapes.TryGetValue(part, out var number))
+            {
+                shapes[part] = number = shapes.Count + 1;
+            }
+
+            parts.Add($"Part = Shape{number.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (e.Others is { } others)
+        {
+            parts.Add($"Others = new([{string.Join(", ", others.Like.Select(o => $"({o.Of.ToString(CultureInfo.InvariantCulture)}, [{string.Join(", ", o.At.Select(A))}])"))}], {others.More.ToString(CultureInfo.InvariantCulture)})");
+        }
+
         if (e.Elements is { } elements)
         {
             parts.Add($"Elements =\n{indent}    [\n" + string.Concat(elements.Select(el =>
-                $"{indent}        new({StringLiteral(el.Type)}, {A(el.At)}, {A(el.Size)}, {N(el.Measure)}, [{string.Join(", ", el.Facing.Select(f => A(f)))}]),\n")) + $"{indent}    ]");
+                $"{indent}        new({StringLiteral(el.Type)}, {A(el.At)}, {A(el.Size)}, {N(el.Measure)}, [{string.Join(", ", el.Facing.Select(f => A(f)))}]){(el.Middle is { } middle ? $" {{ Middle = {A(middle)} }}" : "")},\n")) + $"{indent}    ]");
         }
 
         if (e.Box is { } box)
@@ -190,6 +206,15 @@ public static class CSharpExport
         }
 
         return $"new({e.Count}, [{string.Join(", ", e.Types.Select(StringLiteral))}])\n{indent}{{\n" + string.Concat(parts.Select(x => $"{indent}    {x},\n")) + $"{indent}}}";
+    }
+
+    // A shape's places as C#, one to a line.
+    private static string Placed(PartPlaces.Whole shape)
+    {
+        static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
+        static string A(IEnumerable<double> xs) => $"[{string.Join(", ", xs.Select(N))}]";
+        return "new(\n        [\n" + string.Concat(shape.Marks.Select(m =>
+            $"            PartPlaces.Whole.Mark({StringLiteral(m.Kind)}, {(m.Outline ? "true" : "false")}, {A(m.At)}, {N(m.Size)}, {A(m.Look)}, {A(m.Made)}),\n")) + "        ])";
     }
 
     /// <summary>The heading over everything Swarf adds to the maker's program, at its end (C9).</summary>
@@ -505,12 +530,14 @@ public static class CSharpExport
         if (writer.Remembered.Count > 0)
         {
             var remembered = new StringBuilder("\n    /// <summary>What each selection selected when it was made (D6), as Swarf remembers it.</summary>\n    private static class Remembered\n    {\n");
+            // Its shapes are made before the selections of them, as a class's fields are in the order they are written.
+            var (head, shapes) = (remembered.Length, new Dictionary<PartPlaces.Whole, int>());
             for (var i = 0; i < writer.Remembered.Count; i++)
             {
                 var (where, expect, body) = writer.Remembered[i];
                 if (body is null)
                 {
-                    remembered.Append($"        // {Said(where)}\n        public static readonly {(expect!.Framed is null ? "Selections.Expectation" : "FrameMemory.Held")} Selection{i + 1} = {Remembering(expect)};\n");
+                    remembered.Append($"        // {Said(where)}\n        public static readonly {(expect!.Framed is null ? "Selections.Expectation" : "FrameMemory.Held")} Selection{i + 1} = {Remembering(expect, shapes)};\n");
                     continue;
                 }
 
@@ -533,12 +560,14 @@ public static class CSharpExport
                 foreach (var (way, entry) in cases)
                 {
                     remembered.Append($"            // {Said(Ways.Named(writer.Graph, way))}{(entry.AsMade ? "; kept as it was made, which Swarf notes \"Not checked yet\"" : "")}\n");
-                    remembered.Append($"            [{StringLiteral(way)}] = {Remembering(entry.Expect, "            ")},\n");
+                    remembered.Append($"            [{StringLiteral(way)}] = {Remembering(entry.Expect, shapes, "            ")},\n");
                 }
 
                 remembered.Append("        };\n");
             }
 
+            remembered.Insert(head, string.Concat(shapes.OrderBy(p => p.Value).Select(p =>
+                $"        // The places of a shape its selections were made on: its corners and the centres of its round edges\n        private static readonly PartPlaces.Whole Shape{p.Value.ToString(CultureInfo.InvariantCulture)} = {Placed(p.Key)};\n")));
             Add(remembered.Append("    }\n").ToString());
         }
 

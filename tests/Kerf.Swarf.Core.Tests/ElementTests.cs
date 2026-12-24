@@ -300,27 +300,23 @@ public sealed class ElementTests
     [InlineData(215.0, new[] { 5, 6 })]
     [InlineData(230.0, new[] { 5, 6, 7 })]
     [InlineData(260.0, new[] { 5, 7, 9 })]
-    public void A_row_whose_plate_grows_so_that_another_hole_lands_where_one_was_warns_that_it_cant_be_told(double length, int[] picks)
+    public void A_row_whose_plate_grows_so_that_another_hole_lands_where_one_was_warns_for_that_one_and_not_the_true_one(double length, int[] picks)
     {
         // Hole 5 (x = -25 on the 200 mm plate) remembered. At 215 mm, keeping the left end gives hole 5 back (-32.5) and
         // keeping the right end gives hole 6 (-17.5); at 230, the left end hole 5 (-40), the centre hole 6 (-25), the
         // right end hole 7 (-10); at 260, the left end hole 5 (-55), the centre hole 7 (-25), the right end hole 9 (5).
-        // Each of those frames carries every remembered hole exactly onto a hole: geometry can't tell which was meant, so
-        // every pick warns, the true one too, saying so (D6: a known and deliberate warning).
+        // Each of those frames carries the remembered hole exactly onto a hole, and only the left end's carries the eleven others, which
+        // weren't chosen, onto holes too (C14): so the true one is told, and is quiet, and either other warns. (Until those were
+        // remembered, every pick warned, the true one too: D6.)
         var (before, after) = (Row(200), Row(length));
         var then = Of(before, Selects.Edges, RowRims(before, 200, [5]));
-        foreach (var k in picks)
+        Quiet(then, Of(after, Selects.Edges, RowRims(after, length, [picks[0]])));
+        foreach (var k in picks.Skip(1))
         {
-            Warns(then, Of(after, Selects.Edges, RowRims(after, length, [k])), saying: "may not be what was chosen");
+            Warns(then, Of(after, Selects.Edges, RowRims(after, length, [k])), saying: "in place of the one");
         }
 
-        // Marked: where the hole was, and each hole the change fits, which was meant not being told.
-        var rim = RowRims(after, length, [picks[0]]);
-        var places = then.Where(Of(after, Selects.Edges, rim), [after.Edges()[rim[0]].AsShape()], "edges");
-        Assert.Single(places, p => p.Source == Values.PlaceSource.WasSelected);
-        Assert.Equal(picks.Length, places.Count(p => p.Source == Values.PlaceSource.Candidate)); // the holes each frame names
-
-        // The whole row is told: only the left end carries all twelve onto holes.
+        // And the whole row.
         Quiet(Of(before, Selects.Edges, RowRims(before, 200, Enumerable.Range(1, 12))), Of(after, Selects.Edges, RowRims(after, length, Enumerable.Range(1, 12))));
     }
 
@@ -330,11 +326,11 @@ public sealed class ElementTests
     public void A_pair_in_the_row_shifted_along_on_a_plate_made_230_mm_warns(int first, int second)
     {
         // Holes 3 and 4 (x = -55 and -40) remembered; at 230 mm the centre kept carries them onto 4 and 5, the right end
-        // onto 5 and 6, the left end onto 3 and 4.
+        // onto 5 and 6, the left end onto 3 and 4, and every other hole of the row onto one too, so those are the true ones.
         var (before, after) = (Row(200), Row(230));
         var then = Of(before, Selects.Edges, RowRims(before, 200, [3, 4]));
         Warns(then, Of(after, Selects.Edges, RowRims(after, 230, [first, second])));
-        Warns(then, Of(after, Selects.Edges, RowRims(after, 230, [3, 4])), saying: "may not be what was chosen");
+        Quiet(then, Of(after, Selects.Edges, RowRims(after, 230, [3, 4])));
     }
 
     [Theory]
@@ -347,23 +343,39 @@ public sealed class ElementTests
         // seven (x = -30 to 30) on 80. The hole at -10 remembered: the left end kept carries it to -20, the centre to -10,
         // the right end to 0, each exactly onto a hole.
         static Part Pattern(int n) => Drilled(new Box(10 * (n + 1), 50, 5), [.. Enumerable.Range(1, n).Select(k => -5.0 * (n + 1) + 10 * k)]);
+        // And the four others with it: geometry can't tell which was meant, so every pick warns, the true one too, saying so (D6: a known and
+        // deliberate warning).
         var (before, after) = (Pattern(5), Pattern(7));
-        Warns(Of(before, Selects.Edges, [Rim(before, -10, 2.5)]), Of(after, Selects.Edges, [Rim(after, pick, 2.5)]), saying: "may not be what was chosen");
+        var (then, rim) = (Of(before, Selects.Edges, [Rim(before, -10, 2.5)]), Rim(after, pick, 2.5));
+        Warns(then, Of(after, Selects.Edges, [rim]), saying: "may not be what was chosen");
+        // Marked: where the hole was, and each hole the change fits.
+        var places = then.Where(Of(after, Selects.Edges, [rim]), [after.Edges()[rim].AsShape()], "edges");
+        Assert.Single(places, p => p.Source == Values.PlaceSource.WasSelected);
+        Assert.Equal(3, places.Count(p => p.Source == Values.PlaceSource.Candidate)); // the holes each frame names
     }
 
     [Fact]
-    public void A_grid_from_the_corner_on_a_plate_grown_both_ways_warns_for_every_pick()
+    public void A_grid_from_the_corner_on_a_plate_grown_both_ways_warns_for_every_pick_but_the_true_one()
     {
         // A 4 × 4 grid at a 20 mm pitch from the plate's low corner, (-50 + 20i, -50 + 20j) on a 100 mm square plate, then
         // (-60 + 20i, -60 + 20j) on 120. The hole (2, 2) remembered: the low end kept in X with the high end kept in Y, and
-        // the other three such choices, each carry it onto another hole; every one of the sixteen picks warns.
+        // the other three such choices, each carry it onto another hole; only the low ends kept carry the other fifteen onto holes too, so
+        // the true one is told, and every other of the sixteen picks warns.
         static Part Grid(double size) =>
             DrilledAt(new Box(size, size, 5), [.. from i in Enumerable.Range(1, 4) from j in Enumerable.Range(1, 4) select (-size / 2 + 20 * i, -size / 2 + 20 * j)]);
         var (before, after) = (Grid(100), Grid(120));
         var then = Of(before, Selects.Edges, [RimAt(before, -10, -10, 2.5)]);
         foreach (var (x, y) in from i in Enumerable.Range(1, 4) from j in Enumerable.Range(1, 4) select (-60.0 + 20 * i, -60.0 + 20 * j))
         {
-            Warns(then, Of(after, Selects.Edges, [RimAt(after, x, y, 2.5)]));
+            var now = Of(after, Selects.Edges, [RimAt(after, x, y, 2.5)]);
+            if ((x, y) == (-20, -20))
+            {
+                Quiet(then, now);
+            }
+            else
+            {
+                Warns(then, now);
+            }
         }
     }
 
@@ -540,12 +552,12 @@ public sealed class ElementTests
     }
 
     [Fact]
-    public void A_square_plate_with_a_hole_at_each_corner_turned_a_quarter_warns_for_every_rim_since_it_cant_be_told()
+    public void A_square_plate_with_a_hole_at_each_corner_turned_a_quarter_says_nothing_of_each_rim_and_warns_for_any_other()
     {
         // 60 × 60 × 8 (z from -4 to 4), holes r4 at (±20, ±20): eight rims. Turned a quarter about X its box is 60 × 8 × 60,
-        // and eight quarter turns carry the box so; the part is the same each way round, so its vertices' mean (its box's
-        // centre) fits them all, and each carries a rim onto another. Any rim picked for any other warns (56 of 56), a top
-        // rim for a bottom one among them; and so does each rim for itself, as which was meant can't be told (D6).
+        // and eight quarter turns carry the box so; the part looks the same after each, and each carries a rim onto another. Which it
+        // was is told by the ways its edges were made to run, which turn with it (C14): so each rim for itself is quiet, and any
+        // picked for any other warns (56 of 56), a top rim for a bottom one among them.
         Part plate = new Box(60, 60, 8);
         plate = plate.Subtract(new[] { (-20.0, -20.0), (-20.0, 20.0), (20.0, -20.0), (20.0, 20.0) }.Select(p => (Part)(Placement.At(new Point3D(p.Item1, p.Item2, 0)) * new Cylinder(4, 20)))).Value;
         var turned = plate.Rotated(Axis3D.XAxis, Angle.FromDegrees(90));
@@ -555,23 +567,31 @@ public sealed class ElementTests
         {
             foreach (var j in rims)
             {
-                Warns(Of(plate, Selects.Edges, [i]), Of(turned, Selects.Edges, [j]), saying: i == j ? "may not be what was chosen" : null);
+                if (i == j)
+                {
+                    Quiet(Of(plate, Selects.Edges, [i]), Of(turned, Selects.Edges, [j]));
+                }
+                else
+                {
+                    Warns(Of(plate, Selects.Edges, [i]), Of(turned, Selects.Edges, [j]));
+                }
             }
         }
 
-        // All eight together are told: every turn that fits names the same eight.
         Quiet(Of(plate, Selects.Edges, rims), Of(turned, Selects.Edges, rims));
     }
 
     [Fact]
-    public void A_part_turned_by_other_than_a_quarter_warns_for_its_elements()
+    public void A_part_turned_by_other_than_a_quarter_keeps_its_elements_and_warns_for_any_other()
     {
-        // What the rule can't give back, said loudly: a turn of 30° moves every place, and turns the box into one of other
-        // sizes, so no frame carries the old places onto the new.
-        Part plate = ((Part)new Box(60, 40, 8)).Subtract(Placement.At(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
-        var turned = plate.Rotated(Axis3D.ZAxis, Angle.FromDegrees(30));
-        var rim = Assert.Single(Circles(plate, 15, 5, 4));
-        Warns(Of(plate, Selects.Edges, [rim]), Of(turned, Selects.Edges, [rim]));
+        // A turn of 30° turns the box into one of other sizes, so the part's own places say how it was turned (C14), whichever way.
+        var plate = ((Part)new Box(60, 40, 8)).Subtract(Placement.At(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value.Subtract(Placement.At(new Point3D(-18, 5, 0)) * new Cylinder(4, 20)).Value;
+        var (rim, other) = (Assert.Single(Circles(plate, 15, 5, 4)), Assert.Single(Circles(plate, -18, 5, 4)));
+        foreach (var turned in new[] { plate.Rotated(Axis3D.ZAxis, Angle.FromDegrees(30)), plate.Rotated(Axis3D.YAxis, Angle.FromDegrees(-41)), plate.Rotated(Axis3D.ZAxis, Angle.FromDegrees(180)) })
+        {
+            Quiet(Of(plate, Selects.Edges, [rim]), Of(turned, Selects.Edges, [rim]));
+            Warns(Of(plate, Selects.Edges, [rim]), Of(turned, Selects.Edges, [other]), saying: "Its part looks to have been turned");
+        }
     }
 
     // ----- What stood before, and stands
@@ -634,7 +654,12 @@ public sealed class ElementTests
         Assert.Equal(4, then.Elements!.Count);
         Assert.Equal(new Extent([0, 0, 0], [30, 20, 10]), then.Shape);
         var json = GraphFile.Write(Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), then)));
-        Assert.Contains("\"shape\": {\"centre\": [0, 0, 0], \"size\": [30, 20, 10], \"mean\": [0, 0, 0]}", json);
+        // Its shape by number: the document's one, its box, its vertices' mean and its places, a corner to a line.
+        Assert.Contains("\"shape\": 1,", json);
+        Assert.Contains("\"centre\": [0, 0, 0],\n      \"size\": [30, 20, 10],\n      \"mean\": [0, 0, 0],\n      \"marks\": [", json);
+        Assert.Contains("{\"kind\": \"corner\", \"outline\": true, \"at\": [-15, -10, -5], \"look\": [1, 1, 1], \"made\": [1, 1, 1]}", json);
+        // The front top edge faces forward and up, and no other of the box's edges faces as any of these do.
+        Assert.Contains("\"others\": []", json);
         Assert.Contains("{\"type\": \"line\", \"at\": [0, -10, 5], \"size\": [30, 0, 0], \"measure\": 30, \"facing\": [[0, -1, 0], [0, 0, 1]]}", json);
         Assert.DoesNotContain("margin", json);
         Assert.Equal(then, Assert.IsType<Selector>(GraphFile.Read(json).Nodes[1].Arguments["select"]).Expect);
@@ -644,8 +669,25 @@ public sealed class ElementTests
         JsonEdit(json, e => e.Remove("elements"), "\"elements\" is missing");
         JsonEdit(json, e => e["box"] = System.Text.Json.Nodes.JsonNode.Parse("{\"centre\": [0, 0, 5], \"size\": [30, 20, 0]}"), "\"elements\" and \"box\" both");
         JsonEdit(json, e => e.Remove("shape"), "\"shape\" is missing");
-        JsonEdit(json, e => e["shape"]!.AsObject().Remove("mean"), "\"mean\" is missing");
-        JsonEdit(json, e => e["shape"]!.AsObject()["at"] = System.Text.Json.Nodes.JsonNode.Parse("[0, 0, 0]"), "unknown field \"at\"");
+        JsonEdit(json, e => e["shape"] = 2, "there is no 2");
+        JsonEdit(json, e => e["shape"] = 0, "there is no 0");
+        ShapeEdit(json, e => e.Remove("mean"), "\"mean\" is missing");
+        ShapeEdit(json, e => e["at"] = System.Text.Json.Nodes.JsonNode.Parse("[0, 0, 0]"), "unknown field \"at\"");
+        ShapeEdit(json, e => e["marks"]![0]!["kind"] = "blob", "\"blob\" is no kind of mark");
+        ShapeEdit(json, e => e["centre"] = System.Text.Json.Nodes.JsonNode.Parse("[0, 0]"), "\"centre\" is three numbers, [x, y, z].");
+        ShapeEdit(json, e => e["marks"]![0]!["look"] = System.Text.Json.Nodes.JsonNode.Parse("[1, 1]"), "three numbers");
+        ShapeEdit(json, e => e["marks"]![0]!["size"] = 2, "unknown field \"size\"");
+        ShapeEdit(json, e => e["marks"]![0]!.AsObject().Remove("outline"), "\"outline\" is true or false");
+        // Those there were like them, never left out: a file with none would be trusted, and a selection that moved said to be the same.
+        JsonEdit(json, e => e.Remove("others"), "\"others\" is missing");
+        JsonEdit(json, e => e["others"] = System.Text.Json.Nodes.JsonNode.Parse("[{\"like\": 4, \"at\": [[1, 2, 3, 4]]}]"), "each like one of the elements it selected");
+        JsonEdit(json, e => e["others"] = System.Text.Json.Nodes.JsonNode.Parse("[{\"like\": 0, \"at\": [[1, 2, 3]]}]"), "each four numbers");
+        JsonEdit(json, e => e["others"] = System.Text.Json.Nodes.JsonNode.Parse("[{\"like\": 0, \"at\": [[1, 2, 3, -4]]}]"), "from 0");
+        JsonEdit(json, e => e["more-others"] = 3, "more are only counted beyond those");
+        JsonEdit(json, e => e["more-others"] = 0, "1 or more, or left out");
+        // A shape no selector is of, and no shapes at all.
+        Refused(json.Replace("\"shapes\": [", "\"shapes\": [ {\"centre\": [0, 0, 0], \"size\": [1, 1, 1], \"mean\": [0, 0, 0], \"marks\": []},"), "shape 2: no selector is of it");
+        Assert.Contains("there is no 1", Assert.Throws<GraphFileException>(() => GraphFile.Read(json[..json.IndexOf(",\n  \"shapes\"", StringComparison.Ordinal)] + "}")).Message);
         var line = "{\"type\": \"line\", \"at\": [0, -10, 5], \"size\": [30, 0, 0], \"measure\": 30, \"facing\": [[0, -1, 0], [0, 0, 1]]}";
         Refused(json.Replace(line, line[..^1] + ", \"margin\": 0.1}"), "unknown field \"margin\"");
         Refused(json.Replace(line, line.Replace(", \"size\": [30, 0, 0]", "")), "\"size\" is missing");
@@ -661,6 +703,13 @@ public sealed class ElementTests
 
         static void Refused(string json, string message) => Assert.Contains(message, Assert.Throws<GraphFileException>(() => GraphFile.Read(json)).Message);
 
+        static void ShapeEdit(string json, Action<System.Text.Json.Nodes.JsonObject> edit, string message)
+        {
+            var file = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            edit(file["shapes"]![0]!.AsObject());
+            Refused(file.ToJsonString(), message);
+        }
+
         static void JsonEdit(string json, Action<System.Text.Json.Nodes.JsonObject> edit, string message)
         {
             var file = System.Text.Json.Nodes.JsonNode.Parse(json)!;
@@ -670,12 +719,13 @@ public sealed class ElementTests
     }
 
     [Fact]
-    public void A_face_that_changed_with_nothing_like_it_near_says_how_it_changed_not_that_another_is_as_near()
+    public void A_face_whose_bore_no_longer_reaches_it_is_the_same_face_and_another_truly_as_near_is_said()
     {
         // The bracket's boss (the soak, 21 November 2026): a 26 mm boss 18 high on an 80 × 50 × 8 plate, a 14 mm bore
         // through it. With the bore made 30 long, centred on the plate's bottom, it stops at z = 15, inside the boss: the
-        // boss's top, a ring, is now a disc. It warned that the disc "may not be the one … (another like it is about as
-        // near)", and no other face like it is anywhere near.
+        // boss's top, a ring, is now a disc: the very face that was chosen, in the middle of the same outline, and nothing is said
+        // (C14). It once warned that the disc "may not be the one … (another like it is about as near)", and later that its area
+        // had changed, for the point a face is remembered by was then only one beside the bore.
         static Part Bracket(double bore)
         {
             var plate = Placement.At(new Point3D(0, 0, 4)) * (Part)new Box(80, 50, 8);
@@ -686,12 +736,7 @@ public sealed class ElementTests
         static int Top(Part p) => p.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeometryKind == GeometryKind.Plane).MaxBy(x => Extent.Of(x.f.Bounds().Value).Centre[2]).i;
         var (before, after) = (Bracket(60), Bracket(30));
         var then = Of(before, Selects.Faces, [Top(before)]);
-        var difference = Values.InWords.Plain(then.Differences(Of(after, Selects.Faces, [Top(after)]), "faces"));
-        // The plate's top, through (13, 0, 8), faces the same way and lies along the line from the disc, so by the rule
-        // the disc isn't plainly the nearest; but it is 80 × 50, not 26 × 26, and half as far again, so it isn't said
-        // to be like it: what changed in the disc is.
-        Assert.Equal("This selector now selects the plane through (0, 0, 18) mm, which has changed since it was through (7, 0, 18) mm: its area is now " +
-                     "530.93 mm², where it was 376.99 mm², unlike when it was made.", difference);
+        Quiet(then, Of(after, Selects.Faces, [Top(after)]), "faces");
 
         // Where another like it is truly about as near, that is still said, naming it: a hole at x = 10 remembered, and
         // now two, at 6 and 15, the one at 6 selected.

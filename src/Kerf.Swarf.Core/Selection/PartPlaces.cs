@@ -1,5 +1,6 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Selection;
@@ -257,6 +258,58 @@ public abstract class PartPlaces
 
     internal static bool Kin(string a, string b) => a == b || (a is "ring" or "arc" && b is "ring" or "arc");
 
+    /// <summary>
+    /// The places of one shape, kept once however many selectors are of it: worked out when first asked for, as most shapes are never
+    /// compared. What is remembered of it is <see cref="Most"/> of them, which say which way round it is and where.
+    /// </summary>
+    public sealed class Whole
+    {
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelShape, Whole> OfShape = [];
+
+        private readonly System.Lazy<(Mark[] Kept, Mark[] All)> _marks;
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Whole, Laid> _laid = [];
+
+        /// <summary>The places remembered of a shape.</summary>
+        public Whole(System.Collections.Generic.IReadOnlyList<Mark> marks) => _marks = new(([.. marks], [.. marks]));
+
+        private Whole(ModelShape shape) => _marks = new(() =>
+        {
+            var box = Boxes.Of(shape).Known;
+            double[] size = box is { IsEmpty: false } b ? [b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z] : [0, 0, 0];
+            Mark[] all = [.. MarksOf(shape, null, size).Select(m => Mark(m.Kind, m.Outline, m.At, m.Size, m.Look, m.Made))];
+            return (Chosen(all, Middle(all), Most), all);
+        });
+
+        /// <summary>A place as one is kept here: which way a ring runs is what its axis and where it starts give, worked out alike of a shape and of what
+        /// was remembered of it.</summary>
+        public static Mark Mark(string kind, bool outline, double[] at, double size, double[] look, double[] made) =>
+            new(kind, outline, false, at, size, look, made, kind == "ring" ? To(Cross(look, made)) : [0, 0, 0]);
+
+        /// <summary>A shape's.</summary>
+        public static Whole Of(ModelShape shape) => OfShape.GetValue(shape, s => new Whole(s));
+
+        /// <summary>The places remembered.</summary>
+        public System.Collections.Generic.IReadOnlyList<Mark> Marks => _marks.Value.Kept;
+
+        /// <summary>Every place, of a shape as it is now; of one remembered, those that are.</summary>
+        internal System.Collections.Generic.IReadOnlyList<Mark> All => _marks.Value.All;
+
+        /// <summary>A shape as it was laid on this one as it is: worked out once for all the selectors of it.</summary>
+        internal Laid From(Whole then, double size, double now) => _laid.GetValue(then, t =>
+            new Laid(t.Marks, Middle(t.Marks), size, All, Middle(All), 3e-5 * System.Math.Max(size, now), Same, LeastTurn));
+
+        private static double[] Middle(System.Collections.Generic.IReadOnlyList<Mark> marks) =>
+            marks.Count == 0 ? [0, 0, 0] : [marks.Average(m => m.At[0]), marks.Average(m => m.At[1]), marks.Average(m => m.At[2])];
+
+        /// <summary>Two are the same that hold the same places: a file's, and the same worked out again.</summary>
+        public override bool Equals(object? obj) => ReferenceEquals(this, obj) || (obj is Whole other && Marks.Count == other.Marks.Count && Marks.Zip(other.Marks).All(p => Alike(p.First, p.Second)));
+
+        public override int GetHashCode() => Marks.Count;
+
+        private static bool Alike(Mark a, Mark b) => a.Kind == b.Kind && a.Outline == b.Outline && a.Size.Equals(b.Size) && a.At.SequenceEqual(b.At) && a.Look.SequenceEqual(b.Look) &&
+                                                     a.Made.SequenceEqual(b.Made) && a.Run.SequenceEqual(b.Run);
+    }
+
     // ----- One part laid on another
 
     /// <summary>
@@ -334,9 +387,11 @@ public abstract class PartPlaces
             var turned = new System.Collections.Generic.List<(Fit Fit, int Votes, bool Mirrored, double Angle)>();
             foreach (var (motion, mirrored, angle) in motions.Where(m => !Least(m)))
             {
-                var fit = Better(Fits(motion));
-                // Better than every way of laying it unturned: one of those has the outline's most, and another what is on it.
-                var votes = Stills.Min(s => Votes(fit, s));
+                var fits = Fits(motion);
+                var fit = Better(fits);
+                // Better than every way of laying it unturned, by some way of laying it turned so: one has the outline's most, and another
+                // what is on it, as where the part was made longer about its middle too.
+                var votes = Stills.Min(s => fits.Max(f => Votes(f, s)));
                 if (votes <= 0 || (turned.Count > 0 && (votes, fit.Worth).CompareTo((turned[0].Votes, turned[0].Fit.Worth)) < 0))
                 {
                     continue;
@@ -356,9 +411,17 @@ public abstract class PartPlaces
             if (turned.Count > 0 && !(allBack && WholeBack(turned[0].Fit, still)))
             {
                 Best = turned[0].Fit;
+                // Two that both put every place back differ by a turn that leaves the part looking as it did: then it is the least of them,
+                // as it is no turn at all where the part looks as it did before.
+                var first = turned[0];
+                turned = [.. turned.Where(t => (t.Mirrored == first.Mirrored && t.Angle < first.Angle + LeastTurn) || t.Fit.Found.Any(f => f.Place < 3))];
                 Turns = [.. turned.Select(t => (t.Fit, t.Mirrored, t.Angle))];
             }
         }
+
+        /// <summary>The way of laying it unturned that leaves the whole part as it is looking just as the likeliest turn does: a plate the same on
+        /// both sides, mirrored as its corners were rounded, where nobody could see that it was. Null where none does.</summary>
+        internal Fit? AsUnturned => Turns.Count == 0 ? null : Stills.OrderByDescending(s => s.Worth).FirstOrDefault(s => WholeBack(Turns[0].Fit, s));
 
         // Whether the part as it is looks the same laid on itself by a turn made beside having stayed.
         private bool WholeBack(Fit moved, Fit still) => All.All(m =>
@@ -399,7 +462,7 @@ public abstract class PartPlaces
             }
 
             var cell = 4 * Near;
-            var by = new System.Collections.Generic.Dictionary<(long, long, long), (int Count, double[] By)>();
+            var by = new System.Collections.Generic.Dictionary<(long, long, long), (int Count, int Outline, double[] By)>();
             foreach (var m in moved)
             {
                 foreach (var n in _some)
@@ -408,12 +471,17 @@ public abstract class PartPlaces
                     {
                         var d = Minus(n.At, m.At);
                         var key = ((long)System.Math.Round(d[0] / cell), (long)System.Math.Round(d[1] / cell), (long)System.Math.Round(d[2] / cell));
-                        by[key] = by.TryGetValue(key, out var had) ? (had.Count + 1, had.By) : (1, d);
+                        var outline = m.Mark.Outline && n.Outline ? 1 : 0;
+                        by[key] = by.TryGetValue(key, out var had) ? (had.Count + 1, had.Outline + outline, had.By) : (1, outline, d);
                     }
                 }
             }
 
-            tries.AddRange(by.Values.OrderByDescending(v => v.Count).ThenBy(v => System.Math.Round(Length(v.By), 6)).Take(6).Select(v => v.By));
+            // What most of the places say, and what most of the outline's do: a grid of holes says so much of its own pitches that a plate
+            // turned and made wider would never be tried laid end to end.
+            var likely = by.Values.OrderByDescending(v => v.Count).ThenBy(v => System.Math.Round(Length(v.By), 6)).Take(6).ToArray();
+            tries.AddRange(likely.Select(v => v.By));
+            tries.AddRange(by.Values.Where(v => v.Outline > 0).OrderByDescending(v => v.Outline).ThenBy(v => System.Math.Round(Length(v.By), 6)).Take(2).Except(likely).Select(v => v.By));
             return [.. tries.Select(d => new Fit(turn, d, [.. moved.Select(m => Find(turn, m.Mark, Plus(m.At, d), m.Look))]))];
         }
 
