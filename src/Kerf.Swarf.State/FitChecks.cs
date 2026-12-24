@@ -332,7 +332,7 @@ public static class FitChecks
         var (id, what, items) = Take(null, () => ItemsOf(s, node));
         // The bodies hidden in the view, each known within its own item as the view's list knows it (Bodies.Of): two
         // identical copies in one place are two bodies, and hiding one leaves the other.
-        var hidden = withHidden ? new HashSet<(string, int)>() : Take(null, () => Exports.Hidden(s, ShapeFormat.ThreeMf, node).Select(b => (b.Item, b.Index)).ToHashSet());
+        var hidden = new HashSet<(string, int)>();
         var bodies = new List<Checked>();
         var missed = new List<FitLine>();
         var left = 0;
@@ -342,6 +342,7 @@ public static class FitChecks
         var finished = true;
         try
         {
+            hidden = withHidden ? [] : Take(null, () => Exports.Hidden(s, ShapeFormat.ThreeMf, node).Select(b => (b.Item, b.Index)).ToHashSet());
             foreach (var item in items)
             {
                 // Named as the view's list of bodies names them, so the words and the list agree.
