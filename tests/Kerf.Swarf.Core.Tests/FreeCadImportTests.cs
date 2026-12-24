@@ -915,16 +915,16 @@ public sealed class FreeCadImportTests
     [Fact]
     public async Task A_shape_stored_mirrored_is_left_out_said_never_imported_inside_out()
     {
-        var mirrored = Box(10, 10, 10).Moved(Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)));
+        var mirrored = BrepImportTests.Mirroring(Box(10, 10, 10).Moved(BrepImportTests.Mirror));
         var value = await Part(Fcstd(
         [
-            new Fc("Mirror", "Part::Box") { Shape = mirrored },
+            new Fc("Mirror", "Part::Box") { ShapeBytes = mirrored },
             new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
         ]));
         Assert.Equal(["Other"], value.BodyNames);
         Assert.Equal(1, value.Part.Volume, 6);
         Assert.Contains("\"Mirror\"", Warned(value, "swarf.import-freecad-mirrored").Message, StringComparison.Ordinal);
-        var alone = await Error(Fcstd([new Fc("Mirror", "Part::Box") { Shape = mirrored }]));
+        var alone = await Error(Fcstd([new Fc("Mirror", "Part::Box") { ShapeBytes = mirrored }]));
         Assert.Contains("mirrored", alone.Message, StringComparison.Ordinal);
     }
 
@@ -942,22 +942,25 @@ public sealed class FreeCadImportTests
         Assert.Equal(1001, value.Part.Volume, 6);
         Assert.Contains("\"Turned\" in part.FCStd was stored inside out", Warned(value, "swarf.import-freecad-inside-out").Message, StringComparison.Ordinal);
         Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-mirrored");
-        var mirrored = Box(10, 10, 10).Moved(Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0))).Reversed();
-        Assert.Contains("mirrored", (await Error(Fcstd([new Fc("Mirror", "Part::Box") { Shape = mirrored }]))).Message, StringComparison.Ordinal);
+        var mirrored = BrepImportTests.Mirroring(Box(10, 10, 10).Moved(BrepImportTests.Mirror).Reversed());
+        Assert.Contains("mirrored", (await Error(Fcstd([new Fc("Mirror", "Part::Box") { ShapeBytes = mirrored }]))).Message, StringComparison.Ordinal);
     }
 
-    // A mirror within a mirror leaves a solid as sound as any: no word of it, and its mesh and volume agree. One invalid as
+    // A mirror within a solid leaves it out, and one within another too (from Kerf 0.13.0). One invalid as
     // stored is said so though it passes once turned round, and one missing a face is left out by name, the rest brought in.
     [Fact]
-    public async Task Solids_mirrored_twice_invalid_as_stored_or_not_closed_are_each_told_for_what_they_are()
+    public async Task Solids_mirrored_within_invalid_as_stored_or_not_closed_are_each_told_for_what_they_are()
     {
         static Shape Solid(params Shape[] shells) => (Shape)Kerf.Topology.Solid.Create(shells.Select(s => (Shell)s));
         static Shape Shell(Shape box) => (Shape)box.Shells()[0];
-        var mirror = Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
-        var twice = await Part(Fcstd([new Fc("Twice", "Part::Feature") { Shape = Solid(Shell(Box(10, 20, 30)).Moved(mirror)).Moved(mirror) }]));
-        Assert.Empty(twice.Warnings);
-        var mesh = SolidMesh.Of(twice.Part.Shape, new Kerf.Meshing.MeshOptions(), cancellationToken: Token).Result.Value;
-        Assert.Equal((6000, 6000), (Math.Round(twice.Part.Volume, 3), Math.Round(Kerf.Swarf.Core.Export.BodyMeshes.Volume(mesh.Positions, mesh.Triangles), 3)));
+        var mirror = BrepImportTests.Mirror;
+        // One on the shell alone, and one on the whole shape too, which Kerf refuses to read with no room for its copy.
+        foreach (var twice in new[] { false, true })
+        {
+            var solid = Solid(Shell(Box(10, 20, 30)).Moved(mirror));
+            var left = await Error(Fcstd([new Fc("Within", "Part::Feature") { ShapeBytes = BrepImportTests.Mirroring(twice ? solid.Moved(mirror) : solid) }]));
+            Assert.Contains("\"Within\" in part.FCStd is stored mirrored or scaled", left.Message, StringComparison.Ordinal);
+        }
 
         var two = await Part(Fcstd([new Fc("Two", "Part::Feature") { Shape = Solid(Shell(Box(10, 10, 10)), Shell(Box(20, 20, 20, at: 50)).Reversed()) }]));
         Assert.Contains("\"Two\"", Warned(two, "swarf.import-freecad-invalid-solid").Message, StringComparison.Ordinal);
@@ -991,8 +994,8 @@ public sealed class FreeCadImportTests
     private const string MirroredInX = "1\n-1 0 0 0\n0 1 0 0\n0 0 1 0";
 
     // Kerf makes a scale on a shape's own placement part of its geometry, and says so (exchange.root-scaled with the scale,
-    // from Kerf 0.10.0-offline.25, its decision 6205): a shape FreeCAD places is rigid, so it is left out, said. A mirror,
-    // which Kerf reads, is found by the volume.
+    // from Kerf 0.10.0-offline.25, its decision 6205): a shape FreeCAD places is rigid, so it is left out, said. So is a
+    // mirror, from Kerf 0.13.0.
     [Theory]
     [InlineData("scaled 2", new[] { Twice }, 1)]
     [InlineData("scaled 0.001", new[] { Thousandth }, 1)]
@@ -2007,7 +2010,7 @@ public sealed class FreeCadImportTests
         // Review 4, M1 (probes 230 and 231): 1 KB documents nesting placed copies. 4 deep (10,000 boxes) is an ordinary array
         // of arrays, and comes in; 5 deep took 19.7 s and 17.5 GB; 6 deep ran 43 s past Cancel; 7 deep never heard Cancel and
         // ran out of memory, said as damaged. Kerf reads 5 deep within its walk's limit (8.6 million steps), and what it holds
-        // is counted, linearly, once read, and refused before Swarf walks it; 6 and 7 deep Kerf refuses itself, counting
+        // is counted, linearly, once read (143 MB on Kerf 0.13.0, under 128 before), and refused before Swarf walks it; 6 and 7 deep Kerf refuses itself, counting
         // its walk's steps before taking them (147 million and more, past the 100 million Swarf gives it).
         var three = ReadBounded(Holding(Brep(Shared(10, 10, 10))), 600, TimeSpan.FromSeconds(5));
         Assert.Equal(1_000, three.Bodies.Count);
@@ -2017,7 +2020,7 @@ public sealed class FreeCadImportTests
         Assert.Equal(10_000, ReadBounded(Holding(four), 4_000, TimeSpan.FromSeconds(15), cancels: false).Bodies.Count);
         var five = Holding(Deeper(four, 1));
         Assert.True(five.Length < 8_000, $"{five.Length} bytes");
-        var held = RefusedBounded(five, 128, TimeSpan.FromSeconds(1));
+        var held = RefusedBounded(five, 192, TimeSpan.FromSeconds(1));
         Assert.Equal("swarf.import-too-large", held.Code);
         Assert.Equal("b.FCStd's shapes hold at least 100,000 solids, more than the 20,000 Swarf reads in a FreeCAD document (counted as far as \"Array\" (C)).", held.Said);
         foreach (var levels in new[] { 2, 3 })
@@ -2035,7 +2038,7 @@ public sealed class FreeCadImportTests
 
         // The same, written as binary BREP.
         Assert.Equal(1_000, ReadBounded(Holding(Brep(Shared(10, 10, 10), binary: true)), 600, TimeSpan.FromSeconds(5)).Bodies.Count);
-        Assert.Contains("at least 100,000 solids", RefusedBounded(Holding(Brep(Shared(10, 10, 10, 10, 10), binary: true)), 128, TimeSpan.FromSeconds(1)).Said, StringComparison.Ordinal);
+        Assert.Contains("at least 100,000 solids", RefusedBounded(Holding(Brep(Shared(10, 10, 10, 10, 10), binary: true)), 192, TimeSpan.FromSeconds(1)).Said, StringComparison.Ordinal);
     }
 
     // A box's BREP with the list of each of its shapes of `type` (its shell, "Sh", or its wires, "Wi") made its first entry
