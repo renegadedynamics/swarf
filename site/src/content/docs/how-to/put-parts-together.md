@@ -99,6 +99,9 @@ If Swarf can't work out whether two parts overlap, it says so and why, and never
 A volume shared with a mesh is "about" so much where a curved face makes it less than exact. It isn't given where the mesh isn't closed, or has pieces
 that overlap one another just there.
 
+Overlaps are worked out after the assembly is shown, so a change or a drag never waits for them. While a big one is still being compared, its
+**Overlaps** line says "still looking for any". An export waits until it is done.
+
 To see where two parts overlap, or how close the others come, run [**Check fit**](/swarf/how-to/check-that-parts-fit/).
 Of a pair both have checked, they always say the same.
 
@@ -140,7 +143,7 @@ and not as a sum to work out.
 
 - **"It places base as it was before a later step, … , changed it":** a step after the one the part names has changed the
   shape. After an If or a loop it says "which may change it". Give the part's Shape the later step. If you mean both, place both, each in a part, and nothing is said.
-- **"… are both hinge pin in the same place, so they look like one part":** one was added and not yet moved.
+- **"… are one shape in one place, so they look like one part":** one was added and not yet moved.
 - **"Its parts … each say they are the grounded one":** only one can stay still. Turn Grounded off on the others.
 - **"… isn't a colour":** a custom colour is `#` and six figures, as `#d94a4a`.
 - **"Nothing was added: Fillet works on a shape, and box is an assembly":** an Assembly isn't a solid, so a Fillet, a Cut

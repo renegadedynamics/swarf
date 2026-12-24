@@ -7670,10 +7670,12 @@ translation of it.
   is said only where they share space at the least, and clear only where they share none at the most; between the two it is `swarf.overlap-unchecked`. A volume that hangs on the
   meshing is "about", and one that can't be told isn't given. **How far a face's triangles may be off it is measured, never taken from the tolerance they were asked for** (*proposed*, 24 December 2026,
   Kerf 0.13.0): Kerf meshes some faces further off than it was asked to, 0.1 mm for the inner wall of a hollowed loft, and doesn't always say so. Each corner, and the middle of each side and of each
-  triangle, is held against the face itself; the most found and a quarter more is that face's, and never less than 0.011 mm. A doubt says the figure. A face that can't be measured, or is more than 0.25 mm
-  off, leaves the pair unchecked wherever the two could meet. *Known limits:* a mesh's rounding is taken from its size where it stands, not from the figures its file has nor
+  triangle, is held against the face itself; the most found and a quarter more is that face's, and never less than 0.011 mm. A doubt says the figure, of the faces that
+  come that near and not of the worst in the solid. A solid with a face more than 0.25 mm off is meshed once more, finer (0.002 mm); one still so, or that can't be measured, leaves a pair unchecked, but only
+  where that face could come to the other part. *Known limits:* a mesh's rounding is taken from its size where it stands, not from the figures its file has nor
   from where it was read, so parts that only touch may be said to overlap a little (a text STL of four decimals, turned; a mesh moved a long way back towards the origin); and a drawn part with rounded lower edges
-  standing on a mesh is often said to be too near to tell. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
+  standing on a mesh is often said to be too near to tell; and where a rounded face runs smoothly into a flat one, an overlap up to 0.002 mm deep along the join has been measured to be called clear, as the join
+  is held to the flat face. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
   lies inside a closed piece of it, overlaps; one that goes round any of the other part, by a quarter of the view from there or more, leaves it unknown. The work allowed counts what is looked through
   as well as the triangles compared, so meshes too fine to compare are said to be, and don't take minutes. A 3MF's bodies are one part. Random sweeps hold it to answers worked out another way (`MeshMeetingTests`). Eight pairs are said one by one, and the rest in one line.
 - **An overlap is excused by name** (*proposed*, 23 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
@@ -7683,6 +7685,10 @@ translation of it.
 - **With assemblies inside** (C36; *proposed*, 24 December 2026) every shape is compared, by its whole way, but two in one inner assembly aren't compared again outside it: they don't move against each other there,
   and that assembly has said what it found, meant or not. Meant to overlap takes a shape's way (`left hinge.pin`), or the name of a part that places an assembly, for every shape in it; what it says counts for all
   the part that has it places. One naming a shape in its own assembly is told to say it there. A bill counts every shape inside.
+- **An assembly is there as soon as its parts are placed, and what overlaps follows** (*proposed*, 24 December 2026). A run works out everything else first, the assembly saying that overlaps are still
+  being looked for (`AssemblyValue.Checking`; the inspector's **Overlaps** says "still looking for any", once that has taken a quarter of a second), and then those not known already (`Evaluator.WithOverlaps`).
+  So an edit or a drag shows at once, with the rest of the assembly round it. What a run gives when it is done is never still looking, and an export, Check fit, the print checks and an assistant wait for that.
+  A newer edit stops the looking.
 - **Only what changed is worked out again:** boxes first, then each pair that is left, kept by its two shapes and where one stands from the other, so moving
   the whole assembly, or a part elsewhere in it, asks nothing again.
 - **A bill of materials** (`asm.bom`; *proposed*, 23 December 2026) counts **as one kind the parts that place the same shape, called the same, in the same colour**, however each is
