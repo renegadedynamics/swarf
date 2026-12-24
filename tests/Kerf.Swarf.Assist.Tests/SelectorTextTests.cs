@@ -237,7 +237,7 @@ public sealed class SelectorTextTests
     {
         var (w, tools) = await Scene(NumberUnit.Millimetre);
         var before = w.State.Graph;
-        foreach (var (operation, input, word) in new[] { ("op.fillet", "edges", "edges"), ("op.chamfer", "edges", "edges"), ("op.shell", "openings", "faces"), ("op.draft", "faces", "faces") })
+        foreach (var (operation, input, word) in new[] { ("op.fillet", "edges", "edges"), ("op.chamfer", "edges", "edges"), ("op.shell", "openings", "faces"), ("op.draft", "faces", "faces"), ("op.move-faces", "faces", "faces") })
         {
             var added = await Assert.ThrowsAsync<AssistException>(() => tools.Add(operation, Args(("shape", "@block")), cancellationToken: Token));
             Assert.Contains("has no shape of its own", added.Message, StringComparison.Ordinal);

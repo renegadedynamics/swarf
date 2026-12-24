@@ -1092,7 +1092,7 @@ public sealed class SelectorFillTests
         var plate = Box("plate");
         var sketch = Node.Create("sketch.drawn", 1).WithName("outline");
         sketch = Core.Sketching.SketchNodes.WithText(sketch, Core.Sketching.Drawing.Rectangle).Sketch!;
-        foreach (var (operation, parameter) in new[] { ("op.fillet", "edges"), ("op.chamfer", "edges"), ("op.shell", "openings"), ("op.draft", "faces") })
+        foreach (var (operation, parameter) in new[] { ("op.fillet", "edges"), ("op.chamfer", "edges"), ("op.shell", "openings"), ("op.draft", "faces"), ("op.move-faces", "faces") })
         {
             var node = Node.Create(operation, 1);
             var s = AppState.Empty with { Graph = Graph.Of(plate, sketch, node) };

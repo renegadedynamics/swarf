@@ -10822,6 +10822,22 @@ angle between the faces) along each. Where they meet square it is Equal lengths 
 for it. Kerf refuses some runs that mix a spline with other edges, at any size and with no cause, where Equal lengths cuts them; the error says to choose
 that where the faces meet square, and Swarf doesn't swap one for the other by itself.
 
+*Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 22): **Move faces** (`op.move-faces`), faces of a solid moved square to
+themselves by one signed **Distance**, out of the solid or, below nought, into it, with a handle on the first; the faces beside them are carried on to meet them. It takes what other
+programs call offset face or press-pull, and is for a solid with no step to go back to, an import above all.
+  - **What follows:** flat faces, cylinders and cones beside are carried on as they lie, so a slanted side goes on slanting and a chamfer's flat stays where it
+    is; a round along one edge of a moved face keeps its radius and goes with it. Kerf remakes nothing else: a move that would lose a face, close a hole up, or join
+    two is refused, never guessed.
+  - **Refusals say why,** by asking Kerf for a hundredth of the way: too far (`swarf.move-faces-too-far`), or never, for what is beside
+    (`swarf.move-faces-stuck`: a round picked alone, a corner where rounds run together, and the end of a D-shaped bar, which Kerf 0.13.0 should allow).
+    A solid with a hollow closed inside it, which Kerf 0.13.0 moves no face of, and one with free-curved faces, of which it moves some, say that instead;
+    with a modelled thread it moves none, and takes a minute or two to refuse. Kerf's own words are under each. Faces of two bodies are refused, one body to a node.
+  - **Every result is looked over** (`FaceMoves`, C9, the same code in the exported C#): valid; as many bodies as before; more solid when moved out and less when moved in; and, where the moved
+    faces are flat and all beside them stand square, exactly their area by the distance. Kerf checks the volume too, and that isn't enough: a pocket's floor moved
+    down through the bottom of its block, or one body's face through another body, is a valid solid to Kerf with the volume it asked for. So the result's triangles are looked at for
+    any that cross, made finer before a crossing is believed, and flat and round faces that only touch are asked of Kerf: either is refused (`swarf.move-faces-crosses`). A solid
+    of more than 200,000 triangles can't be looked over, and warns.
+
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
 

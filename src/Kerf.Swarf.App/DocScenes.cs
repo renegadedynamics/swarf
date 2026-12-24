@@ -240,6 +240,13 @@ public static class DocScenes
             v.Store.Dispatch(s => SmoothRuns.Choosing(s, v.Store.Search));
             await Settled(v);
         },
+        // A boss on a plate, its foot rounded, its side moved out 3 mm and the round with it.
+        ["move-faces-boss"] = v => Script(v,
+            "part.box | length=60 mm; width=40 mm; height=8 mm | plate",
+            "part.cylinder | diameter=16 mm; height=20 mm | boss",
+            "op.join | target=@plate; tool=@boss",
+            "op.fillet | edges=edges(.Where(GeomType.Circle).GroupBy(Axis.Z).First()); radius=3 mm",
+            "op.move-faces | faces=faces(.Where(GeomType.Cylinder)); distance=3 mm"),
         ["export-palette"] = async v =>
         {
             await v.OpenExampleAsync();

@@ -495,6 +495,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
         }
 
+        // Faces moved, and what came of it judged as the node judges it: by a mesh's crossings, so written before what those need.
+        if (Calls("FaceMoves."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FaceMoves.cs", "FaceMoves", "Faces of a solid moved, and whether what came of it is sound (C9): Swarf's own code, as Swarf runs it.");
+        }
+
         // A Thicken's corners, which the node judges by the same code; it runs the solids' checks and the faces' rules, so it is written first.
         if (Calls("ThickenedFaces."))
         {

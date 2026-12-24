@@ -388,7 +388,8 @@ radius left = 8 mm                            # or a value written here
   extrusion over, the distance measured along the slant, and takes no taper; `taper`, an angle, positive leaning the sides in as they go, not with
   Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which; with a taper, `corners=Rounded` rounds each corner the taper opens, and builds some letters a sharp one can't,
   and `holes=Lean with the outside` keeps the walls round a hole as thick, as a funnel's, where a hole otherwise leans the other way); `op.shell` (openings: a selector of the faces left open, which names the solid;
-  thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
+  thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.move-faces` (faces of one body: a selector, which names the solid; `distance` out of
+  the solid, or into it below nought, so a hole's wall moved `-1 mm` makes the hole 1 mm wider all round: the way to change an imported solid; the faces beside follow, a round keeps its radius, and one that goes too far or runs into another face is an error); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved
   face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's

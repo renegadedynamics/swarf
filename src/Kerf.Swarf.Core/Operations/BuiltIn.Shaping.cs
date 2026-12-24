@@ -12,7 +12,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static partial class BuiltIn
 {
-    private static IEnumerable<Operation> Shaping() => [Draft(), Thicken(), Split()];
+    private static IEnumerable<Operation> Shaping() => [Draft(), MoveFaces(), Thicken(), Split()];
 
     private static ChoiceOption[] Thickenings => [new("out", "Out"), new("in", "In"), new(EachSide, "Each side"), new(OneSide, "To one side"), new(OtherSide, "To the other side")];
 
@@ -84,6 +84,57 @@ public static partial class BuiltIn
         },
         // Kerf's Draft, checked as the node checks it (Checks.Draft): no angle refused alike; Kerf's own failure stays Kerf's.
         Export = e => $"Checks.Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]})",
+    };
+
+    /// <summary>
+    /// Faces of a solid moved in or out square to themselves, those beside them carried on to meet them (step 22 of docs/kerf-features.md, proposed
+    /// 24 December 2026): the change to make where there is no step to go back to, as in an imported solid.
+    /// </summary>
+    private static Operation MoveFaces() => new()
+    {
+        Id = "op.move-faces", DisplayName = "Move faces", Category = "Features", Icon = "move-right", NameStem = "moved",
+        Documentation = "Moves faces of a solid out or in, square to themselves, and carries the faces beside them on to meet them: a block made taller, a hole made wider, a " +
+                        "pocket made deeper, in an imported solid too, which has no step to change. A round along a moved face's edge keeps its radius and goes with it.",
+        Parameters =
+        [
+            new Parameter("faces", "Faces", ValueKind.Faces)
+            {
+                Verb = "move", NothingChosen = "nothing is moved",
+                Documentation = "The faces to move, and so the solid: pick them in the view, or write a selector of the solid's faces. They must be on one body.",
+            },
+            SignedLength("distance", "Distance", 1) with
+            {
+                Grips = GripsOf.FacesOut,
+                Documentation = "How far they move out of the solid; less than nought moves them into it. A hole's wall faces its middle, so out makes the hole narrower and in makes it wider.",
+            },
+        ],
+        Output = ValueKind.Part,
+        Chain = Chain.Leads("faces", carriesOn: "faces"),
+        Evaluate = i => NotZero(i, "distance") ?? OfSolid(i.Faces("faces"), "Move faces moves", solid =>
+        {
+            var (faces, distance) = (i.Faces("faces").Faces, i.Number("distance"));
+            if (FaceMoves.Bodies(solid, faces) is { } bodies)
+            {
+                return Refusal(bodies);
+            }
+
+            var made = Kerf.Modeling.Operations.OffsetFaces(solid, faces, distance);
+            if (FaceMoves.Couldnt(made, solid, faces, distance) is { } couldnt)
+            {
+                return Refusal(couldnt);
+            }
+
+            if (Results.From(made) is not PartValue moved)
+            {
+                return Results.From(made);
+            }
+
+            var (refused, warned) = FaceMoves.Judged(solid, faces, distance, moved.Part);
+            return refused is not null ? Refusal(refused)
+                : warned is { } said ? moved with { Warnings = [.. moved.Warnings, new Notice(said.Code, said.Said)] }
+                : moved;
+        }),
+        Export = e => $"FaceMoves.Moved({e.Of("faces")}, {e["faces"]}, {e["distance"]})",
     };
 
     /// <summary>

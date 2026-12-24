@@ -19,6 +19,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   inches, in the app, at the command line and to Claude; until now they were in millimetres. Change the unit and they change
   at once. A place says its unit too, "at (20, 0, 5) mm", in every document and in exported C#. Kerf's own words, quoted
   after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
+- **Move faces.** Pick faces of a solid and move them out or in: a block made taller, a hole wider, a pocket deeper. It is for a part with no step to go back
+  to, such as an imported STEP. The faces beside them follow, a round keeps its radius, and a handle in the view drags the distance. A move that goes too far, or that
+  runs into another face or body, is an error that says which.
 - **The whole smooth run.** Pick one edge and press **T**, or **Smooth run**, to take every edge that carries on smoothly from it: a slot's rim, a rounded outline.
   The rule follows the run after each edit. It says where the run stops at a fork, or at a corner too slight to notice.
 - **Chamfer by a ball's radius**, a new Kind: the bevel is cut where a ball of that radius touches both faces, so it reaches as far as a fillet would at any angle.

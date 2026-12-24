@@ -30,7 +30,7 @@ public static class Explain
     // What the operations make, as a maker says it: "Kerf couldn't build this fillet".
     private static readonly Dictionary<string, string> Nouns = new(StringComparer.Ordinal)
     {
-        ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft",
+        ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft", ["op.move-faces"] = "move",
         ["op.loft"] = "loft", ["op.surface-loft"] = "surface", ["op.patch"] = "patch", ["op.enclose"] = "solid", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
         ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join",
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
@@ -148,7 +148,7 @@ public static class Explain
     private static readonly Row[] Errors =
     [
         // A selection from another copy of the solid (Kerf 0.9.0).
-        new(["op.fillet", "op.chamfer", "op.draft", "op.shell"], ["modeling.foreign-selection"], c =>
+        new(["op.fillet", "op.chamfer", "op.draft", "op.shell", "op.move-faces"], ["modeling.foreign-selection"], c =>
             ($"The {c.Noun}'s {(c.Operation is "op.fillet" or "op.chamfer" ? "edges" : "faces")} aren't this solid's own: they were selected from another copy of it.",
              "Select them again, from the solid this node works on.")),
 
@@ -1282,7 +1282,7 @@ public static class Explain
             return (operation, inputs) switch
             {
                 ("op.fillet" or "op.chamfer", { } i) when i["edges"] is EdgesValue e => [.. e.Edges.Select(x => x.AsShape())],
-                ("op.draft", { } i) when i["faces"] is FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
+                ("op.draft" or "op.move-faces", { } i) when i["faces"] is FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
                 _ => null,
             };
         }

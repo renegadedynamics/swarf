@@ -234,6 +234,7 @@ public sealed class SelectorTests
         { "op.chamfer", "edges", "select.edges", Top },
         { "op.shell", "openings", "select.faces", Top },
         { "op.draft", "faces", "select.faces", Sides },
+        { "op.move-faces", "faces", "select.faces", Top },
     };
 
     [Theory]

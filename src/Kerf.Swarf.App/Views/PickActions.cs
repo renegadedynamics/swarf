@@ -144,6 +144,11 @@ public static class PickActions
             if (picks.Part is not Sketch)
             {
                 // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
+                if (picks.Part is Part)
+                {
+                    actions.Add(new("move-faces", picks.Numbers.Length == 1 ? "Move this face" : "Move these faces", "move-right", () => Add("op.move-faces"), Toolbar: "Move"));
+                }
+
                 actions.Add(new("shell", "Shell, open here", "square-dashed", () => Add("op.shell"), Toolbar: "Shell"));
                 actions.Add(new("draft", "Draft", "triangle-dashed", () => Add("op.draft")));
             }
@@ -203,7 +208,7 @@ public static class PickActions
     /// similar, clear, use for an input) or has no palette command of its own (mirror about it, put on the bed).</summary>
     public static string? Repeats(string id) => id switch
     {
-        "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" or "patch" => "op." + id,
+        "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" or "patch" or "move-faces" => "op." + id,
         "sketch" => Core.Operations.Flow.Sketch,
         "between" => "plane.between",
         "point" => "point.along",
