@@ -85,6 +85,60 @@ public sealed class PlaneTextTests
     }
 
     [Theory]
+    [InlineData("+X", "plus-x")]
+    [InlineData("-X", "minus-x")]
+    [InlineData("−X", "minus-x")]
+    [InlineData("minus-x", "minus-x")]
+    [InlineData("towards -X", "minus-x")]
+    [InlineData("towards minus-x", "minus-x")]
+    [InlineData("towards +X", "plus-x")]
+    public async Task A_way_is_read_however_it_is_said_wherever_one_goes(string said, string way)
+    {
+        const string level = "edges(@block: .ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last())";
+        var (w, tools) = await Scene(NumberUnit.Millimetre);
+        await tools.Add("axis.of-edge", Args(("edge", level), ("points", said)), name: "hinge", cancellationToken: Token);
+        Assert.Equal(way, AxisWays.KeyOf(Stored(w, "hinge", "points")));
+        await tools.Set("turned", Args(("axis", $"{level} {(said.StartsWith("towards", StringComparison.Ordinal) ? said : "towards " + said)}")), Token);
+        Assert.Equal(way, AxisWays.KeyOf(AxisWays.Taken(Stored(w, "turned", "axis"))!.Value.Points));
+    }
+
+    [Fact]
+    public async Task A_new_edge_or_face_is_given_a_way_of_its_own_unless_the_call_says_one()
+    {
+        const string level = "edges(@block: .ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last())", upright = "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last())";
+        var (w, tools) = await Scene(NumberUnit.Millimetre);
+        string? Way(string node, string points = "points") => AxisWays.KeyOf(w.State.Graph.Nodes.First(n => n.Name == node).Arguments.GetValueOrDefault(points));
+        await tools.Add("axis.of-edge", Args(("edge", level), ("points", "-X")), name: "hinge", cancellationToken: Token);
+        await tools.Set("hinge", Args(("edge", level)), Token);
+        Assert.Equal("minus-x", Way("hinge")); // the same edge
+        await tools.Set("hinge", Args(("edge", upright)), Token);
+        Assert.Equal("plus-z", Way("hinge"));
+        await tools.Set("hinge", Args(("points", "minus-x"), ("edge", level)), Token); // whichever comes first
+        Assert.Equal("minus-x", Way("hinge"));
+
+        await tools.Add("part.cylinder", Args(("diameter", "3 mm"), ("height", "40 mm")), name: "pin", cancellationToken: Token);
+        await tools.Add("op.rotate", Args(("shape", "@pin"), ("axis", "Y"), ("angle", "90")), name: "lying", cancellationToken: Token);
+        await tools.Add("op.place-against", Args(("face", "faces(@pin: .Where(GeomType.Cylinder))"), ("against", "faces(@bore: .Where(GeomType.Cylinder))"), ("how", "axes")), name: "fit", cancellationToken: Token);
+        await tools.Set("fit", Args(("face-points", "-Z"), ("against-points", "-Z")), Token);
+        await tools.Set("fit", Args(("face", "faces(@lying: .Where(GeomType.Cylinder))")), Token);
+        Assert.Equal(("plus-x", "minus-z"), (Way("fit", "face-points"), Way("fit", "against-points")));
+    }
+
+    [Fact]
+    public async Task The_same_bare_edge_given_again_to_an_axis_with_no_way_is_given_one()
+    {
+        const string level = "edges(@block: .ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last())";
+        var (from, made) = await Scene(NumberUnit.Millimetre);
+        await made.Set("turned", Args(("axis", level)), Token);
+        var turned = from.State.Graph.Nodes.First(n => n.Name == "turned");
+        var bare = AxisWays.Taken(turned.Arguments["axis"])!.Value.From;
+        var w = new FileWorkspace(from.State.Graph.Replace(turned.WithArgument("axis", bare)));
+        var tools = new AssistantTools(w);
+        await tools.Set("turned", Args(("axis", level)), Token);
+        Assert.Equal("plus-x", AxisWays.KeyOf(AxisWays.Taken(Stored(w, "turned", "axis"))?.Points));
+    }
+
+    [Theory]
     [InlineData("X", "X")]
     [InlineData("Y", "Y")]
     [InlineData("Z", "Z")]

@@ -1550,7 +1550,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         // A Number's kind first, as its value is read as that kind; and where only a value is given, a kind its value
         // says (a unit, or what a sum or a name measures), so value=30° makes an angle. A bare number says nothing, and
         // is of the kind the node already holds, a length unless it's said.
-        var ordered = (arguments ?? new Dictionary<string, string>()).OrderBy(a => a.Key.Equals("kind", StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
+        var ordered = (arguments ?? new Dictionary<string, string>()).OrderBy(a => a.Key.Equals("kind", StringComparison.OrdinalIgnoreCase) ? 0
+            // Which way an edge or a face points, after the edge or the face: a new one is given a way of its own, unless the call says one.
+            : op.Parameters.Any(p => BuiltIn.WayBeside(op.Id, p.Name) is { } way && a.Key.Equals(way, StringComparison.OrdinalIgnoreCase)) ? 2 : 1).ToList();
         if (op.Id == "value.number" && !ordered.Any(a => a.Key.Equals("kind", StringComparison.OrdinalIgnoreCase)) &&
             ordered.FirstOrDefault(a => a.Key.Equals("value", StringComparison.OrdinalIgnoreCase)) is { Value: { } valueText } &&
             KindTold(s.Graph, id, valueText) is { } told)
@@ -1570,7 +1572,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 var unnamed = s.Graph[target].Name is null;
                 var before = s;
-                s = Commands.Reference(s, Registry, id, p.Name, target, given.Path);
+                s = AxisWays.GivenAgain(Commands.Reference(s, Registry, id, p.Name, target, given.Path, pickedAnew: true), id, p.Name);
                 if (ReferenceEquals(before, s) && !Equals(s.Graph[id].Arguments.GetValueOrDefault(p.Name), Expected(target, given.Path)))
                 {
                     // What a node can see is C7's rule.
@@ -1591,7 +1593,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 }
 
                 // A node an item of a list refers to is named, as any reference's is.
-                s = given.Argument is ArgumentList list ? Commands.SetList(s, Registry, id, p.Name, _ => list.Items) : Commands.SetArgument(s, id, p.Name, given.Argument);
+                s = given.Argument is ArgumentList list ? Commands.SetList(s, Registry, id, p.Name, _ => list.Items) : AxisWays.GivenAgain(Commands.SetArgument(s, id, p.Name, given.Argument, pickedAnew: true), id, p.Name);
             }
         }
 

@@ -585,12 +585,19 @@ public static partial class ArgumentText
                                       "it has its own. For the other way, give a negative angle or distance.");
         }
 
-        var word = wayText.Trim().Replace('−', '-').ToUpperInvariant();
-        Argument points = word is ['+' or '-', 'X' or 'Y' or 'Z']
-            ? AxisWays.Way((word[0] == '-' ? "minus-" : "plus-") + char.ToLowerInvariant(word[1]))
-            : word.StartsWith('@') ? new NodeReference(Reference(graph, wayText.Trim()[1..], from).Target!.Value)
+        Argument points = Way(wayText) is { } way ? AxisWays.Way(way)
+            : wayText.Trim().StartsWith('@') ? new NodeReference(Reference(graph, wayText.Trim()[1..], from).Target!.Value)
             : throw new AssistException($"{p.DisplayName}: the way after towards is +X, -X, +Y, -Y, +Z or -Z; not \"{wayText}\".");
         return AxisWays.Written(isEdge, argument!, points);
+    }
+
+    // A way as it is written: "+X", "-X" or "−X", "minus-x", "towards +X"; null where it is none.
+    private static string? Way(string text)
+    {
+        var word = text.Trim().Replace('−', '-').ToLowerInvariant();
+        word = word.StartsWith("towards ", StringComparison.Ordinal) ? word["towards ".Length..].Trim() : word;
+        return word is ['+' or '-', 'x' or 'y' or 'z'] ? (word[0] == '-' ? "minus-" : "plus-") + word[1]
+            : word is "plus-x" or "plus-y" or "plus-z" or "minus-x" or "minus-y" or "minus-z" ? word : null;
     }
 
     [GeneratedRegex(@"^(?<from>.+)\s+towards\s+(?<way>[^\s()]+)$", RegexOptions.CultureInvariant)]
@@ -743,6 +750,12 @@ public static partial class ArgumentText
         if (p.OptionNamed(t) is { } match)
         {
             return new ChoiceValue(match.Key);
+        }
+
+        // Which way something points, as it is said anywhere else: "+X", "-X", "towards +X".
+        if (Way(t) is { } way && p.Choices?.Any(o => o.Key == way) == true)
+        {
+            return new ChoiceValue(way);
         }
 
         // A call's choice input: where it reaches a parameter that reads a table inside the function (a Hole's size), it is
