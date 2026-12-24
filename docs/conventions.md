@@ -10811,16 +10811,27 @@ doesn't tell the right from the wrong: a vase 3 mm inside is right (1.3 parts in
 Where the wall ends does. So the edges of the shell's faces in a flat opening's plane are measured off that plane, beyond what the solid's own stand
 off it: on some 160 bowls, vases and lofts, against volumes worked apart from Kerf, every right shell was within 10⁻¹⁴ of its wall and every wrong one an eighth
 of it or more, and the line is a hundredth. An opening that isn't flat has no plane to measure from, so a shell there is refused where its edges are held to more
-than a third of the wall (right ones reach a quarter, most wrong ones half), and warned of below that. A shell that reaches keeps Kerf's warning, in
+than a third of the wall (right ones reach a quarter, most wrong ones half), and warned of below that; what is said of it then is only that, nothing of how the
+solid meets the opening, which wasn't measured. Where every opening is flat and the walls reach it, how loosely isn't asked: a cone cut slantwise is right with an edge held to
+five times its wall. A shell that reaches keeps Kerf's warning, in
 words that no longer call it likely wrong. **The same measure finds one Kerf says nothing of:** a solid whose edges round the opening were rounded
 before it was shelled (a box rounded all over, its top left open). Kerf 0.12.1 and 0.13.0 leave the opening's face there, whole, with a face of the inside lying on
 it: valid, the right volume, and closed over. It was built until now; it is refused, saying to round those edges after the shell. The exported C# refuses by the same code.
+
+*Proposed* (24 December 2026, with Kerf 0.13.0): **sharp corners inside a solid are proved or refused** (`Shells`, C9; `swarf.shell-too-thin`). With Corners Sharp and the walls Inside, Kerf
+can run a wall on past two that should have cut it off, near a corner where slanted faces meet (Kerf #180): valid, no warning, and 0.985 mm of a wall of 2.6. A
+solid of flat faces whose every edge stands out is made as Rounded instead, which there is the same solid, and which Kerf makes right. For any other, each corner of
+the inside, and three more places along each edge, is measured to the solid's faces kept shut: under 99% of the wall is refused, and what Kerf can't prove, or is
+under 99.9%, warns (`swarf.shell-corner-unsure`). On some 200 random solids that Kerf shelled, less notches, holes and what lies outside a cylinder or a cone, no right one was
+refused or warned of. It tells a wall too thin, and nothing else that could be wrong.
 
 *Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 23): **a Chamfer By a ball's radius**, a fourth Kind. The flat is cut where
 a ball of the **Ball radius** rolled along the edge touches both faces, so it reaches as far as a Fillet of that radius would, whatever the angle: r ÷ tan(half the
 angle between the faces) along each. Where they meet square it is Equal lengths of the same figure. Its one input is its own, hidden for the other kinds, and Length is hidden
 for it. Kerf refuses some runs that mix a spline with other edges, at any size and with no cause, where Equal lengths cuts them; the error says to choose
-that where the faces meet square, and Swarf doesn't swap one for the other by itself.
+that where the faces meet square, and Swarf doesn't swap one for the other by itself. One too large gives no figure of Swarf's: what
+Kerf carries is how far the bevel reaches, not the radius, and no face's width is the limit either (on a box 20 mm across, bevelled all round, 10 fits). Kerf's words beneath name the most that
+fits, where it can tell.
 
 *Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 22): **Move faces** (`op.move-faces`), faces of a solid moved square to
 themselves by one signed **Distance**, out of the solid or, below nought, into it, with a handle on the first; the faces beside them are carried on to meet them. It takes what other
@@ -10832,11 +10843,17 @@ programs call offset face or press-pull, and is for a solid with no step to go b
     (`swarf.move-faces-stuck`: a round picked alone, a corner where rounds run together, and the end of a D-shaped bar, which Kerf 0.13.0 should allow).
     A solid with a hollow closed inside it, which Kerf 0.13.0 moves no face of, and one with free-curved faces, of which it moves some, say that instead;
     with a modelled thread it moves none, and takes a minute or two to refuse. Kerf's own words are under each. Faces of two bodies are refused, one body to a node.
+    Where Kerf made the solid and threw it away for its volume, which it does to right ones whose sides slant some in and some out (Kerf #183), that is what is said
+    (`swarf.move-faces-unconfirmed`), and to go part of the way and then the rest. Kerf has one code for all its refusals here, so its words tell this one.
   - **Every result is looked over** (`FaceMoves`, C9, the same code in the exported C#): valid; as many bodies as before; more solid when moved out and less when moved in; and, where the moved
     faces are flat and all beside them stand square, exactly their area by the distance. Kerf checks the volume too, and that isn't enough: a pocket's floor moved
-    down through the bottom of its block, or one body's face through another body, is a valid solid to Kerf with the volume it asked for. So the result's triangles are looked at for
-    any that cross, made finer before a crossing is believed, and flat and round faces that only touch are asked of Kerf: either is refused (`swarf.move-faces-crosses`). A solid
-    of more than 200,000 triangles can't be looked over, and warns.
+    down through the bottom of its block, or one body's face through another body, is a valid solid to Kerf with the volume it asked for. So the moved body's triangles are looked at
+    for any that cross, made finer before a crossing is believed, and its flat and round faces that only touch are asked of Kerf: either is refused (`swarf.move-faces-crosses`).
+  - **Against another body, what counts is the room they share,** by Kerf's own intersection of the two, as a body taken in whole crosses nothing. More of it than before the move is refused, and so
+    are two bodies that touch and didn't. Bodies that touched already, or lie one in another's hollow, are no fault, so a part of several bodies, as many STEP files are,
+    can be changed. Two that a file holds a hair into each other may go on so, by no thicker a layer.
+  - **What can't be looked over warns** (`swarf.move-faces-unchecked`): a solid of more than 200,000 triangles, bodies Kerf can't intersect for sure, and a body whose own faces lay
+    against each other before.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
