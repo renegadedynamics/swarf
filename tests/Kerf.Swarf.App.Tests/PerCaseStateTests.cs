@@ -334,7 +334,10 @@ public sealed class PerCaseStateTests
         store.Dispatch(s => Commands.Paste(s, Registry.Default, clip).State);
         await store.Settle();
         var pasted = store.State.Graph.Nodes.Single(n => n.Operation == call.Operation);
-        Assert.Equal(remembered, SelectorOf(store.State.Graph, "round").Cases[pasted.Id.Value]);
+        // Its original gone, only its part's being as it was vouches for it, as it does here: nothing is said.
+        var moved = SelectorOf(store.State.Graph, "round").Cases[pasted.Id.Value]!;
+        Assert.Equal(remembered, moved with { Expect = moved.Expect with { Doubt = null } });
+        Assert.DoesNotContain(store.State.ResultOf(pasted.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
         SavedAndReopened(store.State);
     }
 

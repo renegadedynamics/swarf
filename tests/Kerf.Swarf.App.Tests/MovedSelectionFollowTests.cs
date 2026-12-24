@@ -532,6 +532,28 @@ public sealed class MovedSelectionFollowTests
         await Edit(wrong, Longer);
         Assert.False(Sel.In(wrong.State.Graph[Id(wrong, "chamfer")]).Expect!.Missed);
 
+        // A step suppressed and brought back, and two sizes changed and put back, none of it worked out: the memory is as it was, even in a file just opened.
+        var there = await Opened(Square(), Rims + ".GroupBy(Axis.X).First()");
+        var memory = Sel.In(there.State.Graph[Id(there, "chamfer")]).Expect;
+        foreach (var fresh in new[] { false, true })
+        {
+            if (fresh)
+            {
+                var text = GraphFile.Write(there.State.Graph);
+                there = new PumpedStore();
+                there.Dispatch(_ => Commands.Opened(GraphFile.Read(text), "part.swarf"));
+            }
+
+            var first = there.State.Graph;
+            Func<Graph, Graph> Again(string name, string input) => g => g.Replace(g.EveryNode().Single(n => n.Name == name).WithArgument(input, first.EveryNode().Single(n => n.Name == name).Arguments[input]));
+            foreach (var edit in new[] { Off("holeb"), Off("holeb", false), Longer, Wider, Both(Again("plate", "width"), Again("plate there", "by")), Again("plate", "length") })
+            {
+                there.Dispatch(s => Commands.Edit(s, edit(s.Graph)));
+            }
+
+            Assert.True(Equals(memory, Sel.In(there.State.Graph[Id(there, "chamfer")]).Expect), fresh ? "just opened" : "open");
+        }
+
         // The same length typed over and over before any was worked out is one change; so is one beside what isn't its part's.
         var quick = await Opened(Square(), Rims + ".GroupBy(Axis.X).First()");
         await Send(quick, false, Longer, Set("plate", "length", Mm(90)), Set("chamfer", "length", Mm(0.3)), Set("plate", "length", Mm(100)));

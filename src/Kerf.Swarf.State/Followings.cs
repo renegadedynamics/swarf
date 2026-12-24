@@ -13,7 +13,7 @@ namespace Kerf.Swarf.State;
 /// waiting.
 /// <para>
 /// Where the graph before gave nothing to go by (an edit made before the last was worked out, an error, a selection of nothing, a node off with
-/// what holds it), what is remembered stays as it was. Once its part has then been changed more than once (<see cref="SeveralSince"/>) it is
+/// what holds it), what is remembered stays as it was. Once its part has then been changed more than once (<see cref="Graphs.SeveralSince"/>) it is
 /// marked so (<see cref="Expectation.Missed"/>), and from then on only the part being plainly as it was is taken for the same. That is the one
 /// rule, whatever the reason was.
 /// </para>
@@ -36,17 +36,23 @@ public static class Followings
         same = null;
         // Each memory of the graph before, and what is to be remembered in its place, worked out once for it and its copies.
         var before = s.Graph;
-        var held = new Dictionary<Expectation, List<SelectorPlace>>(ReferenceEqualityComparer.Instance);
-        foreach (var (at, expect) in before.EveryNode().SelectMany(Memories))
+        Dictionary<Expectation, SelectorPlace>? held = null;
+        var shared = new HashSet<SelectorPlace>(); // where one is that another place holds too
+        Dictionary<Expectation, SelectorPlace> Held()
         {
-            (held.TryGetValue(expect, out var places) ? places : held[expect] = []).Add(at);
+            var all = new Dictionary<Expectation, SelectorPlace>(ReferenceEqualityComparer.Instance);
+            foreach (var (at, expect) in before.EveryNode().SelectMany(Memories))
+            {
+                if (!all.TryAdd(expect, at))
+                {
+                    shared.Add(at);
+                }
+            }
+
+            return all;
         }
 
-        if (held.Count == 0)
-        {
-            return after;
-        }
-
+        var graphs = new Graphs(s, after);
         var followed = new Dictionary<SelectorPlace, Expectation>();
         var changed = new List<Node>();
         foreach (var node in after.EveryNode())
@@ -54,6 +60,12 @@ public static class Followings
             var now = node;
             foreach (var (path, selector) in SelectorPlace.In(node).Where(p => p.Path != SelectorPlace.Taken && (p.Selector.Expect is not null || !p.Selector.Cases.IsEmpty)).ToList())
             {
+                // Nothing worked out, and nothing it is made from changed: nothing to do, however many passes it remembers.
+                if (gave is null && graphs.Untouched(new SelectorPlace(node.Id, path), selector))
+                {
+                    continue;
+                }
+
                 var expect = selector.Expect is { } its ? Next(its, new SelectorPlace(node.Id, path)) : null;
                 var cases = selector.Cases.Entries.Select(e => (e.Key, Was: e.Value, Now: Next(e.Value.Expect, new SelectorPlace(node.Id, path, e.Key)))).Where(e => !ReferenceEquals(e.Now, e.Was.Expect))
                     .Select(e => new KeyValuePair<string, CaseEntry>(e.Key, e.Was with { Expect = e.Now })).ToList();
@@ -75,19 +87,21 @@ public static class Followings
         // One and its copies may hold the same memory: its own selection is asked for, else, for a copy the edit made, its original's.
         Expectation Next(Expectation then, SelectorPlace at)
         {
-            if (!held.TryGetValue(then, out var places))
+            if (!(held ??= Held()).TryGetValue(then, out var first))
             {
                 return then;
             }
 
-            var from = places.Contains(at) ? at : places[0];
+            var from = at != first && shared.Contains(at) && ReferenceEquals(Remembered(graphs.Before(at), at), then) ? at : first;
             if (!followed.TryGetValue(from, out var next))
             {
                 // Of a node that is off, what it would select (OffValue.Would).
                 var now = gave?.Invoke(from) is { } value ? (value is OffValue { Would: { } would } ? would : value) as SelectionValue : null;
                 next = now is { NoRule: false, Now: { } selected }
                     ? then.Followed(selected, now.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged)?.Carrying.Message)
-                    : then.Doubt is null && !then.Missed && SeveralSince(s, after, then, from, at) ? then with { Missed = true } : then;
+                    : then.Doubt is not null ? then
+                    : then.Missed ? graphs.Missing(then, from, at) ?? then
+                    : graphs.SeveralSince(then, from, at) ? then with { Missed = true } : then;
                 if (now is not null && ReferenceEquals(next, then) && then is { Doubt: null, Missed: false })
                 {
                     trues.Add(then);
@@ -100,6 +114,9 @@ public static class Followings
         }
     }
 
+    // What a selector remembers at a place: outside every block, or for the pass or call it names.
+    private static Expectation? Remembered(Selector? selector, SelectorPlace at) => at.Way is { } way ? selector?.Cases[way]?.Expect : selector?.Expect;
+
     // Every memory a node's selectors hold, with where.
     private static IEnumerable<(SelectorPlace At, Expectation Expect)> Memories(Node node) =>
         SelectorPlace.In(node).Where(p => p.Path != SelectorPlace.Taken).SelectMany(p =>
@@ -108,45 +125,147 @@ public static class Followings
     // ----- Edits it wasn't compared after
 
     /// <summary>
-    /// Whether more than one change was made to what a selector's shape is made from since what it remembers was true, the edit now made among
-    /// them. The graphs since are those of the undo steps that hold the same memory, back to one it was found true of
-    /// (<see cref="Step.True"/>), or to the graph before the first of them, whose edit gave it. Changes that come to one figure set are one, as setting a length twice is setting it once; and those that undo one another are none. Where the steps don't go back so
-    /// far (a file opened with its part in error), there was one before them.
+    /// The graphs before an edit, for what each of its selectors remembers to be looked for in. What each edit changed is worked out once for all
+    /// the passes and calls of a selector: a loop may have thousands.
     /// </summary>
-    private static bool SeveralSince(AppState s, Graph after, Expectation then, SelectorPlace from, SelectorPlace at)
+    private sealed class Graphs(AppState s, Graph after)
     {
-        var graphs = new List<Graph> { after, s.Graph };
-        var undo = s.History.Undo;
-        var known = false;
-        for (var i = undo.Count - 1; i >= 0; i--)
+        // The undo steps' graphs by their numbers, then the graph before the edit, then the one after it.
+        private readonly int _now = s.History.Undo.Count;
+        private readonly Dictionary<(int Graph, NodeId Node, string Path), Selector?> _written = [];
+        private readonly Dictionary<(int Graph, NodeId Node), HashSet<Expectation>> _held = [];
+        private readonly Dictionary<(int A, int B, (NodeId, string) Was, (NodeId, string) Is), int> _changed = [];
+        private readonly Dictionary<(NodeId, string), int> _alike = [];
+        private readonly Dictionary<(int First, bool Known, (NodeId, string) Was, (NodeId, string) Is), bool> _several = [];
+        private readonly int[] _true = [.. s.History.Undo.Index().Where(u => u.Item.True is not null).Select(u => u.Index).Reverse()];
+
+        /// <summary>A selector as the graph before the edit has it.</summary>
+        public Selector? Before(SelectorPlace at) => Written(_now, at);
+
+        /// <summary>Whether the edit left a selector, and all its shape is made from, as they were.</summary>
+        public bool Untouched(SelectorPlace at, Selector now) =>
+            Written(_now, at) is { } was && ReferenceEquals(was.Expect, now.Expect) && ReferenceEquals(was.Cases, now.Cases) && Changed(_now, _now + 1, at, at) == 0;
+
+        /// <summary>
+        /// Whether more than one change was made to what a selector's shape is made from since what it remembers was true, the edit now made among
+        /// them. The graphs since are those of the undo steps that hold the same memory, back to one it was found true of
+        /// (<see cref="Step.True"/>), or to the graph before the first of them, whose edit gave it. Changes that come to one figure set are one, as setting a
+        /// length twice is setting it once; and those that undo one another are none. Where the steps don't go back so
+        /// far (a file opened with its part in error), there was one before them.
+        /// </summary>
+        public bool SeveralSince(Expectation then, SelectorPlace from, SelectorPlace at)
         {
-            var (graph, next) = (undo[i].Graph, graphs[^1]);
-            if (graph.Find(from.Node) is { Node: var node } ? Memories(node).Any(m => ReferenceEquals(m.Expect, then)) : graph.EveryNode().SelectMany(Memories).Any(m => ReferenceEquals(m.Expect, then)))
+            var known = false;
+            var first = Alike(from);
+            if (_true.FirstOrDefault(i => i >= first && s.History.Undo[i].True!.Contains(then), -1) is >= 0 and var last)
             {
-                graphs.Add(graph);
-                if (undo[i].True?.Contains(then) == true)
+                (first, known) = (last, true);
+            }
+
+            while (first > 0 && !known)
+            {
+                var (i, graph) = (first - 1, s.History.Undo[first - 1]);
+                if (Holds(i, then, from))
                 {
-                    known = true;
-                    break;
+                    first = i;
+                    known = graph.True?.Contains(then) == true;
+                    continue;
                 }
 
-                continue;
+                // The edit that gave it: of this graph where it was brought up to it or remembered; of the next where its rule was new there.
+                known = true;
+                if (Written(i, from) is { } was && Written(first, from) is { } isNow && Remembered(was, from) is not null &&
+                    (ReferenceEquals(was.Owed, isNow.Owed) || Selectors.SameButRemembered(isNow, was)))
+                {
+                    first = i;
+                }
             }
 
-            // The edit that gave it: of this graph where it was brought up to it or remembered; of the next where its rule was new there.
-            known = true;
-            if (Written(graph, from) is { } was && Written(next, from) is { } isNow && (from.Way is { } way ? was.Cases[way] is not null : was.Expect is not null) &&
-                (ReferenceEquals(was.Owed, isNow.Owed) || Selectors.SameButRemembered(isNow, was)))
+            var asked = (first, known, (from.Node, from.Path), (at.Node, at.Path));
+            if (_several.TryGetValue(asked, out var several))
             {
-                graphs.Add(graph);
+                return several;
             }
 
-            break;
+            var changes = Enumerable.Range(first, _now - first).Count(i => Changed(i, i + 1, from, from) > 0) + (Changed(_now, _now + 1, from, at) > 0 ? 1 : 0);
+            return _several[asked] = changes > 0 && (!known || (changes > 1 && Changed(first, _now + 1, from, at) > 1));
         }
 
-        graphs.Reverse();
-        var changes = Enumerable.Range(1, graphs.Count - 1).Select(i => Changed(graphs[i - 1], graphs[i], i == graphs.Count - 1 ? (from, at) : (from, from))).Where(c => c.Count > 0).ToList();
-        return changes.Count > 0 && (!known || (changes.Count > 1 && Changed(graphs[0], after, (from, at)).Count > 1));
+        /// <summary>What was remembered before it was marked as having missed edits, where this edit makes the part again just what it was then: a step
+        /// suppressed and brought back before either was worked out leaves the document as it was. Null where it doesn't.</summary>
+        public Expectation? Missing(Expectation then, SelectorPlace from, SelectorPlace at)
+        {
+            for (var i = Alike(from) - 1; i >= 0; i--)
+            {
+                if (Remembered(Written(i, from), from) is not { } its || (!its.Missed && !Equals(its with { Missed = true }, then)))
+                {
+                    return null;
+                }
+
+                if (!its.Missed && Changed(i, _now + 1, from, at) == 0)
+                {
+                    return its;
+                }
+            }
+
+            return null;
+        }
+
+        // The first of the graphs, up to the one before the edit, whose selector there remembers all it does now, for every pass and call.
+        private int Alike(SelectorPlace at)
+        {
+            if (!_alike.TryGetValue((at.Node, at.Path), out var first))
+            {
+                first = _now;
+                while (first > 0 && Written(_now, at) is { } now && Written(first - 1, at) is { } was && ReferenceEquals(was.Cases, now.Cases) && ReferenceEquals(was.Expect, now.Expect))
+                {
+                    first--;
+                }
+
+                _alike[(at.Node, at.Path)] = first;
+            }
+
+            return first;
+        }
+
+        private Graph At(int i) => i == _now + 1 ? after : i == _now ? s.Graph : s.History.Undo[i].Graph;
+
+        // The same one, wherever the node holds it; or that marked as having missed edits, before an edit took them back.
+        private bool Holds(int i, Expectation then, SelectorPlace from)
+        {
+            if (Remembered(Written(i, from), from) is { } its && (ReferenceEquals(its, then) || (its.Missed && Equals(its with { Missed = false }, then))))
+            {
+                return true;
+            }
+
+            if (!_held.TryGetValue((i, from.Node), out var held))
+            {
+                _held[(i, from.Node)] = held = new(At(i).Find(from.Node) is { Node: var node } ? Memories(node).Select(m => m.Expect) : [], ReferenceEqualityComparer.Instance);
+            }
+
+            return held.Contains(then);
+        }
+
+        private Selector? Written(int i, SelectorPlace at)
+        {
+            if (!_written.TryGetValue((i, at.Node, at.Path), out var found))
+            {
+                _written[(i, at.Node, at.Path)] = found = Followings.Written(At(i), at);
+            }
+
+            return found;
+        }
+
+        private int Changed(int a, int b, SelectorPlace was, SelectorPlace now)
+        {
+            var key = (a, b, (was.Node, was.Path), (now.Node, now.Path));
+            if (!_changed.TryGetValue(key, out var count))
+            {
+                _changed[key] = count = Followings.Changed(At(a), At(b), (was, now)).Count;
+            }
+
+            return count;
+        }
     }
 
     private static Selector? Written(Graph graph, SelectorPlace at) =>
