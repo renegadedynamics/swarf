@@ -582,13 +582,14 @@ public sealed class ErrorsAsDataTests
         var thin = Shell(2);
         Assert.True(Assert.IsType<PartValue>((await Run(box, rounded, thin))[thin.Id]).Part.IsValid);
 
-        // Thicker, the rounded corners' inner walls pass their centres: Kerf finds the solid wrong.
+        // Thicker, the rounded corners' inner walls pass their centres: Kerf finds the solid wrong, and from 0.13.0 says it as a
+        // failed offset, as it is, where it said an invalid result.
         var thick = Shell(4);
-        var error = Explained((await Run(box, rounded, thick))[thick.Id], "kerf.invalid-result");
+        var error = Explained((await Run(box, rounded, thick))[thick.Id], "modeling.offset-failed");
         Assert.Equal("The shell couldn't be made with walls 4 mm thick.", error.Message);
         Assert.Contains("If the solid is filleted or curved, shell it before filleting", error.Try, StringComparison.Ordinal);
         Assert.Empty(error.Where); // Kerf names no face for it (kerf-requests.md, 14.4), and Swarf invents none
-        Assert.Contains("hollowed inwards it must hold less", error.Detail, StringComparison.Ordinal);
+        Assert.Contains("The offset failed.", error.Detail, StringComparison.Ordinal); // Kerf's own words, whatever they say of why
     }
 
     [Fact]

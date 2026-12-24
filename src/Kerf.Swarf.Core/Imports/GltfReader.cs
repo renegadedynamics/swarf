@@ -123,7 +123,7 @@ public static class GltfReader
 
         foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning))
         {
-            if (Said(fileName, d) is { } said && !notes.Contains(said))
+            if (Said(fileName, d, notes) is { } said && !notes.Contains(said))
             {
                 notes.Add(said);
             }
@@ -272,10 +272,16 @@ public static class GltfReader
         new("swarf.import-too-large", $"{name} is larger than Swarf imports: {why}.", "Export it with fewer copies or fewer triangles (decimate it), and import it again.");
 
     // Kerf's warnings in a maker's words. An extension of its looks alone is left out, as every look is, and said with them.
-    private static Notice? Said(string name, Diagnostic d)
+    private static Notice? Said(string name, Diagnostic d, IReadOnlyList<Notice> notes)
     {
         double? Value(string key) => d.TryGetValue(key, out var v) ? v : null;
         if (d.Code == ExchangeDiagnostics.ExtensionIgnored)
+        {
+            return null;
+        }
+
+        // Copies, poses and extensions Swarf finds in the file's JSON itself and says in words of its own.
+        if (d.Code == ExchangeDiagnostics.ContentSkipped && notes.Any(n => n.Code is "swarf.import-gltf-posed" or "swarf.import-gltf-copies" or ExtensionUnread))
         {
             return null;
         }

@@ -55,9 +55,10 @@ public static class ExactSolids
         var mirrored = Mirrored(solid) == true;
         if (mirrored)
         {
-            // Mirrored over, which leaves its faces unmirrored, and that mirror undone in the geometry itself.
-            var mirror = global::Kerf.Geometry.Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0);
-            taken = Warned.Value(global::Kerf.Construction.ShapeTransforms.Transformed(solid.Moved(global::Kerf.Topology.Placement.FromTransform(mirror)), mirror, copyGeometry: true));
+            // Kerf makes a mirror part of a shape's geometry as it moves it, from 0.13.0, but only the shape's own, not its shells': so
+            // each shell is moved by a mirror and back, and the solid made of them again.
+            var mirror = global::Kerf.Topology.Placement.FromTransform(global::Kerf.Geometry.Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
+            taken = global::Kerf.Topology.Solid.Create(solid.Shells().Select(shell => (Shell)((global::Kerf.Topology.Shape)shell).Moved(mirror).Moved(mirror)));
         }
 
         var (volume, unsure) = (0.0, false);
@@ -104,15 +105,15 @@ public static class ExactSolids
         foreach (var given in stored)
         {
             var number = solids.Count + 1;
-            // A mirror kept inside a solid, on some of its faces alone, which no program is known to write: Kerf would measure
-            // it one way and mesh it the other.
-            if (Mirrored(given) is null)
+            // A mirror kept inside a solid, on some of its faces alone or on each by itself, which no program is known to write: Kerf
+            // would measure it one way and mesh it the other.
+            var facing = Mirrored(given) is null ? null : FacingOut(given);
+            if (facing is null || Mirrored(facing.Solid) != false)
             {
-                throw new Refused(code + "-mirrored", $"Body {number} of {file} has some of its faces placed mirrored within it, which Swarf doesn't read, as it couldn't be shown as the file means it.",
+                throw new Refused(code + "-mirrored", $"Body {number} of {file} has faces placed mirrored within it, which Swarf doesn't read, as it couldn't be shown as the file means it.",
                     "Make the mirror part of the shape in the program that made it (in FreeCAD, a simple copy), and export it again.");
             }
 
-            var facing = FacingOut(given);
             if (facing.Open is { } kerfs)
             {
                 throw new Refused(code + "-open", $"Body {number} of {file} isn't a closed solid: a face is missing or damaged, or its faces don't meet, so it has no volume.",

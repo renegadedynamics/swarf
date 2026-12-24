@@ -613,13 +613,13 @@ public sealed class EllipseSplineTaperTests
     public async Task Text_Kerf_cant_taper_is_said_by_its_corner_and_the_rest_tapers()
     {
         // Kerf 0.10.0-offline.8 follows a letter's outline exactly (its decisions 3216 and 3217): the A, refused before as
-        // Kerf couldn't offset it, is built. Swarf's own guard still can't offset it in the plane to check the volume, and
-        // says so: a warning, never a quiet solid. The 4, the p and the y at 1° over 1 mm are refused at a sharp corner where
+        // Kerf couldn't offset it, is built. Swarf's own guard couldn't offset it in the plane to check the volume until Kerf
+        // 0.13.0, and said so; it can now, so it is built clean. The 4, the p and the y at 1° over 1 mm are refused at a sharp corner where
         // a line meets a Bézier that curves tightly away, each with how far along its sides part; the y at 0.5° parts past
         // its far end, so it is built.
         var a = Node("sketch.text", ("text", new Literal(new TextValue("A"))), ("size", Mm(10)));
         var made = Assert.IsType<PartValue>(await Last(a, Tapered(a, 1, 1)));
-        Assert.Equal(BuiltIn.TaperUnchecked, Assert.Single(made.Warnings).Code);
+        Assert.Empty(made.Warnings);
         // Kerf's bounds, 0.0585741, 0.170752 and 0.648381, said cut down: the sides part no sooner than said.
         foreach (var (letter, along, most) in new[] { ("4", "0.0585", "0.05"), ("p", "0.1707", "0.17"), ("y", "0.6483", "0.64") })
         {
@@ -635,6 +635,8 @@ public sealed class EllipseSplineTaperTests
 
         var y = Node("sketch.text", ("text", new Literal(new TextValue("y"))), ("size", Mm(10)));
         Assert.IsType<PartValue>(await Last(y, Tapered(y, 1, 0.5)));
+        // And a short one, whose offset leaves its slightest corner's sides 1e-6 mm apart: the corner is still there.
+        Assert.Empty(Assert.IsType<PartValue>(await Last(y, Tapered(y, 0.05, 1))).Warnings);
     }
 
     [Theory]

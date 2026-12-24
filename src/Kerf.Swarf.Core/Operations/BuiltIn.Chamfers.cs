@@ -71,13 +71,14 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("edges", carriesOn: "edges"),
-        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Chamfered(i, solid)),
+        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Lost(solid, i.Edges("edges").Edges, Chamfered(i, solid))),
         Export = e => (e.Literal("kind") as ChoiceValue)?.Choice switch
         {
-            TwoLengths => $"Warned.Kept(FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"two lengths\"), {e["length"]}, {e["second"]}, null)).Value",
-            LengthAndAngle => $"Warned.Kept(FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"a length and an angle\"), {e["length"]}, " +
-                              $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]})).Value",
-            _ => $"Warned.Kept(Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]})).Value",
+            // The names begin with an underscore, as none of a model's own does.
+            TwoLengths => $"Losses.Cut({e.Of("edges")}, {e["edges"]}, (_solid, _edges) => Warned.Kept(FeatureDepth.Chamfered(_solid, _edges, FeatureDepth.FirstFace({e["face"]}, _edges, \"two lengths\"), {e["length"]}, {e["second"]}, null)).Value)",
+            LengthAndAngle => $"Losses.Cut({e.Of("edges")}, {e["edges"]}, (_solid, _edges) => Warned.Kept(FeatureDepth.Chamfered(_solid, _edges, FeatureDepth.FirstFace({e["face"]}, _edges, \"a length and an angle\"), {e["length"]}, " +
+                              $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]})).Value)",
+            _ => $"Losses.Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]})",
         },
     };
 

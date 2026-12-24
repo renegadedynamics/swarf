@@ -9,7 +9,7 @@ namespace Kerf.Swarf.State;
 /// <summary>
 /// Picks on a part of an assembly (step 16 of docs/kerf-features.md). A part is a shape made elsewhere, in its place, and nothing is made from
 /// the placed copy: what is made from a pick on it goes on the shape itself, so every part of that shape has it. The picks are the
-/// same numbers there, as a shape put somewhere else keeps the order of its faces, edges and vertices (Kerf 0.12.1), but the rule
+/// same numbers there, as a shape put somewhere else keeps the order of its faces, edges and vertices (Kerf 0.13.0), but the rule
 /// for them is found on the shape as it was drawn: "the top faces" of a part turned over are its shape's bottom ones.
 /// </summary>
 public static class PartPicks

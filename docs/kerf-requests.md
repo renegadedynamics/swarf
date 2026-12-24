@@ -101,6 +101,28 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.13.0
+
+*24 December 2026, `chore/kerf-0.13`, from 0.12.1, from nuget.org. What it answers of the requests below, and what Swarf did:*
+
+- **Mended, and Swarf's way round removed:** 85 (a section from an origin far off), 87 (a closed edge met at its seam), 103 (Round corners
+  filling a hole), 108 (a loft's rail left out), 115 (circles between sections), 131 (a point lost from STEP).
+- **Mended, with no way round to remove:** 86 (an open cylinder's volume fails now), 88 (a mirrored placement), 102 (a spline turned; the
+  curves made with an end's way may change shape), 104 (part of a ring's face), 111 (a sweep's holes), 140 (distance to a part). 88 leaves one
+  case: a mirror a BREP file keeps on a shell inside a solid is left there, with a warning, and the solid's volume is
+  negative while its mesh faces out. `ExactSolids` makes such a mirror part of the solid, a shell at a time.
+- **Said now, not mended:** 109 (a ring that twists back), 110 (thickening at a corner), 112 to 114 and 120 (sweeps that swell, run on, lean, turn over or
+  crease). Swarf measures each itself and says it with its figures, so Kerf's word on the same thing isn't said beside it
+  (`Warned.Instead`).
+- **Still so on 0.13.0, with Swarf's way round kept:** 117 (an inward offset losing a piece, now warned of: `swarf.offset-lost-piece`), 123
+  (108 of 360 offsets of letters fail, where 210 did), 132, 133, 134, 136 and 137.
+- **Time limits:** Kerf has none now. Lofts, patches and Up to next's cuts are stopped by Swarf's own (C5).
+- **Found while taking it, not asked for before:** a cone swept along a line trimmed from a longer one runs back to where the longer one starts, and is refused
+  where it would come to a point first; `ProjectLines` of faces given one by one fails `engine.out-of-range`; the one corner of an outline that is one closed curve
+  isn't rounded, though the same curve in two halves is; a bowl leaning out, shelled 35 to 45 mm outside, has a wall that stops
+  short of the rim, closed by a tolerance of half its thickness (`offset.tolerance-grown`, a warning, where it should be
+  refused). Each was so on 0.12.1 too.
+
 ## Taking Kerf 0.12.1
 
 *18 December 2026, `kerf/0.12.1`, from `kerf/0.12.0-preview.1`: from a local feed until 21 December 2026, when it was on

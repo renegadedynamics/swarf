@@ -173,9 +173,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Fixed
 
-- **Round corners keeps a hole made of two curves.** Kerf filled in a drop-shaped hole with one corner without a word. What
-  Round corners and Chamfer corners make is now checked against the sketch: such a hole is rounded rightly, and a wrong
-  result is an error, never shown.
+- **Round corners keeps a hole made of two curves.** A drop-shaped hole with one corner was filled in without a word. Kerf 0.13 rounds
+  it rightly.
 - **A menu stays open.** One opened by a right-click on a node, or with Shift+F10, closed by itself when a volume or a result
   arrived a moment later.
 - **Every closed path takes regions metres across.** Kerf couldn't settle on a point inside one, and the node failed.
@@ -194,6 +193,27 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   before it in error, say), it asks you to check it. An axis taken from a hole or an edge says when its part was turned over under it, so
   that it now runs the other way along the part.
 - **A half turn or a mirror that puts an outline back exactly** says nothing of a curve given no start, as the curve is where it was.
+
+### Kerf 0.13
+
+Swarf is built on Kerf 0.13.0. What that changes in a model:
+
+- **A loft to a point follows a rail from anywhere on the shape,** where it was refused unless the rail started at a corner.
+- **A curve through points that starts or ends along a direction may change shape,** usually by a percent or two of its length and
+  by a third at most. It used to change when it was turned; now it doesn't.
+- **A round side of a loft is one face,** where it was two halves: a loft of circles, or a round hole through any loft. A
+  selection that remembers those faces says it has changed.
+- **Said now, where nothing was:** a chamfer or fillet that takes too long to work out, a sweep's section that starts off
+  square to the path, a part so large that fine detail may be lost, and a gap closed as edges are joined.
+- **A pin or a boss lost to a round is said.** A Fillet or Chamfer that takes away faces its edges don't touch warns, and marks
+  where they were. So does an Offset that shrinks a sketch until a hole closes round part of it, as the mouth of a C does, and that part is lost.
+- **More shells build outside a turned free-form shape:** a bowl leaning out took walls up to about 5 mm, and takes them up to about 30. Past that
+  its wall can stop short of the rim, and the shell now says it is likely the wrong shape.
+- **More tapered letters are checked.** Kerf can now offset letters such as A, so a taper of them no longer says it couldn't be checked.
+- **A STEP file says where it is less exact than it claims:** edges further from their faces than it states, and a solid that isn't closed.
+- **A figure says how it is known.** How far a patch is off its edges, or a loft off its rails, says "as measured" where Kerf
+  measured it closely and didn't prove it.
+- **Try for is Swarf's own limit now,** and stops a loft or a patch as it did. A longer time also lets Kerf do more of its proof.
 
 ## 0.12.0 (not yet released)
 

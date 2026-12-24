@@ -133,6 +133,30 @@ public static class StepImport
                           "from the program that made it with that sliver removed, or at a finer tolerance.",
                     Detail = ErrorValue.Words(d.Message),
                 },
+                // What the file says of its own exactness, checked by Kerf 0.13.0 (its decisions 3627 to 3644). A solid not closed isn't one.
+                var c when c == Kerf.Exchange.ExchangeDiagnostics.ToleranceRaised => new Notice("swarf.import-step-less-exact",
+                    $"{Edges(d)} of {file.Name} lie{(One(d) ? "s" : "")} further from {(One(d) ? "its" : "their")} faces than the file says" +
+                    (d.TryGetValue("largest", out var raised) && double.IsFinite(raised) ? $", as much as {Operations.FeatureDepth.MillimetresAtMost(raised)}" : "") + ", and Kerf now takes them as that far off.")
+                {
+                    Try = "Look over cuts and fillets there: anything about as small as that may be lost. Exporting it again at a finer tolerance may help.",
+                    Detail = ErrorValue.Words(d.Message),
+                },
+                var c when c == Kerf.Exchange.ExchangeDiagnostics.ToleranceUnderstated || c == Kerf.Exchange.ExchangeDiagnostics.CurveOffEdge ||
+                           c == Kerf.Exchange.ExchangeDiagnostics.CurveOnFaceMissing => new Notice("swarf.import-step-edges-off",
+                    c == Kerf.Exchange.ExchangeDiagnostics.CurveOnFaceMissing
+                        ? $"{Edges(d)} of {file.Name} {(One(d) ? "isn't" : "aren't")} drawn on the faces beside {(One(d) ? "it" : "them")}, so those faces may be missing from the picture and from a print."
+                        : $"{Edges(d)} of {file.Name} {(One(d) ? "doesn't" : "don't")} lie on the faces beside {(One(d) ? "it" : "them")}" +
+                          (d.TryGetValue("largest", out var off) && double.IsFinite(off) ? $", by as much as {Operations.FeatureDepth.MillimetresAtMost(off)}" : "") + ": measures, cuts and fillets near there may be wrong.")
+                {
+                    Try = "Repair it in the program that made it, and export it again.",
+                    Detail = ErrorValue.Words(d.Message),
+                },
+                var c when c == Kerf.Exchange.ExchangeDiagnostics.SolidNotClosed => new Notice("swarf.import-step-not-closed",
+                    $"{file.Name} calls something a solid that isn't closed: a face is missing, or its faces don't meet.")
+                {
+                    Try = "Compare the solids here with the file in the program that made it; close it there, and export it again.",
+                    Detail = ErrorValue.Words(d.Message),
+                },
                 _ => Notice.From(d) with { Message = $"Kerf warned as it read {file.Name}." },
             });
         }
@@ -203,6 +227,11 @@ public static class StepImport
 
         public int Assemblies { get; set; }
     }
+
+    // How many edges a warning of Kerf's is about, as its `count` says.
+    private static bool One(Kerf.Diagnostic d) => d.TryGetValue("count", out var count) && count == 1;
+
+    private static string Edges(Kerf.Diagnostic d) => d.TryGetValue("count", out var count) ? count == 1 ? "An edge" : $"{count:0} edges" : "Some edges";
 
     // Every solid in the tree, placed by its assemblies, with the nearest name; what isn't a solid counted. A part's shape
     // carries its own placement; an assembly's places its children, so the placements are composed on the way down, as

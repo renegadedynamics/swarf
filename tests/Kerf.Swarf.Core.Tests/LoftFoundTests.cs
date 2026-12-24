@@ -167,8 +167,8 @@ public sealed class LoftFoundTests
     {
         var rail = new Curve(new Spline([new Point3D(10, 10, 0), new Point3D(16, 16, 15), new Point3D(10, 10, 30)]));
         var (found, part) = Made(new() { Rails = [new LoftRail(rail)] }, Square(0, 20), Square(30, 20));
-        Assert.Equal("its sides run along the rail, within 0.001 mm", Said(found, "Rails"));
-        Assert.All(Enumerable.Range(0, 41), k => Assert.True(part.Edges().Min(e => ((Shape)e).DistanceTo(rail.PositionAt(k / 40.0))) < 0.001));
+        Assert.Equal("its sides run along the rail, within 0.00001 mm, as measured", Said(found, "Rails"));
+        Assert.All(Enumerable.Range(0, 41), k => Assert.True(part.Edges().Min(e => ((Shape)e).DistanceTo(rail.PositionAt(k / 40.0))) < 0.00001));
         // Drawn out by the rail, past its sections: 6 mm each way.
         Assert.Equal(6 * Math.Sqrt(2), Number(found, "Bulge"), 0.01);
         Assert.Equal(4, found.Joins.Count); // Kerf's report lists the rail's alone
@@ -431,7 +431,7 @@ public sealed class LoftFoundTests
         var inches = Settings.Default with { Length = NumberUnit.Inch };
         var rail = new Curve(new Spline([new Point3D(10, 10, 0), new Point3D(16, 16, 15), new Point3D(10, 10, 30)]));
         var (found, _) = Made(new() { Rails = [new LoftRail(rail)] }, Square(0, 20), Square(30, 20));
-        Assert.Equal("its sides run along the rail, within 0.000039 in", found.Figures.Single(f => f.Name == "Rails").Text(inches));
+        Assert.Equal("its sides run along the rail, within less than 0.000001 in, as measured", found.Figures.Single(f => f.Name == "Rails").Text(inches));
         Assert.Equal("less than 0.000001 in", inches.ShowMeasured(1e-5));
         Assert.Equal("0.01 mm", Settings.Default.ShowMeasured(0.0104));
         Assert.Equal("5.93 mm", Settings.Default.ShowMeasured(5.9312));

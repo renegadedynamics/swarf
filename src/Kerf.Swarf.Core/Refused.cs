@@ -580,10 +580,23 @@ public static class Warned
         {
             lock (kept)
             {
+                kept.RemoveAll(k => System.Array.IndexOf(Instead(code), k.Code) >= 0);
                 kept.Add(new Warning(code, /*<*/Values.InWords.Plain(/*>*/said/*<*/)/*>*/));
             }
         }
     }
+
+    /// <summary>The warnings of Kerf's that one of Swarf's own says already, and better, as it is measured on the solid shown:
+    /// said once, in Swarf's words. Where Swarf says nothing, Kerf's is said.</summary>
+    public static string[] Instead(string code) => code switch
+    {
+        "swarf.sweep-strays" => ["modeling.sweep-overshoot"],
+        "swarf.sweep-crease" => ["modeling.sweep-creases"],
+        "swarf.sweep-rail-leans" => ["modeling.sweep-tilted"],
+        "swarf.sweep-rail-spins" => ["modeling.sweep-turns-over"],
+        "swarf.thicken-corner-open" or "swarf.thicken-corner-past" => ["modeling.thicken-corner-not-joined"],
+        _ => [],
+    };
 
     /// <summary>
     /// Where Kerf's warnings on a result the code goes on with are passed besides: in Swarf, to the node whose work this

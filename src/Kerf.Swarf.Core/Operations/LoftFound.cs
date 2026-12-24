@@ -5,6 +5,9 @@ using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
 
+// Kerf has a Figure of its own from 0.13.0, a number and how sure it is; this is Swarf's, a line said to a maker.
+using Figure = Kerf.Swarf.Core.Values.Figure;
+
 /// <summary>One line a loft's sides meet along, or a surface's open side: from a point of one section to the point of the next
 /// it runs to, and on, as far as it goes.</summary>
 /// <param name="Line">The line, as places along the solid's own edges.</param>
@@ -211,9 +214,9 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
 
         if (options.Rails.Length > 0)
         {
-            // What was proved of the solid all the way along each (Lofts), not Kerf's own figure, which is taken at a few places.
-            var within = Lofts.RailWithin(options.Rails.Max(r => r.Path.Length));
-            figures.Add(new Figure("Rails", $"its sides run along {(options.Rails.Length == 1 ? "the rail" : $"all {options.Rails.Length}")}, within {{0}}", Length(within)));
+            // The bound each was held to (Lofts) and not Kerf's own figure, which is rounding alone: how it is known is Kerf's.
+            var known = report.Rails.Max(r => r.Deviation.Basis);
+            figures.Add(new Figure("Rails", $"its sides run along {(options.Rails.Length == 1 ? "the rail" : $"all {options.Rails.Length}")}, within {{0}}", Length(Lofts.RailHeld)) { Basis = known });
         }
 
         if (report.Centerline is { TightestRatio: > 0 } centre && double.IsFinite(centre.TightestRadius))
@@ -230,7 +233,7 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
     internal const string NearestToFolding = "Bend nearest to folding";
 
     // Straying Kerf warns of, by its own measure: past this share for a Smooth loft, and at all for one meant to keep between.
-    private bool KerfSaysItStrays => report.Overshoot is { Largest: var largest } &&
+    private bool KerfSaysItStrays => report.Overshoot is { Largest.Value: var largest } &&
         largest > (options.Interpolation == LoftInterpolation.Smooth ? 0.05 : 1e-6);
 
     /// <summary>

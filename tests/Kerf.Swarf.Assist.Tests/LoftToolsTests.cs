@@ -70,7 +70,7 @@ public sealed class LoftToolsTests
         Assert.Contains("centreline: not used, as follow isn't A centreline, Rails and a centreline", said, StringComparison.Ordinal);
         // What it did (step 12d), as the inspector says it.
         Assert.Contains("  Twist: none.", said, StringComparison.Ordinal);
-        Assert.Contains("  Rails: its sides run along all 2, within 0.001 mm.", said, StringComparison.Ordinal);
+        Assert.Contains("  Rails: its sides run along all 2, within 0.00001 mm, as measured.", said, StringComparison.Ordinal);
         Assert.Contains("  Bulge: about ", said, StringComparison.Ordinal);
 
         await tools.Set("hull", Args(("follow", "Rails and a centreline"), ("centreline", "@path")), Token);
@@ -92,7 +92,7 @@ public sealed class LoftToolsTests
         Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(1, Dimension.None) }],
         Output = ValueKind.Number, Chain = Chain.None, Export = e => e["tag"],
         Evaluate = i => quiet() ? i["tag"] : extrude ? ErrorValue.Of(new Core.Refused(FeatureDepth.NextOutOfTime, "Swarf ran out of time.") { RanOutOfTime = true })
-            : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20)),
+            : ErrorValue.Of(new Core.Refused(Lofts.OutOfTime, "The time ran out.") { RanOutOfTime = true }),
     }));
 
     [Theory]

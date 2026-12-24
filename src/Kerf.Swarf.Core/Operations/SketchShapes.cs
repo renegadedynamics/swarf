@@ -1,5 +1,5 @@
 // This file is compiled into Swarf, and what lies between the two markers below is also written, as it is, into the C# a
-// graph is exported as (C9), wherever it makes a hull, a full round, a superellipse or a line given a width, so the
+// graph is exported as (C9), wherever it rounds or cuts a sketch's corners, or makes a hull, a full round, a superellipse or a line given a width, so the
 // exported program gives, refuses and warns as the node does.
 using Kerf.Geometry;
 using Kerf.Modeling;
@@ -66,6 +66,31 @@ public static class SketchShapes
             // Straight on, to within a ten-thousandth of a radian.
             return ways.Count != 2 || 1 + ((ways[0].X * ways[1].X) + (ways[0].Y * ways[1].Y) + (ways[0].Z * ways[1].Z)) > 5e-9;
         }));
+    }
+
+    /// <summary>
+    /// A sketch with every corner rounded. Kerf (0.13.0) refuses the corner of an outline that is one curve, as a drop drawn as one
+    /// closed spline, where that curve meets itself: so it is asked again with such an outline in two halves of the same curve.
+    /// </summary>
+    public static global::Kerf.Result<Sketch> Rounded(Sketch sketch, double radius)
+    {
+        var made = global::Kerf.Modeling.Operations.Fillet(sketch, sketch.Vertices(), radius);
+        if (made.IsSuccess || !sketch.Faces().Any(f => f.Wires().Any(w => w.Edges().Count == 1)))
+        {
+            return made;
+        }
+
+        static Wire Cut(Wire wire) => wire.Edges() is [var edge]
+            ? Warned.Value(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(new[] { edge.Trim(0, 0.5), edge.Trim(0.5, 1) }))
+            : wire;
+        var halved = new Sketch(sketch.Faces().Select(face =>
+        {
+            var again = Warned.Value(global::Kerf.Construction.ShapeFactory.FromWires(Cut(Warned.Value(face.OuterWire())), face.InnerWires().Select(Cut), planarOnly: true, fix: true));
+            var (n, z) = (again.NormalAt(), face.NormalAt());
+            return (Shape)((n.X * z.X) + (n.Y * z.Y) + (n.Z * z.Z) < 0 ? again.Reversed() : again);
+        }));
+        var second = global::Kerf.Modeling.Operations.Fillet(halved, halved.Vertices(), radius);
+        return second.IsSuccess ? second : made;
     }
 
     /// <summary>The corners a chamfer cuts: every one, and refused where there are none.</summary>

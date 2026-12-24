@@ -100,15 +100,19 @@ public sealed class TravelFileTests
     // hold what was said and not answered (Doubt), which none of these has. The files' figures held. Text only.
     // And again that day, after its last review: the comparison knows of edits it missed (Missed), says an axis whose line went end for end,
     // and doubts a nearer hole of another size. None of these holds any of that. The files' figures held. Text only.
+    // Every code moved later that day (chore/kerf-0.13, on Kerf 0.13.0): the Warned each carries tells which of Kerf's warnings one of Swarf's
+    // own stands for (Warned.Instead), and those that round or chamfer edges call Losses, which says what else went. The files' figures held,
+    // as did every kept file's results but two, and the exported programs' sweeps build and run each. Text only.
+    // These are of both of that day's changes together, as merged: the codes without selections are chore/kerf-0.13's own.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("B7506A0D170BB86F", "D6983B3C91BF97ED"),
-        ["constrained-link"] = ("349CDE5F37A861C8", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "035772D0131AB5E2"),
-        ["flange, the bolt holes suppressed"] = ("", "7EE82659D3712A90"),
-        ["hole-plate"] = ("928EB280015DE444", "231D1946602EFC74"),
-        ["sketched-link"] = ("FEAC927F2285AFC1", "DDB880EDDC7068BA"),
-        ["spacer"] = ("F2275F26EA8F8B22", "7A6648C6DEEE7B07"),
+        ["bracket"] = ("B7506A0D170BB86F", "22836262A0953832"),
+        ["constrained-link"] = ("349CDE5F37A861C8", "AC16148C53AEB587"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "5625E613D6DF8A31"),
+        ["flange, the bolt holes suppressed"] = ("", "A33221C631969B15"),
+        ["hole-plate"] = ("928EB280015DE444", "DD305904207FA90B"),
+        ["sketched-link"] = ("FEAC927F2285AFC1", "5933466001CEE4D1"),
+        ["spacer"] = ("F2275F26EA8F8B22", "30440AB15CC56EE9"),
     };
 
     [Fact]
@@ -274,8 +278,8 @@ public sealed class TravelFileTests
     // with PartPlaces' own part of that day's second change, and of its third (Told, Most). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "D8E9E1D8C9AECB37", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "231D1946602EFC74",
-        ["sketched-link"] = "61CBCE034C85FDB9", ["spacer"] = "30928F3C7153906C",
+        ["bracket"] = "4EBE2CC59DC7CDEF", ["constrained-link"] = "AC16148C53AEB587", ["hole-plate"] = "DD305904207FA90B",
+        ["sketched-link"] = "80F0412C98A3AA7B", ["spacer"] = "D399D62D9663EEE2",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

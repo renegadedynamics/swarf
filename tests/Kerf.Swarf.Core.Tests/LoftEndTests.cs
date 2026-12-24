@@ -399,18 +399,25 @@ public sealed class LoftEndTests
     [Fact]
     public async Task Running_out_of_time_is_refused_and_names_trying_for_longer()
     {
-        // Kerf's clock is the computer's own, so the limit is set here too short for any computer; a maker's least is 20 s.
+        // The clock is the computer's own, so the limit is set here too short for any computer; a maker's least is 20 s.
         var ball = PartOf((await Run(FromABall("curvature"))).Results.Values.OfType<PartValue>().First());
         var sketch = new Circle(8);
         var sections = Lofts.SectionsOf([Placement.Translation(new Vector3D(0, 0, 6)) * (Sketch)sketch, Placement.Translation(new Vector3D(0, 0, 20)) * (Sketch)new Circle(5)]);
-        var options = new ModelLoftOptions { Start = new SectionCondition.Curvature(ball.Faces()), TimeLimit = TimeSpan.FromTicks(10) };
-        var error = Explain.Error("op.loft", null, null, ErrorValue.From(Lofts.Lofted(sections, options)));
-        Assert.Equal("modeling.loft-not-proved", error.Code);
-        Assert.StartsWith("Kerf ran out of time", error.Message, StringComparison.Ordinal);
+        var options = new ModelLoftOptions { Start = new SectionCondition.Curvature(ball.Faces()) };
+        var error = ErrorValue.Of(Assert.Throws<Refused>(() => Lofts.InTime(options, 1e-6, o => Lofts.Lofted(sections, o))));
+        Assert.Equal(Lofts.OutOfTime, error.Code);
+        Assert.StartsWith("The time ran out", error.Message, StringComparison.Ordinal);
         Assert.Contains("Choose a longer Try for", error.Try, StringComparison.Ordinal);
         Assert.DoesNotContain("inspector", error.Try, StringComparison.Ordinal); // read by assistants and the command line too, which have none
         Assert.True(error.RanOutOfTime); // so it is never remembered as the loft's result (RanOutOfTimeTests)
-        Assert.True(Lofts.Lofted(sections, options with { TimeLimit = TimeSpan.FromSeconds(20) }).IsSuccess);
+        Assert.True(Lofts.InTime(options, 20, o => Lofts.Lofted(sections, o)).IsSuccess);
+        // Stopped by whoever asked for it, it is stopped, not out of time; and a loft with nothing to prove is given no limit.
+        using (Kerf.Cancellation.Use(new CancellationToken(true)))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => Lofts.InTime(options, 20, o => Lofts.Lofted(sections, o)));
+        }
+
+        Assert.True(Lofts.InTime(new ModelLoftOptions(), 1e-6, o => Lofts.Lofted(sections, o)).IsSuccess);
         var (longer, _) = await Made(FromABall("curvature", ("try-for", Choice("10-minutes"))));
         var (usual, _) = await Made(FromABall("curvature"));
         Assert.Equal(usual.Volume, longer.Volume, 9);

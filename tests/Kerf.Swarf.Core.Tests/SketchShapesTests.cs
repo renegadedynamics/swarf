@@ -323,7 +323,7 @@ public sealed class SketchShapesTests
     [InlineData(355)]
     public async Task Round_ends_that_reach_over_each_other_are_joined_into_one_band(double degrees)
     {
-        // Kerf leaves some of these as faces lying against each other, not joined (Kerf 0.12.1): the right area, but not one shape.
+        // Kerf 0.12.1 left some of these as faces lying against each other, not joined: the right area, but not one shape.
         var (angle, across) = (degrees * Math.PI / 180, Math.Sin((360 - degrees) * Math.PI / 360));
         var arc = Sketch(FormattableString.Invariant($"arc a (0, 0) (1, 0) ({Math.Cos(angle):R}, {Math.Sin(angle):R})\nfix a"));
         foreach (var half in new[] { 0.25, 0.5, 0.75 })

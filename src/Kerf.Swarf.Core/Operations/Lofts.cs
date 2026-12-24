@@ -81,6 +81,9 @@ public static class Lofts
     /// <summary>The warning of a section or a rail that is off in the List it comes in, and so was left out.</summary>
     public const string ItemOff = "swarf.loft-item-off";
 
+    /// <summary>A loft that carries on a curvature, which took longer than it was given.</summary>
+    public const string OutOfTime = "swarf.loft-out-of-time";
+
     // <exported>
     // Kerf holds a tangent, leaning or curvature end within 1e-7 rad of what is asked, and a curvature within 1e-6 of its
     // size: a report past these is an end not made, whatever Kerf says of the rest.
@@ -93,10 +96,10 @@ public static class Lofts
     // leaning hard builds only with a small weight.
     private const double LeastWeight = 0.1;
 
-    // How near its rail the loft must run where it is measured, in millimetres; how near it is proved to run everywhere between,
-    // in millimetres or as a share of the rail's length, whichever is more; and how nearly square to its centreline. Kerf
-    // fits a centreline to 5e-8 mm, which over a section a hundredth of a millimetre across is 5e-6 rad.
-    private const double RailHeld = 1e-5, RailProved = 1e-3, RailProvedShare = 1e-6, SquareHeld = 1e-5;
+    // How near its rail the loft must run by Kerf's measure of it, in millimetres (Kerf refuses one past 1e-7 itself), and how
+    // nearly square to its centreline. Kerf fits a centreline to 5e-8 mm, which over a section a hundredth of a millimetre across is 5e-6 rad.
+    internal const double RailHeld = 1e-5;
+    private const double SquareHeld = 1e-5;
 
     // How much further than two sections alone a pair of a ring's may turn and still be joined as they are, in degrees.
     private const double TurnedMore = 1;
@@ -112,14 +115,15 @@ public static class Lofts
     /// <param name="sectionsOff">Which items of the sections' List are off, counted from 1 (<see cref="LeftOut"/>).</param>
     /// <param name="railsOff">The same of the rails'.</param>
     /// <param name="gone">Gives the names a section's points lost on the way to it (PointNames.GoneFrom), for a loft at named points.</param>
+    /// <param name="seconds">How long it may take, where it carries on a curvature (<see cref="InTime"/>).</param>
     public static Part Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options, bool named = false, System.Collections.IEnumerable? rails = null,
         object? centreline = null, int[]? sectionsOff = null, int[]? railsOff = null,
-        System.Func<object, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>>? gone = null)
+        System.Func<object, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>>? gone = null, double seconds = 20)
     {
         System.Collections.Generic.IReadOnlyList<object> given = [.. items];
         var sections = SectionsOf(given, options.Closed);
         options = Following(options, rails, centreline);
-        var lofted = Warned.Value(Joining(given, sections, options, named));
+        var lofted = InTime(options, seconds, o => Warned.Value(Joining(given, sections, o, named)));
         Warned.Keep([.. Held(lofted, sections, options), .. named ? [] : Unjoined(given, sections)]);
         foreach (var words in new[] { LeftOut("sections", sectionsOff ?? []), LeftOut("rails", railsOff ?? []) }.OfType<string>())
         {
@@ -132,6 +136,35 @@ public static class Lofts
         }
 
         return lofted.Part;
+    }
+
+    /// <summary>A loft made in the time given it, where it is to carry on a curvature: the proof that it does can go on for minutes, and Kerf
+    /// has no limit of time of its own. Any other loft takes as long as it takes. The longer it may take, the more Kerf may do to prove it, as
+    /// Kerf counts its work out: else a loft refused for want of work would be refused again however long it was given.</summary>
+    /// <param name="seconds">How long; 20 is the usual, for the work Kerf allows itself.</param>
+    public static T InTime<T>(ModelLoftOptions options, double seconds, System.Func<ModelLoftOptions, T> made)
+    {
+        if (options.Start is not SectionCondition.Curvature && options.End is not SectionCondition.Curvature)
+        {
+            return made(options);
+        }
+
+        static string Said(double x) => x.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        var outer = global::Kerf.Cancellation.Current;
+        try
+        {
+            // Kerf takes no limit of nought.
+            using (global::Kerf.Cancellation.Within(System.TimeSpan.FromSeconds(System.Math.Max(1e-3, seconds))))
+            {
+                return made(options with { WorkLimitScale = System.Math.Max(1, seconds / 20) });
+            }
+        }
+        catch (System.OperationCanceledException) when (!outer.IsCancellationRequested)
+        {
+            throw new Refused("swarf.loft-out-of-time", $"The time ran out ({(seconds < 60 ? $"{Said(seconds)} seconds" : $"{Said(seconds / 60)} minutes")}) making the loft and proving that it bends as the faces do, so it was refused unfinished. Nothing was found wrong with it.",
+                seconds < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same loft tried again when it is quiet may build."
+                    : "Try the same loft again when the computer is quiet; or make that end Carry on faces, without their curvature, which needs no such proof.") { RanOutOfTime = true };
+        }
     }
 
     /// <summary>Kerf's loft with its corners joined as asked: at named points, or by itself; a ring joined by shape held to
@@ -816,23 +849,17 @@ public static class Lofts
     private static SectionCondition Turned(SectionCondition end) =>
         end is SectionCondition.Along along ? new SectionCondition.Along(along.Direction * -1, along.Weight) : end;
 
-    // The loft held to what it follows. Kerf's report says each rail was followed even where it left one out, so each is proved
-    // of the solid, as what is shown (Along). How square the loft is to a centreline is Kerf's measure alone, of the surface
-    // it made; and where a section itself isn't, the loft beside it can't be, which Kerf's report holds and says nothing of.
+    // The loft held to what it follows, by Kerf's measures of the edges and the surface it made, never by its having made one;
+    // and where a section itself isn't, the loft beside it can't be, which Kerf's report holds and says nothing of.
     private static System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> Followed(LoftedPart lofted, System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options)
     {
         for (var n = 0; n < options.Rails.Length; n++)
         {
             var report = n < lofted.Report.Rails.Length ? lofted.Report.Rails[n] : null;
-            if (report is null || !(report.Deviation <= RailHeld) || !Along(options.Rails[n].Path, report.Crossings, lofted.Part))
+            if (report is null || !(report.Deviation.Value <= RailHeld))
             {
-                throw new Refused("swarf.loft-rail-missed", $"The loft was built away from rail {n + 1} between its sections, or couldn't be shown to run along it, so it was refused.",
-                    // Kerf 0.12.1 leaves such a rail out and reports it followed exactly.
-                    sections.Where(s => s.Type != ShapeKind.Vertex).ToList() is not [var shape] ? "Take that rail out, or ease it; and please report it, with the file."
-                        // A circle's outline, all one curve, has no corner: it begins and ends at one place, which serves as one.
-                        : shape.Vertices() is [var only] ? $"Between one shape and a point, or a point each side, a loft can follow a rail up a shape with no corners only from where its outline starts, at {Figures(only.Center())}. " +
-                            "Start the rail there, or turn the shape so that it starts at the rail; or add a section between the shape and the point."
-                        : "Between one shape and a point, or a point each side, a loft can follow a rail only from a corner of the shape. Take the rail through a corner, or add a section between the shape and the point.");
+                throw new Refused("swarf.loft-rail-missed", $"The loft was built away from rail {n + 1} between its sections, by Kerf's own measure, so it was refused.",
+                    "Take that rail out, or ease it; and please report it, with the file.");
             }
         }
 
@@ -859,100 +886,6 @@ public static class Lofts
         }
     }
 
-    // Whether the solid has a line along a rail the whole way from the first section to the last: an edge that starts where the last
-    // left off and lies along the rail to its other end, and so on. Where the rail runs up the middle of a face, as round a
-    // disc Kerf makes one of several rails, the line is the face's own there, across it one way or the other. Kerf gives a place
-    // on a curve by its share of the length, so a line along the rail is at the rail's place all the way.
-    private static bool Along(Curve rail, System.Collections.Generic.IEnumerable<Point3D> crossings, Part part)
-    {
-        var length = rail.Length;
-        var closed = rail.PositionAt(0).DistanceTo(rail.PositionAt(1)) <= Same;
-        System.Collections.Generic.List<double> crossed = [.. crossings.Select(at => rail.ParameterAtPoint(at))];
-        var (begins, ends) = (crossed[0], crossed[^1]);
-        System.Collections.Generic.List<(double Length, System.Func<double, Point3D> At)> edges = [.. part.Edges().Select(e => (e.Length, (System.Func<double, Point3D>)(s => e.PositionAt(s))))];
-        System.Collections.Generic.List<Face> faces = [.. part.Faces()];
-        Point3D On(double t) => rail.PositionAt(closed ? t - System.Math.Floor(t) : System.Math.Clamp(t, 0, 1));
-        // On an open rail there is one way from the one to the other; round a closed one, two.
-        return (closed ? new[] { 1.0, -1.0 } : [ends > begins ? 1.0 : -1.0]).Any(way =>
-        {
-            double From(double t) => closed ? (way * (t - begins) % 1 + 1) % 1 : way * (t - begins);
-            var left = From(ends);
-            var gone = 0.0;
-            while ((left - gone) * length > RailHeld)
-            {
-                var start = On(begins + way * gone);
-                // A face's line is looked for half way to the next section: at a point the sides meet at, every line of them starts.
-                var next = crossed.Select(From).Where(t => (t - gone) * length > RailHeld).Append(left).Min();
-                var on = edges.Concat(faces.SelectMany(f => Across(f, On(begins + way * (gone + next) / 2)))).Cast<(double Length, System.Func<double, Point3D> At)?>().FirstOrDefault(found => found is { } line && line.Length > RailHeld && line.Length <= (left - gone) * length + RailHeld &&
-                    new[] { false, true }.Any(back => line.At(back ? 1 : 0).DistanceTo(start) <= RailHeld &&
-                        Together(s => line.At(back ? 1 - s : s), s => On(begins + way * (gone + s * line.Length / length)), line.Length, System.Math.Max(RailProved, RailProvedShare * length))));
-                if (on is not { } followed)
-                {
-                    return false;
-                }
-
-                gone += followed.Length / length;
-            }
-
-            return true;
-        });
-    }
-
-    // The lines across a face through a place on it, one each way, each its length and its places by their share of that; none where
-    // the place isn't on the face.
-    private static System.Collections.Generic.IEnumerable<(double Length, System.Func<double, Point3D> At)> Across(Face face, Point3D at)
-    {
-        double u, v;
-        try
-        {
-            (u, v) = face.ParameterAtPoint(at, false);
-        }
-        catch (System.Exception off) when (off is System.ArgumentException or ModelingException)
-        {
-            // Not on this face, or not to be shown to be.
-            yield break;
-        }
-
-        var surface = face.AsSurface();
-        foreach (var line in new[] { surface.UIsoCurve(u), surface.VIsoCurve(v) })
-        {
-            var length = line.LengthBetween(line.FirstParameter, line.LastParameter);
-            if (length > RailHeld)
-            {
-                yield return (length, s => line.Evaluate(s <= 0 ? line.FirstParameter : s >= 1 ? line.LastParameter : Warned.Value(line.ParameterAtLength(s * length, line.FirstParameter))));
-            }
-        }
-    }
-
-    // Whether two lines of one length, each a place by its share of that length, lie along each other, however far apart they are looked at. A
-    // line of length l between places d apart strays no more than half the root of l² - d² from the straight way between them, so
-    // where both do so little of that, and start and end together, neither can hide anything there; where they may, each half
-    // is looked at in turn.
-    private static bool Together(System.Func<double, Point3D> one, System.Func<double, Point3D> other, double length, double close)
-    {
-        bool Between(double a, double b, Point3D oneA, Point3D oneB, Point3D otherA, Point3D otherB, int deeper)
-        {
-            if (oneB.DistanceTo(otherB) > RailHeld)
-            {
-                return false;
-            }
-
-            var l = length * (b - a);
-            double Strays(double d) => System.Math.Sqrt(System.Math.Max(0, l * l - d * d)) / 2;
-            if (Strays(oneA.DistanceTo(oneB)) + Strays(otherA.DistanceTo(otherB)) <= close)
-            {
-                return true;
-            }
-
-            var m = (a + b) / 2;
-            var (oneM, otherM) = (one(m), other(m));
-            return deeper > 0 && Between(a, m, oneA, oneM, otherA, otherM, deeper - 1) && Between(m, b, oneM, oneB, otherM, otherB, deeper - 1);
-        }
-
-        var (oneStart, otherStart) = (one(0), other(0));
-        return oneStart.DistanceTo(otherStart) <= RailHeld && Between(0, 1, oneStart, one(1), otherStart, other(1), 40);
-    }
-
     // An end held to what was asked of it, by Kerf's report of the surface it made: refused where it isn't; warned of where
     // its curvature was only searched, or its weight (the one it was made with, Kerf's own where none was given) is too small
     // for anybody to see it.
@@ -965,7 +898,7 @@ public static class Lofts
 
         var which = first ? "leaves its first section" : "arrives at its last section";
         if (end.AngleFromRequested is not { } off || !(off.Radians <= AngleHeld) ||
-            end.Requested is SectionCondition.Curvature && !(end.CurvatureFromRequested <= CurvatureHeld))
+            end.Requested is SectionCondition.Curvature && !(end.CurvatureFromRequested?.Value <= CurvatureHeld))
         {
             throw new Refused("swarf.loft-end-missed", $"The loft {which} otherwise than asked, by Kerf's own measure, so it was refused.",
                 "Make that end Free, or change its weight; and please report it, with the file.");
@@ -986,7 +919,4 @@ public static class Lofts
         }
     }
     // </exported>
-
-    /// <summary>How near a rail so long the loft was proved to run all the way along it (<see cref="Followed"/>), in millimetres.</summary>
-    internal static double RailWithin(double length) => System.Math.Max(RailProved, RailProvedShare * length);
 }

@@ -332,82 +332,92 @@ public static class FitChecks
         var (id, what, items) = Take(null, () => ItemsOf(s, node));
         // The bodies hidden in the view, each known within its own item as the view's list knows it (Bodies.Of): two
         // identical copies in one place are two bodies, and hiding one leaves the other.
-        var hidden = withHidden ? new HashSet<(string, int)>() : Take(null, () => Exports.Hidden(s, ShapeFormat.ThreeMf, node).Select(b => (b.Item, b.Index)).ToHashSet());
+        var hidden = new HashSet<(string, int)>();
         var bodies = new List<Checked>();
         var missed = new List<FitLine>();
         var left = 0;
         var sketches = 0;
         var surfaces = new List<string>();
-        foreach (var item in items)
+        // Whether every body was found and every pair looked at: Kerf's measures of a body, a print's or a box's, hear Cancel too.
+        var finished = true;
+        try
         {
-            // Named as the view's list of bodies names them, so the words and the list agree.
-            var label = item.Part?.Name ?? (item.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : item.Id);
-            // A part of an assembly's by the shape it places, with its threads and its nut traps where the part has them.
-            var value = item.Part is { } part ? part.Placed.Shape : item.Node is { } of ? OffValue.Shown(s.ResultOf(of)) : null;
-            var map = Take(label, () => BodyMap.Of(item.Shape));
-            // A mesh by its shape, so one no node stands behind (a loop's list) is checked as one with a node is.
-            if (MeshValue.Of(item.Shape) is { } mesh)
+            hidden = withHidden ? [] : Take(null, () => Exports.Hidden(s, ShapeFormat.ThreeMf, node).Select(b => (b.Item, b.Index)).ToHashSet());
+            foreach (var item in items)
             {
-                if (hidden.Contains((item.Id, 0)))
+                // Named as the view's list of bodies names them, so the words and the list agree.
+                var label = item.Part?.Name ?? (item.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : item.Id);
+                // A part of an assembly's by the shape it places, with its threads and its nut traps where the part has them.
+                var value = item.Part is { } part ? part.Placed.Shape : item.Node is { } of ? OffValue.Shown(s.ResultOf(of)) : null;
+                var map = Take(label, () => BodyMap.Of(item.Shape));
+                // A mesh by its shape, so one no node stands behind (a loop's list) is checked as one with a node is.
+                if (MeshValue.Of(item.Shape) is { } mesh)
                 {
-                    left++;
+                    if (hidden.Contains((item.Id, 0)))
+                    {
+                        left++;
+                        continue;
+                    }
+
+                    // A 3MF's bodies each its own, named as its file names them; an STL is one.
+                    var parts = mesh.Bodies.Count > 1 ? mesh.Bodies.Select(b => (Name: ShapeExport.BodyName(label, 0, 1, b.Name), b.Mesh, Closed: b.Health.OpenEdges == 0)).ToList()
+                        : [(Name: label, mesh.Mesh, Closed: mesh.Health.OpenEdges == 0)];
+                    foreach (var (name, triangles, closed) in parts)
+                    {
+                        var fit = FitMesh.Of(triangles.Positions, triangles.Corners, closed);
+                        bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, true) { Box = new Bounds(F(fit.Min), F(fit.Max)) }, (fit.Min, fit.Max), null, () => fit, [], []));
+                    }
+
                     continue;
                 }
 
-                // A 3MF's bodies each its own, named as its file names them; an STL is one.
-                var parts = mesh.Bodies.Count > 1 ? mesh.Bodies.Select(b => (Name: ShapeExport.BodyName(label, 0, 1, b.Name), b.Mesh, Closed: b.Health.OpenEdges == 0)).ToList()
-                    : [(Name: label, mesh.Mesh, Closed: mesh.Health.OpenEdges == 0)];
-                foreach (var (name, triangles, closed) in parts)
+                if (SurfaceValue.IsSurface(item.Shape))
                 {
-                    var fit = FitMesh.Of(triangles.Positions, triangles.Corners, closed);
-                    bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, true) { Box = new Bounds(F(fit.Min), F(fit.Max)) }, (fit.Min, fit.Max), null, () => fit, [], []));
-                }
-
-                continue;
-            }
-
-            if (SurfaceValue.IsSurface(item.Shape))
-            {
-                surfaces.Add(label);
-                continue;
-            }
-
-            if (item.Shape is not Part)
-            {
-                sketches++;
-                continue;
-            }
-
-            var named = value is not null ? ShapeExport.FileNames(value, item.Part is null ? item.Shape : Shown.ShapeOf(value)!) : [];
-            var threads = item.Part?.Placed.Threads ?? (value is PartValue p ? p.Threads : []);
-            var traps = (item.Part?.Placed.NutTraps ?? (value is PartValue q ? q.NutTraps : [])).Select(t => (t, label)).ToList();
-            for (var i = 0; i < map.Count; i++)
-            {
-                if (hidden.Contains((item.Id, i)))
-                {
-                    left++;
+                    surfaces.Add(label);
                     continue;
                 }
 
-                var solid = map.Solids[i];
-                // Kept in double precision: far from the origin a float's box loses the hundredths the least gap is about.
-                // Read through the box seam (C32). A body Kerf can't bound (a damaged face) reaches everywhere as far as its box
-                // says: no pair with it is cleared by boxes, each is measured, and every thread and trap of its part is taken
-                // for its own. A box Kerf measured from a fine mesh (from Kerf 0.10.0-offline.24) holds the body, so it clears
-                // pairs as a known one does; read within the taking, so its note is said with the check, naming the body.
-                var (known, box) = Take(label, () => (Boxes.Loose(solid).TryGet(out var read), read));
-                var (min, max) = known ? (new D3(box.Minimum.X, box.Minimum.Y, box.Minimum.Z), new D3(box.Maximum.X, box.Maximum.Y, box.Maximum.Z))
-                    : (new D3(double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity), new D3(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity));
-                var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
-                // A thread or a trap is this body's where its middle is in the body's box (a part of several solids).
-                bool Holds(Kerf.Geometry.Point3D at) => !known || at.X >= box.Minimum.X && at.X <= box.Maximum.X && at.Y >= box.Minimum.Y && at.Y <= box.Maximum.Y && at.Z >= box.Minimum.Z && at.Z <= box.Maximum.Z;
-                var own = threads.Where(t => Holds(Along(t.Place, (t.Place.From + t.Place.To) / 2))).ToList();
-                var trapped = traps.Where(t => Holds(TrapMiddle(t.t))).Select(t => (t.t, t.label)).ToList();
-                bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, false) { Box = known ? new Bounds(F(box.Minimum), F(box.Maximum)) : null }, (min, max), solid, null, own, trapped));
+                if (item.Shape is not Part)
+                {
+                    sketches++;
+                    continue;
+                }
+
+                var named = value is not null ? ShapeExport.FileNames(value, item.Part is null ? item.Shape : Shown.ShapeOf(value)!) : [];
+                var threads = item.Part?.Placed.Threads ?? (value is PartValue p ? p.Threads : []);
+                var traps = (item.Part?.Placed.NutTraps ?? (value is PartValue q ? q.NutTraps : [])).Select(t => (t, label)).ToList();
+                for (var i = 0; i < map.Count; i++)
+                {
+                    if (hidden.Contains((item.Id, i)))
+                    {
+                        left++;
+                        continue;
+                    }
+
+                    var solid = map.Solids[i];
+                    // Kept in double precision: far from the origin a float's box loses the hundredths the least gap is about.
+                    // Read through the box seam (C32). A body Kerf can't bound (a damaged face) reaches everywhere as far as its box
+                    // says: no pair with it is cleared by boxes, each is measured, and every thread and trap of its part is taken
+                    // for its own. A box Kerf measured from a fine mesh (from Kerf 0.10.0-offline.24) holds the body, so it clears
+                    // pairs as a known one does; read within the taking, so its note is said with the check, naming the body.
+                    var (known, box) = Take(label, () => (Boxes.Loose(solid).TryGet(out var read), read));
+                    var (min, max) = known ? (new D3(box.Minimum.X, box.Minimum.Y, box.Minimum.Z), new D3(box.Maximum.X, box.Maximum.Y, box.Maximum.Z))
+                        : (new D3(double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity), new D3(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity));
+                    var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
+                    // A thread or a trap is this body's where its middle is in the body's box (a part of several solids).
+                    bool Holds(Kerf.Geometry.Point3D at) => !known || at.X >= box.Minimum.X && at.X <= box.Maximum.X && at.Y >= box.Minimum.Y && at.Y <= box.Maximum.Y && at.Z >= box.Minimum.Z && at.Z <= box.Maximum.Z;
+                    var own = threads.Where(t => Holds(Along(t.Place, (t.Place.From + t.Place.To) / 2))).ToList();
+                    var trapped = traps.Where(t => Holds(TrapMiddle(t.t))).Select(t => (t.t, t.label)).ToList();
+                    bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, false) { Box = known ? new Bounds(F(box.Minimum), F(box.Maximum)) : null }, (min, max), solid, null, own, trapped));
+                }
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            finished = false;
+        }
 
-        if (bodies.Count == 0)
+        if (bodies.Count == 0 && finished)
         {
             throw left > 0
                 ? new ShapeExportException($"Every body of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden") { Try = "Show a body (its eye in the list of bodies, or Show all) and check again." }
@@ -436,7 +446,8 @@ public static class FitChecks
         };
 
         // Which pairs: all, or those among the bodies asked for (one: it with every other).
-        var asked = Asked(bodies.Select(b => b.Body).ToList(), only);
+        // One asked for and not found before a cancel isn't missing: nothing is looked at then.
+        var asked = finished ? Asked(bodies.Select(b => b.Body).ToList(), only) : [];
         var pairs = new List<(int A, int B)>();
         for (var a = 0; a < bodies.Count; a++)
         {
@@ -455,7 +466,6 @@ public static class FitChecks
         var found = new List<FitPair>();
         var (booleans, distances) = (0, 0);
         var stopped = new List<(int A, int B)>();
-        var finished = true;
         string Name(int i) => bodies[i].Body.Name;
         for (var k = 0; k < near.Count; k++)
         {
