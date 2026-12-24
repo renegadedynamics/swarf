@@ -632,6 +632,10 @@ curves #124 (89, 91 to 94, 101, 123, 125), surfaces and thickening #125 (83, 90,
 solver #139 (13), removing, moving and offsetting faces #140, wall thickness and slopes #141 (46), fillets of varying radius and shells of several thicknesses #142, sheet metal
 #143 (after 1.0), text and sketches wrapped onto curved faces #144, and the space a moving solid sweeps through #145.*
 
+*Found by designing models with Kerf 0.13.0 (24 December 2026), and put straight on Kerf's GitHub, where each has its example:* STEP out and back losing a dome revolved to the axis
+#148, the mesh of a hollowed loft 0.07 mm off at any deflection #149 (the overlap check has to allow for it), a face left with an open wire where a block is flush with a round boss
+#150, `Thicken` refusing exact network surfaces #151, their fillets' limit given too low #152, `DistanceTo` slow beside a spoked wheel #153, and the guide's `SurfaceLoft` example #154.
+
 ### 140. Distance misses that a shape is inside a compound
 
 **What:** `Shape.Distance` to an outer compound, which is what a `Part`'s `Shape` is, gives the distance to its surface with `IsInside` false and no diagnostics when the first shape is
