@@ -933,6 +933,13 @@ remembered said that one was there already and wasn't chosen. So:
 "others": [{"like": 0, "at": [[-30, 0, 5, 25.1327], [0, 0, 5, 25.1327]]}]
 ```
 
+*As changed on 24 December 2026 (draft 41; C14, proposed).* What an `expect` (or a case) holds is of the graph before the last edit, and not of when the selector was
+made: each edit that changed nothing of the selection brings its shape, elements and `others` along (`count` and `types` can't differ; `facing`, `frame` and `line` stay as they were at
+the pick, turned with the part). One that was warned of stays as it was before that, and holds what was said:
+
+- **`doubt`**, in an `expect` with `elements` or a `box`: what was said of the selection after an earlier edit and isn't answered yet. Text, or where a length is in it a list
+  of text and lengths, as a Joint frame's `doubt`. Left out where there is none; empty is refused.
+
 Before that, every `ElementTests` case kept its result; the jump, a plate made thicker or longer, a pocket's floor under a deeper,
 narrower pocket inside it, and the block as large as the plate are tested beside the sketch (`SketchTakesStateTests`).
 
@@ -997,7 +1004,7 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
    It is done at the node whose selection changed (`swarf.selection-changed`): each node made from it says
    `swarf.made-from-changed-selection` ("Made from root, whose selection changed: …", C14, 2 December 2026, *proposed*)
    and is cleared by remembering there, with nothing of its own to remember. Nothing of this is saved.
-   Nothing else replaces what a selector remembers. Setting a selector whose `of` and steps are unchanged changes
+   Nothing else accepts a changed selection (an edit that changes nothing of it carries the memory along: above, 24 December 2026). Setting a selector whose `of` and steps are unchanged changes
    nothing and keeps what it remembers, so an assistant sending a row's arguments again to change a radius cannot
    accept a changed selection by accident. Setting one with another `of` or other steps makes another selector,
    owed what it selects by the graph that makes it (and the tools' reply says what it selects, and what the one it

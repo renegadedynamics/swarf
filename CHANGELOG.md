@@ -184,7 +184,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **A selection that moves to another hole of the same size says so.** Chamfer the last hole of a row and suppress that hole, and the
   chamfer went to the hole before it without a word. A selector now remembers which others there were like those it chose, and
   warns if it takes one of them, naming the one that went and the one it has. So does the exported C#. It also tells a part turned by any angle, mirrored,
-  or with its cutters turned from a selection that moved, so many ordinary edits that warned for nothing no longer do.
+  or with its cutters turned from a selection that moved, so many ordinary edits that warned for nothing no longer do. What it remembers goes
+  along with each edit that changes nothing of its selection, so a long run of edits is told as well as one; and once it has warned, it
+  says so until you remember the selection, choose again, or put the part back.
 - **A half turn or a mirror that puts an outline back exactly** says nothing of a curve given no start, as the curve is where it was.
 
 ## 0.12.0 (not yet released)

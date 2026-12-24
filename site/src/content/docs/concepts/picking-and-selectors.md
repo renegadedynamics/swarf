@@ -277,12 +277,17 @@ point, and where the change can't be told, each edge it could be, with a legend 
 
 One case to know: a selector of more than 256 edges or faces remembers only the box round them all. That warns at more
 changes than one that remembers each, and can't see one of them swapped for another inside the box. Check it, and remember it
-if it's right.
+if it's right. And if the rule finds nothing at all for a while, as when the only hole is suppressed, look at what it selects
+once it finds something again: that is compared with what it had before.
 
 When you see the warning, look at what the selector selects now. If it's right, click **Remember this selection** in
 the inspector, beside the selector, and it will warn again only if the selection changes again. If it's wrong, change
-the selector's steps, or pick again. Nothing else changes what a selector remembers: a box made a little taller moves
-its top edges up, which doesn't warn and asks nothing of you.
+the selector's steps, or pick again. Until you do one of those, or put the part back as it was, the warning stays, whatever you
+change next: "Said after an earlier change, and not answered yet: …".
+
+An edit that changes nothing of the selection asks nothing of you. A box made a little taller moves its top edges up, and the
+selector goes along: it remembers the same edges where they are now, so your next edit is compared with the part you last
+saw, and not with the one you first picked on. It never takes up another edge that way. Only you can tell it to.
 
 Every selector remembers this, however it was made: from picks, from the palette, by an assistant. It remembers what
 it selected in the model as it stood when the selector was made, so an edit made straight afterwards can't slip a

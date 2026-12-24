@@ -2982,7 +2982,8 @@ written inline in an argument.
        ("What these edges were when the selector was made isn't recorded, so it can't warn if they change.") is
        shown only once the graph has settled with the selector still owed (or once the store has stopped waiting for
        an answer slow to come, rule 1).
-    5. **Remembering anew is a deliberate act**, and the only thing that replaces what a selector remembers:
+    5. **Remembering anew is a deliberate act**, and the only thing that accepts a selection that changed (what a quiet edit carries along with
+       its part is *Changed* 24 December 2026, below):
        **Remember this selection** in the inspector (`Commands.Remember`, an edit like any other), and the tool
        `remember` (C21), which remembers all a node's selectors at once, from one state, as one undo step, and says what
        that did at each (the third review of F5: one after another, the second read the first's stale results,
@@ -3202,6 +3203,41 @@ written inline in an argument.
         row that gains a hole at each end, a disc or plate the same on both sides mirrored (it may as well have been turned over), and
         a face tipped more than 30° (D10, meant). **Not seen:** a swap inside the box round more than 256 elements; and a part that looks
         just as it would unturned is taken as not turned, as nobody could see otherwise.
+    - *Changed* (*proposed*, 24 December 2026, `feat/a-moved-selection-warns`, draft 41): **what a selector remembers goes along with each edit that
+      changes nothing of its selection, and what was said stands until it is answered**, as a Joint frame's memory does (C34). Until now each comparison was with the
+      part as it stood at the pick, however many edits ago. A 60 mm square plate with four holes was made longer, then wider, then its holes larger,
+      each rightly said to change nothing; turned a quarter after that, too little of the plate was as it had been to say it was turned, and
+      the chamfer went to another hole unsaid. Over one edit the part itself says what was done to it; over many, chance fits as well as the truth.
+      - **How it fits with rule 5, remembering anew.** What the *maker* chose is only ever changed by the maker: how many, of which
+        kinds, and *which*. What goes along is where those same elements are, with the part and the others there now. It goes along only where the
+        comparison found the selection to be the very elements remembered, so it never accepts another: that takes **Remember this selection** (or another rule, or a pick), as before.
+      - **Once something is said, nothing goes along.** The memory stays as it was before that edit, and what was said is written beside it (`doubt`). So
+        a later edit can't quieten it: it is said again, as it is then found, or, where nothing is found any more, "Said after an earlier
+        change, and not answered yet: …". It goes when the maker remembers, picks or gives another rule; or when the part and the selection are just as they were
+        (the hole suppressed is put back, or the edit undone).
+      - **Small changes still add up** where that is what matters: the ways each element faced, a face's frame and an axis's line are kept as they were at the pick, turned with the part.
+        A face tipped 2° at a time is said once it has gone 10°. The box round more than 256 elements goes along only when it is carried exactly.
+      - **When.** Inside the next edit, from what the graph before it gave (`Followings`): in that edit's undo step, so undo is one step and takes the memory back too.
+        An edit made before the last was worked out leaves the memory, and the comparison is over both; so does one while the rule finds nothing or its shape is in error.
+        A copy has its original's memory; one pasted where the original is gone and the part has changed since says so.
+      - **An assistant's edit, and the command line's**, are edits like any other: each waits for the graph before it to be worked out, so each is
+        compared by itself, however many a call or a script makes. **A file opened** compares with what it holds, which is the graph before the last edit saved; opening changes nothing in it.
+        **An exported program** holds the memory as it was exported, `doubt` and all, and never changes it: sizes changed in it are compared over all of them at once,
+        so it can miss, or say for nothing, what the app, which sees them one at a time, would not.
+      - **The cost, said plainly:** an edit now rewrites what the selectors below it remember, so a saved file differs in more lines than the one that was edited.
+      - **A turn needs evidence.** The part is known to be turned or mirrored only where the places put back are no fewer than three, and at least half of
+        those whose like the part still has (or all of them, of a part with one or two). Two of twelve once called a plate made half as large again "mirrored". What fewer places say
+        of a turn can only *raise* a warning, never quieten one, and is left out where stretching the part with its box puts more of them back; the box and its corners' mean are asked too, as before draft 41.
+      - **Also told now:** a counterbore filled in, where its bore's rim came up to where its own was; and **no longer said for nothing**: a shaft's step, a collar or a groove made
+        larger beside another round edge with the same middle, and one of several separate bodies taken away.
+      - **Counted** (`MovedSelectionWalkTests`: the same parts and rules, edits one at a time through the app's store, two to six of them, scale included; `SWARF_WALKS=300`): 3,000 walks, 11,893 edits, 24,727 selections really
+        changed by one of them. Warned of from what was remembered at the pick, 2,257 were silent before draft 41 and 48 with it as first drafted; none is now. Of 142,123 left as they
+        were, 19,749 were said to have changed, then 5,557, and now 2,179. The two-at-once and single edits above, with scales added: none silent of 2,892, and 475 said for nothing of 9,853, 43 at a single edit.
+      - **Known, not seen:** a rule that found *nothing* for some edits is compared over all of them once it finds something, and may then take another unsaid (none of those above did);
+        two things in one edit that together look like one that changes nothing (a countersink and the last hole both suppressed at once); more than 256 like elements, told only by how many there are.
+        **Known, said for nothing:** a ring of holes begun 25° to 47° round, which may as well have gone the other way to the next; a pitch made wider; things measured from the far end of a plate made longer; a plate or disc the same on both sides mirrored.
+        A ring begun more than half way to the next hole round is the ring begun the other way by less, and is taken so.
+      - What a curve's start and a meeting remember (C9) doesn't go along: that is compared by the edges' numbers and lengths, not by this.
   - **The old selection's marks:** a changed selection's warning carries where it changed (D17's `Where`): each
     remembered element the shape now doesn't give back, where it was when made (a point, `PlaceSource.WasSelected`)
     and the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
