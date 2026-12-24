@@ -302,9 +302,9 @@ public sealed class KeySetTests
     public static TheoryData<string, string[]> Hides => new()
     {
         { "fusion", ["F op.fillet"] },
-        { "onshape", ["G view.model-behind", "I measure.pin", "M op.move", "Shift+I view.isolate", "Shift+M measure.clear"] },
+        { "onshape", ["G view.model-behind", "I measure.pin", "M op.move", "Shift+I view.isolate", "Shift+M measure.clear", "T select.smooth-run"] },
         { "solidworks", ["Space app.palette"] },
-        { "freecad", ["N view.face-on", "S app.palette", "Space app.palette"] },
+        { "freecad", ["N view.face-on", "S app.palette", "Space app.palette", "T select.smooth-run"] },
     };
 
     [Theory]

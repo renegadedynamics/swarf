@@ -30,7 +30,7 @@ public static class Explain
     // What the operations make, as a maker says it: "Kerf couldn't build this fillet".
     private static readonly Dictionary<string, string> Nouns = new(StringComparer.Ordinal)
     {
-        ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft",
+        ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft", ["op.move-faces"] = "move",
         ["op.loft"] = "loft", ["op.surface-loft"] = "surface", ["op.patch"] = "patch", ["op.enclose"] = "solid", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
         ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join",
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
@@ -148,7 +148,7 @@ public static class Explain
     private static readonly Row[] Errors =
     [
         // A selection from another copy of the solid (Kerf 0.9.0).
-        new(["op.fillet", "op.chamfer", "op.draft", "op.shell"], ["modeling.foreign-selection"], c =>
+        new(["op.fillet", "op.chamfer", "op.draft", "op.shell", "op.move-faces"], ["modeling.foreign-selection"], c =>
             ($"The {c.Noun}'s {(c.Operation is "op.fillet" or "op.chamfer" ? "edges" : "faces")} aren't this solid's own: they were selected from another copy of it.",
              "Select them again, from the solid this node works on.")),
 
@@ -183,6 +183,12 @@ public static class Explain
         new(["op.fillet", "op.chamfer"], ["fillet.not-rounded"], c =>
             ($"The {c.Noun} can't {(c.Operation == "op.fillet" ? "round" : "bevel")} {Of(c.Where, c.Count("edges"), "edge")}{Unnamed(c.Where)}: {(c.Where.Count == 1 ? "it has" : "an edge picked has")} a face on one side only (the border of a sheet or an open shell), so there is nothing to {(c.Operation == "op.fillet" ? "round" : "bevel")} between two faces. Kerf refused it, where it once left such an edge sharp without a word.",
              $"Leave that edge out of the {c.Noun}; to {(c.Operation == "op.fillet" ? "round" : "bevel")} it, make the shape a solid first (Thicken or Extrude it).")),
+        // By a ball, Kerf cuts a run of edges whose sides are flat or straight-sided, and refuses some others with no cause, at any size
+        // (a plate with a spline among its sides, taken all round; each edge alone is cut).
+        new(["op.chamfer"], ["modeling.chamfer-failed", "fillet.*"], c => !ByBall(c) ? null :
+            ($"The chamfer couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} by a ball of radius {c.Mm("radius")}{Unnamed(c.Where)}.",
+             "Where the faces meet square, choose Equal lengths with the same figure for its Length: it is the same bevel, and can be cut where this can't. Otherwise " +
+             "try a smaller ball, or one edge to a node: Kerf can't yet take a ball round some runs that mix curves of different kinds.")),
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
             ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : Figures(c) ?? $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
@@ -913,9 +919,9 @@ public static class Explain
         new([], ["offset.tolerance-grown"], c =>
             c.Value("offset.tolerance-grown", "largest") is { } loose && loose < 0.01
                 ? ($"Kerf had to loosen how closely the {c.Noun}'s faces meet, to {Operations.FeatureDepth.Millimetres(loose)}: its volume and anything cut from it are no surer than that.", null)
-                : ($"The {c.Noun} is likely the wrong shape: its faces meet only to within {(c.Value("offset.tolerance-grown", "largest") is { } far ? Operations.FeatureDepth.Millimetres(far) : "a tolerance far past the one asked")}, " +
-                   "so a wall may stop short, and its volume and anything cut from it are no surer than that.",
-                   "Use a smaller thickness. Or make it as one solid less another: Cut a smaller copy from a larger one.")),
+                : ($"The {c.Noun}'s faces meet only to within {(c.Value("offset.tolerance-grown", "largest") is { } far ? Operations.FeatureDepth.Millimetres(far) : "a tolerance far past the one asked")} in places" +
+                   $"{(c.Operation == "op.shell" ? ", though its walls reach its flat openings" : "")}: its volume, and anything cut from it there, may be out by a little.",
+                   "Look it over where it matters. A thinner wall may close more nearly; or make it as one solid less another: Cut a smaller copy from a larger one.")),
         // Kerf 0.10.0 checks an offset's result for a face left out, and says where it couldn't.
         new([], ["offset.unverified"], c =>
             ($"The {c.Noun} couldn't be checked for a face left out: the thickness is too small beside how closely the faces are made.",
@@ -1188,15 +1194,30 @@ public static class Explain
     }
 
     // A fillet or chamfer Kerf finds too large, by Kerf's figure where it carries one.
-    private static (string Message, string? Try) TooLarge(Case c) =>
-        c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
-        ? ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.MmBeside("radius", most)}" : $"A chamfer of {c.MmBeside("length", most)}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
-           $"{Room(most, c.Operation == "op.fillet" ? "radius" : "length", "a {0} under {1} fits")}.",
+    private static (string Message, string? Try) TooLarge(Case c)
+    {
+        // By a ball, the figure Kerf carries, where it carries one, is of how far the bevel reaches along the faces, which is the radius only where they
+        // meet square; the most radius that fits is in its words alone. No face's width is it either.
+        if (ByBall(c))
+        {
+            return ($"A chamfer by a ball of radius {c.Mm("radius")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+                "Make the radius smaller. Where Kerf can tell the most that fits, its words below say it.");
+        }
+
+        var size = c.Operation == "op.fillet" ? "radius" : "length";
+        var asked = c.Operation == "op.fillet" ? "A fillet of radius " : "A chamfer of ";
+        return c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
+        ? ($"{asked}{c.MmBeside(size, most)} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
+           $"{Room(most, size, "a {0} under {1} fits")}.",
            Fits(most) is { } fits
-               ? $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} {fits} or less."
-               : $"Round other edges, or change the faces beside these so they have room: no {(c.Operation == "op.fillet" ? "radius" : "length")} Swarf can name fits.")
-        : ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
-           $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges.");
+               ? $"Make the {size} {fits} or less."
+               : $"Round other edges, or change the faces beside these so they have room: no {size} Swarf can name fits.")
+        : ($"{asked}{c.Mm(size)} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+           $"Make the {size} smaller: no more than the width of the narrowest face beside the edges.");
+    }
+
+    // Whether a chamfer is by a ball's radius.
+    private static bool ByBall(Case c) => c.Operation == "op.chamfer" && TryInput(c, "kind") is ChoiceValue { Choice: Operations.BuiltIn.ByBall };
 
     // A chamfer's figures as asked, "lengths of 2 and 25 mm" or "a length of 2 mm at 30°"; null for a chamfer of equal
     // lengths (or a fillet), which one figure says.
@@ -1267,7 +1288,7 @@ public static class Explain
             return (operation, inputs) switch
             {
                 ("op.fillet" or "op.chamfer", { } i) when i["edges"] is EdgesValue e => [.. e.Edges.Select(x => x.AsShape())],
-                ("op.draft", { } i) when i["faces"] is FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
+                ("op.draft" or "op.move-faces", { } i) when i["faces"] is FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
                 _ => null,
             };
         }

@@ -287,10 +287,9 @@ public sealed record OfStep(Argument Faces, EdgeLoop Loop) : SelectorStep
 }
 
 /// <summary>
-/// Each edge carried on along the edges that meet it smoothly (D5): a fillet's edges and the edges tangent to them, a
-/// rounded outline whole from one of its edges. <c>{"step": "chain"}</c>; <c>.Chain()</c>. Applied by Swarf: two edges
-/// meet smoothly where they share an end and their directions there are one line, within a hundred-thousandth of a
-/// radian (Kerf 0.9.0 has no test of its own for this).
+/// Each edge with the whole smooth run it is part of (D5): a rounded outline from one of its edges, both sides and the ends of a slot.
+/// <c>{"step": "chain"}</c>; <c>.Chain()</c>. Kerf's <c>TangentChain</c> follows it (<see cref="SwarfSteps.Chained"/>): on through a turn of no
+/// more than half a degree, stopping at a corner and where two edges carry on alike.
 /// </summary>
 public sealed record ChainStep : SelectorStep
 {

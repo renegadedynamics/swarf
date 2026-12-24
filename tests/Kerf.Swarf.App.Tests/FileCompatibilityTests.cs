@@ -634,7 +634,7 @@ public sealed class FileCompatibilityTests
     }
 
     /// <summary>Each operation whose first input is a selection that a new node starts with nothing chosen for.</summary>
-    public static readonly string[] SelectionOperations = ["op.chamfer", "op.draft", "op.extrude", "op.fillet", "op.shell", "op.thicken"];
+    public static readonly string[] SelectionOperations = ["op.chamfer", "op.draft", "op.extrude", "op.fillet", "op.move-faces", "op.shell", "op.thicken"];
 
     [Fact]
     public async Task Each_operation_on_a_selection_works_in_the_kept_set_with_a_rule_chosen()
@@ -1265,6 +1265,16 @@ public sealed class FileCompatibilityTests
                 ("kind", Choice(kind)), ("length", Mm(1)), figure, ("face", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")));
             yield return ("chamfer-two-lengths", Graph.Of(box, Chamfer("two-lengths", ("second", Mm(3)))));
             yield return ("chamfer-length-and-angle", Graph.Of(box, Chamfer("angle", ("angle", new Literal(new NumberValue(30, Dimension.Angle))))));
+            // By a ball's radius (Kerf 0.13.0): its other inputs are for the other kinds.
+            yield return ("chamfer-by-a-ball", Graph.Of(box, N("op.chamfer", ("edges", Sel.Edges(Ref(box), ".GroupBy(Axis.Z).Last()")), ("kind", Choice("ball")), ("radius", Mm(1.5)))));
+            // The whole smooth run on from one edge picked: the rim of a plate with its uprights rounded.
+            var eased = N("op.fillet", ("edges", Sel.Edges(Ref(box), ".ParallelTo(Axis.Z)")), ("radius", Mm(3)));
+            yield return ("chamfer-a-smooth-run", Graph.Of(box, eased, N("op.chamfer", ("edges", Sel.Edges(Ref(eased), ".Near(0, -10, 10).Chain()")), ("length", Mm(1)))));
+            // Faces moved into a solid: a hole's wall and the top, each by its own node.
+            var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)));
+            var holed = N("op.cut", ("target", Ref(box)), ("tool", Ref(bore)));
+            var wider = N("op.move-faces", ("faces", Sel.Faces(Ref(holed), ".Where(GeomType.Cylinder)")), ("distance", Mm(-1)));
+            yield return ("move-a-holes-wall-and-the-top", Graph.Of(box, bore, holed, wider, N("op.move-faces", ("faces", Sel.Faces(Ref(wider), ".GroupBy(Axis.Z).Last()")), ("distance", Mm(2)))));
             yield return ("scale-a-solid", Graph.Of(box, N("op.scale", ("shape", Ref(box)), ("factor", new Literal(new NumberValue(1.5, Dimension.None))),
                 ("about", By(-15, -10, 0)))));
             var sketch = Rectangle();

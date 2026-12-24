@@ -98,6 +98,8 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "following's solve of the sketch as it is: given back in Followed.Solved where following ends on it, kept by SketchFollow.Solve, else a step superseded",
         ["SketchFollow.Follow: its warnings aren't kept: Placed(sketch, null, paths, 0, _ => null).Solve()"] =
             "following's measuring of the drawing as stored, the start of its search, which the solve it ends on supersedes",
+        ["FaceMoves.Couldnt: its warnings aren't kept: global::Kerf.Modeling.Operations.OffsetFaces(solid, faces, distance / 100)"] =
+            "a hundredth of a move Kerf refused, tried only to tell faces moved too far from ones that can't be moved at all, and thrown away: a refusal follows either way",
         ["Clashes.OfTwo: its warnings aren't kept: Kerf.Booleans.BooleanOperations.Intersect([a], [b], null, null, default)"] =
             "what two parts of an assembly share: every warning is kept (Warned.KeepOnce) but that they share nothing, which is the answer hoped for; one that " +
             "leaves the answer in doubt, or a failure, is said of the pair as not known",

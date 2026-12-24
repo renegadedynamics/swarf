@@ -226,6 +226,27 @@ public static class DocScenes
             "part.box | length=30 mm; width=20 mm; height=10 mm",
             "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=3 mm",
             "op.chamfer | edges=edges(.GroupBy(Axis.Z).Last()); length=1 mm"),
+        // A smooth run taken while choosing a chamfer's edges: one straight edge clicked, then the rest of the outline.
+        ["smooth-run"] = async v =>
+        {
+            await Script(v, "part.box | length=60 mm; width=40 mm; height=6 mm | plate", "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=10 mm | rounded");
+            v.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, v.Store.Registry, "op.chamfer"), v.Store.Registry, v.Store.Search));
+            await Settled(v);
+            var rounded = v.Store.State.Graph.Nodes[1];
+            var part = ((PartValue)v.Store.State.ResultOf(rounded.Id)!).Part;
+            var edge = SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".Where(GeomType.Line).ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()"))[0];
+            v.Store.Dispatch(s => Choose.Click(s, new ElementRef(rounded.Id.Value, ElementKind.Edge, edge), search: v.Store.Search));
+            await Settled(v);
+            v.Store.Dispatch(s => SmoothRuns.Choosing(s, v.Store.Search));
+            await Settled(v);
+        },
+        // A boss on a plate, its foot rounded, its side moved out 3 mm and the round with it.
+        ["move-faces-boss"] = v => Script(v,
+            "part.box | length=60 mm; width=40 mm; height=8 mm | plate",
+            "part.cylinder | diameter=16 mm; height=20 mm | boss",
+            "op.join | target=@plate; tool=@boss",
+            "op.fillet | edges=edges(.Where(GeomType.Circle).GroupBy(Axis.Z).First()); radius=3 mm",
+            "op.move-faces | faces=faces(.Where(GeomType.Cylinder)); distance=3 mm"),
         ["export-palette"] = async v =>
         {
             await v.OpenExampleAsync();

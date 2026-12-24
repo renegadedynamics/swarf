@@ -548,7 +548,7 @@ as it reaches one written straight into an input.
 | group | `{"step":"group","along":{"axis":"Z"},"take":{"number":-1}}` or `"by":"length"` | one group along an axis or by a measure; `take`, an argument, is a plain whole number that counts from 0, or from the end when negative | `.GroupBy(Axis.Z).Last()`, `[2]`, `[^2]`, `[pass(@holes)]` |
 | numbered | `{"step":"numbered","numbers":[3,7]}` | by number, alone, always warning (C14's last resort) | `.Numbered(3, 7)` |
 | **of** | `{"step":"of","faces":{…a selector…},"loop":"outer"}` | the edges round those faces: all, the outer boundary, or the holes | `.OuterEdgesOf(faces(…))` |
-| **chain** | `{"step":"chain"}` | each edge carried on along the edges that meet it smoothly | `.Chain()` |
+| **chain** | `{"step":"chain"}` | each edge with the whole smooth run it is part of, to a corner of more than 0.5° or a fork | `.Chain()` |
 | **near** | `{"step":"near","point":{…a vector…},"count":{"number":1}}` | the nearest to a point | `.Near(10, 0, 5)` |
 | **made by** | `{"step":"made-by","node":{"node":"…"}}` | what that node's operation made or changed | `.MadeBy(@cut1)` |
 

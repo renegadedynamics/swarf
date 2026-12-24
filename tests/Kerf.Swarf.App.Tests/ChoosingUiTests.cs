@@ -230,6 +230,70 @@ public sealed class ChoosingUiTests
     }
 
     [AvaloniaFact]
+    public async Task T_or_Smooth_run_takes_the_picks_on_along_the_whole_run_and_keeps_the_rule_that_follows_it()
+    {
+        var (window, view, box, _) = await Box();
+        Add(view, "op.fillet");
+        view.Store.Dispatch(s => Commands.SetArgument(s, s.Selected!.Value, "edges", new Selector(Selects.Edges, new NodeReference(box.Id), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)));
+        await Settle(view);
+        await Press(window, view, Key.Escape, PhysicalKey.Escape);
+        var round = view.Store.State.Graph.Nodes[^1];
+        var part = ((PartValue)view.Store.State.ResultOf(round.Id)!).Part;
+        Add(view, "op.chamfer");
+        await Settle(view);
+        Assert.False(Find<Button>(view, "ChoosingSmoothRun").IsVisible); // nothing picked to take on
+        await Press(window, view, Key.T, PhysicalKey.T);
+        Assert.Equal(SmoothRuns.NothingPicked, view.Store.State.Choosing!.Said);
+
+        var top = Selected(part, Selects.Edges, ".GroupBy(Axis.Z).Last()");
+        Assert.Equal(8, top.Length);
+        ClickEdge(view, part, Selected(part, Selects.Edges, ".GroupBy(Axis.Z).Last().Where(GeomType.Line).GroupBy(Axis.X).Last()")[0]);
+        await Settle(view);
+        Assert.True(Find<Button>(view, "ChoosingSmoothRun").IsVisible);
+        var undo = view.Store.State.History.Undo.Count;
+        await Press(window, view, Key.T, PhysicalKey.T);
+
+        var s = view.Store.State;
+        var chamfer = s.Selected!.Value;
+        Assert.Equal(top.Order(), s.Picked.Select(p => p.Index).Order());
+        Assert.IsType<ChainStep>(s.Choosing!.Rule!.Steps[^1]);
+        Assert.IsType<ChainStep>(Selector(s, chamfer).Steps!.Steps[^1]);
+        Assert.Equal("8 edges picked, kept as the rule:", Find<TextBlock>(view, "ChoosingPicked").Text);
+        Assert.Null(s.Choosing.Said);
+        Assert.Equal(undo, s.History.Undo.Count); // the choice is one step
+
+        // Again: the run is whole already, so nothing more is taken, and it says so.
+        Find<Button>(view, "ChoosingSmoothRun").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
+        Assert.Equal(8, view.Store.State.Picked.Count);
+        Assert.Equal("No other edge carries on smoothly from these.", view.Store.State.Choosing!.Said);
+
+        // Kept, the rule follows an edit: the plate made longer, the whole outline is still bevelled.
+        await Press(window, view, Key.Enter, PhysicalKey.Enter);
+        view.Store.Dispatch(s => Commands.SetArgument(s, box.Id, "length", new Literal(new NumberValue(50, Dimension.Length))));
+        await Settle(view);
+        s = view.Store.State;
+        Assert.Equal(8, Selector(s, chamfer).Steps!.Edges(((PartValue)s.ResultOf(round.Id)!).Part).Count);
+        Assert.Empty(s.ResultOf(chamfer)!.Warnings);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Edges_picked_before_a_node_are_taken_on_along_their_run_by_the_picks_own_action()
+    {
+        var (window, view, _, part) = await Box();
+        ClickEdge(view, part, Selected(part, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()")[0]);
+        await Settle(view);
+        var said = new List<string>();
+        var picks = PicksPanel.Read(view.Store.State).Picks!;
+        var action = Assert.Single(PickActions.For(view.Store, picks, () => PicksPanel.Simplest(view.Store, picks)), a => a.Id == "smooth-run");
+        action.Invoke(said.Add);
+        Assert.Equal(["No other edge carries on smoothly from this one."], said);
+        Assert.Single(view.Store.State.Picked);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task A_second_click_on_a_picked_edge_takes_it_away_and_another_rule_can_be_chosen()
     {
         var (window, view, _, part) = await Box();

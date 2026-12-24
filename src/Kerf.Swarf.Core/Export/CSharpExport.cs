@@ -310,6 +310,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // Whether a shell's walls reach its openings, and are as thick as asked: by distances, so written before the checks that take them.
+        if (Calls("Shells."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Shells.cs", "Shells", "Whether a shell's walls reach its openings and are as thick as asked, which the node refuses it by too (C9).");
+        }
+
         // What a fillet, a chamfer or an offset took away unasked.
         if (Calls("Losses."))
         {
@@ -503,6 +509,12 @@ public static class CSharpExport
         if (Calls("Overhangs."))
         {
             Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
+        }
+
+        // Faces moved, and what came of it judged as the node judges it: by a mesh's crossings, so written before what those need.
+        if (Calls("FaceMoves."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FaceMoves.cs", "FaceMoves", "Faces of a solid moved, and whether what came of it is sound (C9): Swarf's own code, as Swarf runs it.");
         }
 
         // A Thicken's corners, which the node judges by the same code; it runs the solids' checks and the faces' rules, so it is written first.
@@ -727,7 +739,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "InnerParts", "JointFrames", "Joints", "FrameMemory", "PartPlaces", "KeptWays", "Bills", "Clashes", "MeshMeeting", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Losses", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "InnerParts", "JointFrames", "Joints", "FrameMemory", "PartPlaces", "KeptWays", "Bills", "Clashes", "MeshMeeting", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Losses", "Shells", "FaceMoves", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name

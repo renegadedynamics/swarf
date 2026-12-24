@@ -39,6 +39,7 @@ public sealed class ThreadCarryTests
     private static readonly IReadOnlyDictionary<string, string> Slow = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["op.shell"] = "Core's ThreadMarkTests: a Shell of a tapped part keeps its thread, and the Mirror after it says so",
+        ["op.move-faces"] = "none, as there is nothing to hold: Kerf 0.13.0 moves no face of a solid with a modelled thread, and takes minutes to refuse",
         ["op.pattern-circle"] = "Core's ThreadMarkTests: a mirrored circular pattern of tapped bosses counts their threads",
         ["op.pattern-line"] = "Core's ThreadMarkTests: a list of tapped parts patterned in a line and mirrored names each copy",
     };
@@ -98,7 +99,7 @@ public sealed class ThreadCarryTests
                 var rule = SelectorSteps.Parse(op.Id switch
                 {
                     "op.shell" => ".GroupBy(Axis.Z).Last()",
-                    "op.draft" => ".GroupBy(Axis.X).Last()",
+                    "op.draft" or "op.move-faces" => ".GroupBy(Axis.X).Last()", // not a face the thread runs out through, which Kerf can't carry on
                     _ => p.Kind == ValueKind.Edges ? ".ParallelTo(Axis.Z)" : ".GroupBy(Axis.Z).First()",
                 });
                 s = Commands.SetSteps(s, added.Id, p.Name, rule);
@@ -147,6 +148,7 @@ public sealed class ThreadCarryTests
         ["select.edges"] = "a selection", ["select.faces"] = "a selection",
         ["sketch.project"] = "a sketch", ["sketch.section"] = "a sketch", ["op.surface-loft"] = "a surface", ["op.patch"] = "a surface",
         ["sketch.name-point"] = "a sketch, of a sketch's edges and not the plate's", ["sketch.full-round"] = "a sketch, of a sketch's edges and not the plate's",
+        ["op.move-faces"] = "Kerf 0.13.0 moves no face of a solid with a modelled thread (MoveFacesTests holds the words)",
         ["op.thread"] = "the tapped plate has no round outer face to thread (a tapped part with a boss is threaded in ThreadMarkTests)",
     };
 

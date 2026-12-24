@@ -3131,9 +3131,8 @@ written inline in an argument.
     selection): written at its own place within the outer one (`SelectorPlace`, `edges/steps/0/faces`), so it is
     owed, paid, remembered and checked as any selector is, by every traversal; what it warns is said on the outer one
     ("Its faces: …"), and *Remember this selection* there remembers both, in one step. **Chain** carries each edge on
-    along every edge of the shape that meets it smoothly: a shared end, left in opposite directions to within 10⁻⁵
-    radian (a cusp, left the same way, is a corner). Kerf 0.9.0 has no test of tangency between edges, so this is
-    Swarf's, and loudly strict: a join a hair off straight is a corner, never quietly carried on. **Near** keeps the
+    along the edges of the shape that meet it smoothly (at first by a test of Swarf's own, to 10⁻⁵ radian; by Kerf's since 24 December 2026: *the whole
+    smooth run*, at the end of this convention). **Near** keeps the
     nearest to a point (Kerf's distance), as many as its count; where the last kept and the first left are as near as
     each other (to 10⁻⁶ mm) it is the selector's error, never a coin toss. Of and chain are for edges only: in a
     selector of faces they are refused by the check and are the selector's error. Each new step's fields that a maker
@@ -3453,6 +3452,20 @@ written inline in an argument.
     without moving is a click with Shift, which adds to or takes from the picks, as the guide has always said; only a
     Shift+drag is a box. While choosing, a quick second click takes a pick away and is never half of a double-click
     (`ViewerSession.DoubleClickFaces`).
+
+- *Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 21): **the whole smooth run.** From an
+  edge picked, every edge that carries smoothly on from it, at one press.
+  - **A chain step is Kerf's `TangentChain`** (*changes* what F7 settled above; the file is the same). Each edge brings the whole run it is part
+    of: at each end, on along the one edge there that turns from it by no more than 0.5° (Kerf's own figure), where Swarf's own test took 10⁻⁵
+    radian. An imported part's smooth edges meet a few hundredths of a degree out, and stopped the old one; a corner that shows is past it.
+    And it **stops where two edges carry on alike**, where the old one took both arms. Every edge picked is followed, so the order picked in never matters.
+  - **How a maker asks:** pick an edge, then **T** (for tangent), **Smooth run** in the choosing bar, beside the picks or in their menu, or **The whole
+    smooth run** in the palette, while choosing edges for any node and before a node is added. It isn't a double click: that fits a face in the view (C15), and
+    while choosing a quick second click takes a pick away. The picks become the run, and the rule kept is the picks' own with a chain step after
+    it, so the run is followed again after each edit; it stands first among the rules offered.
+  - **What it says, there and then:** that nothing carries on; that the run stops where more than one edge carries on smoothly; or that it stops at a slight
+    corner, of 5° or less, with its angle, which might be taken for none. Each says to pick the edge past it too. A plain corner says nothing.
+    The node has no standing warning of it: an edit that changes what the run selects is warned of already, as for any rule remembered.
 
 ## The app
 
@@ -10846,6 +10859,57 @@ nothing of it. A Fillet or Chamfer warns where a face its edges don't touch is g
 (`swarf.round-took-faces`), and a sketch shrunk warns where one of its holes, grown by as much, closes round a gap by Kerf's own word
 (`swarf.offset-lost-piece`). Neither measures the result, so neither doubts a right one. Kerf's other silent faults aren't
 tested for: no test of them is both cheap and sure.
+
+*Settled* that it is an error (owner, 24 December 2026), *proposed* where the line is: **a shell whose wall stops short of an opening is refused**
+(`Shells`, C9; `swarf.shell-stops-short`). Where a side leans and the wall is thick, Kerf may stop the wall below the opening's plane and close the
+gap by holding its edges to within that gap: valid, 0.15 to 37% short of its volume, with only `offset.tolerance-grown`. How loosely the edges are held
+doesn't tell the right from the wrong: a vase 3 mm inside is right (1.3 parts in 10,000 off) with a quarter of its wall, and a bowl leaning 7° is wrong with an eighth.
+Where the wall ends does. So the edges of the shell's faces in a flat opening's plane are measured off that plane, beyond what the solid's own stand
+off it: on some 160 bowls, vases and lofts, against volumes worked apart from Kerf, every right shell was within 10⁻¹⁴ of its wall and every wrong one an eighth
+of it or more, and the line is a hundredth. An opening that isn't flat has no plane to measure from, so a shell there is refused where its edges are held to more
+than a third of the wall (right ones reach a quarter, most wrong ones half), and warned of below that; what is said of it then is only that, nothing of how the
+solid meets the opening, which wasn't measured. Where every opening is flat and the walls reach it, how loosely isn't asked: a cone cut slantwise is right with an edge held to
+five times its wall. A shell that reaches keeps Kerf's warning, in
+words that no longer call it likely wrong. **The same measure finds one Kerf says nothing of:** a solid whose edges round the opening were rounded
+before it was shelled (a box rounded all over, its top left open). Kerf 0.12.1 and 0.13.0 leave the opening's face there, whole, with a face of the inside lying on
+it: valid, the right volume, and closed over. It was built until now; it is refused, saying to round those edges after the shell. The exported C# refuses by the same code.
+
+*Settled* (owner, 24 December 2026, the limits below included; a check for Kerf #180, to go once that is mended, C37): **sharp corners inside a solid are proved or refused** (`Shells`, C9; `swarf.shell-too-thin`). With Corners Sharp and the walls Inside, Kerf
+can run a wall on past two that should have cut it off, near a corner where slanted faces meet (Kerf #180): valid, no warning, and 0.985 mm of a wall of 2.6. A
+solid of flat faces whose every edge stands out is made as Rounded instead, which there is the same solid, and which Kerf makes right. For any other, each corner of
+the inside, and three more places along each edge, is measured to the solid's faces kept shut: under 99% of the wall is refused, and what Kerf can't prove, or is
+under 99.9%, warns (`swarf.shell-corner-unsure`). On some 200 random solids that Kerf shelled, less notches, holes and what lies outside a cylinder or a cone, no right one was
+refused or warned of. It tells a wall too thin, and nothing else that could be wrong.
+
+*Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 23): **a Chamfer By a ball's radius**, a fourth Kind. The flat is cut where
+a ball of the **Ball radius** rolled along the edge touches both faces, so it reaches as far as a Fillet of that radius would, whatever the angle: r ÷ tan(half the
+angle between the faces) along each. Where they meet square it is Equal lengths of the same figure. Its one input is its own, hidden for the other kinds, and Length is hidden
+for it. Kerf refuses some runs that mix a spline with other edges, at any size and with no cause, where Equal lengths cuts them; the error says to choose
+that where the faces meet square, and Swarf doesn't swap one for the other by itself. One too large gives no figure of Swarf's: what
+Kerf carries is how far the bevel reaches, not the radius, and no face's width is the limit either (on a box 20 mm across, bevelled all round, 10 fits). Kerf's words beneath name the most that
+fits, where it can tell.
+
+*Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 22): **Move faces** (`op.move-faces`), faces of a solid moved square to
+themselves by one signed **Distance**, out of the solid or, below nought, into it, with a handle on the first; the faces beside them are carried on to meet them. It takes what other
+programs call offset face or press-pull, and is for a solid with no step to go back to, an import above all.
+  - **What follows:** flat faces, cylinders and cones beside are carried on as they lie, so a slanted side goes on slanting and a chamfer's flat stays where it
+    is; a round along one edge of a moved face keeps its radius and goes with it. Kerf remakes nothing else: a move that would lose a face, close a hole up, or join
+    two is refused, never guessed.
+  - **Refusals say why,** by asking Kerf for a hundredth of the way: too far (`swarf.move-faces-too-far`), or never, for what is beside
+    (`swarf.move-faces-stuck`: a round picked alone, a corner where rounds run together, and the end of a D-shaped bar, which Kerf 0.13.0 should allow).
+    A solid with a hollow closed inside it, which Kerf 0.13.0 moves no face of, and one with free-curved faces, of which it moves some, say that instead;
+    with a modelled thread it moves none, and takes a minute or two to refuse. Kerf's own words are under each. Faces of two bodies are refused, one body to a node.
+    Where Kerf made the solid and threw it away for its volume, which it does to right ones whose sides slant some in and some out (Kerf #183), that is what is said
+    (`swarf.move-faces-unconfirmed`), and to go part of the way and then the rest. Kerf has one code for all its refusals here, so its words tell this one.
+  - **Every result is looked over** (`FaceMoves`, C9, the same code in the exported C#): valid; as many bodies as before; more solid when moved out and less when moved in; and, where the moved
+    faces are flat and all beside them stand square, exactly their area by the distance. Kerf checks the volume too, and that isn't enough: a pocket's floor moved
+    down through the bottom of its block, or one body's face through another body, is a valid solid to Kerf with the volume it asked for. So the moved body's triangles are looked at
+    for any that cross, made finer before a crossing is believed, and its flat and round faces that only touch are asked of Kerf: either is refused (`swarf.move-faces-crosses`).
+  - **Against another body, what counts is the room they share,** by Kerf's own intersection of the two, as a body taken in whole crosses nothing. More of it than before the move is refused, and so
+    are two bodies that touch and didn't. Bodies that touched already, or lie one in another's hollow, are no fault, so a part of several bodies, as many STEP files are,
+    can be changed. Two that a file holds a hair into each other may go on so, by no thicker a layer.
+  - **What can't be looked over warns** (`swarf.move-faces-unchecked`): a solid of more than 200,000 triangles, bodies Kerf can't intersect for sure, and a body whose own faces lay
+    against each other before.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.

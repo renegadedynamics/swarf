@@ -12,12 +12,25 @@ namespace Kerf.Swarf.App.Views;
 /// there.</summary>
 public sealed record PickAction(string Id, string Label, string Icon, Action Run, string? Unavailable = null, string? Toolbar = null)
 {
+    /// <summary>For an action that may find there is nothing to do only once it is run: runs it, and gives what it has to say.</summary>
+    public Func<string?>? Attempt { get; init; }
+
     /// <summary>Does it, or says why it can't, as a palette command does.</summary>
     public void Invoke(Action<string> say)
     {
         if (Unavailable is { } why)
         {
             say(why);
+            return;
+        }
+
+        if (Attempt is not null)
+        {
+            if (Attempt() is { } said)
+            {
+                say(said);
+            }
+
             return;
         }
 
@@ -131,6 +144,11 @@ public static class PickActions
             if (picks.Part is not Sketch)
             {
                 // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
+                if (picks.Part is Part)
+                {
+                    actions.Add(new("move-faces", picks.Numbers.Length == 1 ? "Move this face" : "Move these faces", "move-right", () => Add("op.move-faces"), Toolbar: "Move"));
+                }
+
                 actions.Add(new("shell", "Shell, open here", "square-dashed", () => Add("op.shell"), Toolbar: "Shell"));
                 actions.Add(new("draft", "Draft", "triangle-dashed", () => Add("op.draft")));
             }
@@ -167,6 +185,11 @@ public static class PickActions
             }
         }
 
+        if (picks.Of == Selects.Edges)
+        {
+            actions.Add(new("smooth-run", SmoothRuns.Name, "route", () => { }, Toolbar: "Smooth run") { Attempt = () => PicksPanel.TakeSmoothRun(store, picks) });
+        }
+
         actions.Add(new("similar", "Select similar", "search", () => PicksPanel.SelectSimilar(store, picks), Toolbar: "Similar"));
         actions.Add(Clear(store));
         return Remembering(store, actions);
@@ -185,7 +208,7 @@ public static class PickActions
     /// similar, clear, use for an input) or has no palette command of its own (mirror about it, put on the bed).</summary>
     public static string? Repeats(string id) => id switch
     {
-        "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" or "patch" => "op." + id,
+        "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" or "patch" or "move-faces" => "op." + id,
         "sketch" => Core.Operations.Flow.Sketch,
         "between" => "plane.between",
         "point" => "point.along",

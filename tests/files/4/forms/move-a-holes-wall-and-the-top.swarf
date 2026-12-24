@@ -1,0 +1,186 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "2sh58ecrdt",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "88h5v8m9jx",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 6,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "5vbd2ak7c2",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "2sh58ecrdt"
+        },
+        "tool": {
+          "node": "88h5v8m9jx"
+        }
+      }
+    },
+    {
+      "id": "sz73hsyfwu",
+      "operation": "op.move-faces",
+      "arguments": {
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "5vbd2ak7c2"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": 1,
+            "elements": [
+              {"type": "cylinder", "at": [3, 0, 5], "size": [6, 6, 10], "measure": 188.4956, "facing": [[-1, 0, 0]], "middle": [0, 0, 5]}
+            ],
+            "others": [],
+            "line": [0, 0, 1]
+          }
+        },
+        "distance": {
+          "number": -1,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "hijiwermy5",
+      "operation": "op.move-faces",
+      "arguments": {
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "sz73hsyfwu"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": 2,
+            "elements": [
+              {"type": "plane", "at": [4, 0, 10], "size": [30, 20, 0], "measure": 549.7345, "facing": [[0, 0, 1]], "middle": [0, 0, 10]}
+            ],
+            "others": [],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "distance": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 5],
+      "size": [30, 20, 10],
+      "mean": [0.6, 0, 5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-15, -10, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, -10, 10], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 10], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 10], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 10], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 0], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 10], "size": 3, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 0], "size": 3, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
+    },
+    {
+      "centre": [0, 0, 5],
+      "size": [30, 20, 10],
+      "mean": [0.8, 0, 5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-15, -10, 0], "look": [1, 1, 1], "made": [1, -1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, -10, 10], "look": [1, 1, -1], "made": [1, -1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 0], "look": [1, -1, 1], "made": [1, -1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 10], "look": [1, -1, -1], "made": [-1, -1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 0], "look": [-1, 1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 10], "look": [-1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 10], "look": [-1, -1, -1], "made": [-1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 0], "look": [-1, -1, 1], "made": [1, 1, -1]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 10], "size": 4, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 0], "size": 4, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
+    }
+  ]
+}

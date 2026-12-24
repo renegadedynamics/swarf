@@ -1,0 +1,61 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "dcifw8b9zx",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "3nxw5x5scw",
+      "operation": "op.move-faces",
+      "arguments": {
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "dcifw8b9zx"
+          },
+          "steps": "unset",
+          "expect": "unset"
+        },
+        "distance": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

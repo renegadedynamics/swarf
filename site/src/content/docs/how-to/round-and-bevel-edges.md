@@ -36,6 +36,28 @@ solid's edges, choose that solid under **Of**.
 
 The box with rounded corners and a narrow bevel round its top, following the rounded corners.
 
+## A whole smooth run
+
+Where edges carry on smoothly from one to the next, as round a slot or a rounded outline, pick one and take the rest: press **T**, or **Smooth run** in the
+bar while you choose, or beside the picks before you add the node. The rule kept is "with their whole smooth runs", so it takes the
+whole outline again after an edit, however many edges it then has.
+
+![A plate with rounded corners, one top edge picked and the rest of its outline taken with it, ready to bevel.](../../../assets/generated/screens/smooth-run.png)
+
+The run stops at a corner. It also stops, and says so in the bar, where you might not expect it to:
+
+- **"The run stops where more than one edge carries on smoothly":** the edge forks, as where a boss stands flush with the side of a block. Swarf never
+  chooses for you: pick the edge you mean too, and take the run again.
+- **"The run stops at a slight corner, of 2°":** the edges look smooth and aren't quite. Up to half a degree counts as smooth, as an
+  imported part's edges are often a little out. Pick the edge past the corner too, if you want it.
+
+## A bevel as wide as a fillet
+
+Choose **By a ball's radius** for the Kind, and the bevel is cut where a ball of the **Ball radius** touches both faces: as far back as a fillet of that radius
+would reach, whatever angle the faces meet at. Where they meet square it is the same as Equal lengths. Use it to swap a fillet for a bevel, or
+to keep bevels in proportion on a part whose faces meet at several angles. A few runs that mix curves of different kinds can't be cut this way yet; the error says to
+use Equal lengths where the faces are square.
+
 ## A bevel longer on one face
 
 A chamfer's **Kind** is Equal lengths unless you choose otherwise. Choose **Two lengths** for a bevel that cuts back

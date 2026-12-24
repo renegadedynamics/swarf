@@ -1,3 +1,5 @@
+using Kerf.Swarf.State;
+
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
@@ -50,11 +52,12 @@ public static class PaletteSynonyms
 
         // ----- Features
         ["op.fillet"] = ["round", "rounded edge", "round over", "smooth edges", "radius edges"],
-        ["op.chamfer"] = ["bevel", "angled edge", "edge break", "two distances", "distance and angle"],
+        ["op.chamfer"] = ["bevel", "angled edge", "edge break", "two distances", "distance and angle", "rolling ball", "ball chamfer", "tangent length"],
         ["op.shell"] = ["hollow", "wall thickness", "enclosure", "case", "container"],
         ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude", "taper angle of the sides", "extrude to next", "up to next", "up to last", "slanted extrude", "oblique", "extrude along an axis", "taper with rounded corners", "tapered holes"],
         ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole", "tapped", "tapped hole", "threaded hole", "thread a hole", "heat-set insert", "insert", "brass insert", "nut trap", "captive nut", "hex nut", "nut pocket", "hex pocket", "nut"],
         ["op.thread"] = ["bolt", "external thread", "stud", "threaded rod", "screw thread", "threads", "threaded"],
+        ["op.move-faces"] = ["offset face", "offset faces", "push pull", "press pull", "direct edit", "direct modelling", "resize a hole", "widen a hole", "move face", "thicken a wall", "edit an import", "edit a step"],
         ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],
         ["op.thicken"] = ["solidify", "plate", "skin", "offset surface", "thicken one way", "thicken a surface", "surface to solid"],
         ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half", "split by face", "split body", "cut along a surface", "split by surface", "trim with a surface"],
@@ -212,6 +215,7 @@ public static class PaletteSynonyms
         // Check fit: the words other programs use for it (Fusion's and SolidWorks' interference, OrcaSlicer's), and a maker's own.
         ["Check fit: do the parts overlap or touch?"] = ["interference", "check interference", "clearance", "collision", "clash", "intersecting parts", "parts fit", "gap between parts"],
         ["List everything under the cursor"] = ["pick behind", "cycle selection", "select other"],
+        [SmoothRuns.Name] = ["tangent chain", "tangent edges", "tangency", "loop", "edge loop", "edge chain", "select chain", "smooth edges"],
         ["Select similar"] = ["select same", "select like", "matching"],
         ["Dark theme"] = ["dark mode", "night"],
         ["Light theme"] = ["light mode", "day"],

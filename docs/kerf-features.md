@@ -47,6 +47,10 @@ an input or two on an existing node, M a new node or several inputs, L a new kin
 | 4 | **Part-turn primitives:** angles on Sphere, Torus, Cone and Cylinder, whole by default | the shapes' arc angles | S |
 | 5 | **Text:** along a path, starting where you choose; a font from a file, kept as an import's file is | `ModelTextOptions` | M |
 
+| 21 | *Built* (24 December 2026; [conventions.md](conventions.md), C14). **The whole smooth run** of edges from one of them, wherever edges are picked | `TangentChain` | S |
+| 22 | *Built* (24 December 2026; [conventions.md](conventions.md)). **Move faces** of a solid in or out, an imported one above all | `OffsetFaces` | M |
+| 23 | *Built* (24 December 2026; [conventions.md](conventions.md)). **A chamfer by a ball's radius** | `ChamferMode.RollingBall` | S |
+
 ### B. Files
 
 | # | Step | From Kerf | Size |

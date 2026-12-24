@@ -189,6 +189,7 @@ public sealed class SelectorStateTests
     [InlineData("op.chamfer", "edges", "bevel")]
     [InlineData("op.shell", "openings", "hollow")]
     [InlineData("op.draft", "faces", "draft")]
+    [InlineData("op.move-faces", "faces", "move")]
     public void A_step_added_above_or_deleted_changes_one_input_of_each_of_the_four_and_names_it_once(string operation, string parameter, string verb)
     {
         // plate, then the operation working on it (as a new node makes it), then a move of the plate added between them:

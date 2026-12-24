@@ -966,7 +966,7 @@ public static class Selectors
         ParallelStep p => $"parallel to {AxisName(p.To)}",
         OfStep o => (o.Loop switch { EdgeLoop.Outer => "round the outside of ", EdgeLoop.Holes => "round the holes of ", _ => "round " }) +
                     (o.Faces is Selector { Steps: { } faces } ? $"the {Describe(faces, Selects.Faces)}" : "some faces"),
-        ChainStep => "carried on along smooth edges",
+        ChainStep => "with their whole smooth runs",
         NearStep n => SelectorStep.PlaceOf(n.Count) is { } count and not 1 ? $"the {count} nearest a point" : "the nearest a point",
         GroupStep { Along: { } along } g => $"{Ordinal(g)} along {AxisName(along)}",
         GroupStep g => (g.By, g.Index) switch

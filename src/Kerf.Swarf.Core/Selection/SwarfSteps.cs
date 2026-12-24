@@ -15,10 +15,9 @@ namespace Kerf.Swarf.Core.Selection;
 /// </summary>
 public static class SwarfSteps
 {
-    /// <summary>The largest angle, in radians, between two edges' directions at a shared end for them to meet smoothly.
-    /// A fillet's edges meet the faces' edges exactly, to Kerf's own accuracy; a corner a hair off straight is a corner,
-    /// and is not carried on.</summary>
-    public const double Smooth = 1e-5;
+    /// <summary>The largest turn, in degrees, from one edge to the next that a run carries on through: Kerf's own, for its
+    /// <c>TangentChain</c>. An imported part's smooth edges meet a few hundredths of a degree out; a corner that shows is well past it.</summary>
+    public const double Smooth = 0.5;
 
     /// <summary>How close two ends are to be one: Kerf's own tolerance.</summary>
     public const double Meet = 1e-6;
@@ -214,31 +213,84 @@ public static class SwarfSteps
     private static double Length(double[] v) => Math.Sqrt(v.Sum(x => x * x));
 
     /// <summary>
-    /// The edges so far, each carried on along every edge of the shape that meets it smoothly, and on from those: in the
-    /// shape's own order. Two edges meet smoothly where they share an end and leave it in opposite directions, one line
-    /// to within <see cref="Smooth"/>: a cusp, where they leave it the same way, is a corner.
+    /// The edges so far, each with the whole smooth run it is part of (Kerf's <c>TangentChain</c>), in the shape's own order: at
+    /// each end the run goes on along the one edge there that carries on from the last, turning by no more than
+    /// <see cref="Smooth"/>. It stops at a corner, and where two edges carry on alike, never choosing between them
+    /// (<see cref="Stops"/> says where).
     /// </summary>
     public static ShapeList<Shape> Chained(ModelShape part, ShapeList<Shape> current)
     {
+        var (run, closed) = (new HashSet<Shape>(ShapeComparer.Same), new HashSet<Shape>(ShapeComparer.Same));
+        foreach (var edge in current)
+        {
+            // Every edge is followed, one already in another's run too: where edges fork, a run in along one arm goes on where one
+            // back from beyond the fork stops, so which came first must not matter. A run that closes is the same from each of its edges.
+            if (closed.Contains(edge))
+            {
+                continue;
+            }
+
+            var followed = Kerf.Modeling.Operations.TangentChain(part, edge.As<Edge>());
+            if (!followed.TryGetValue(out var wire))
+            {
+                throw new SelectorException("Kerf couldn't follow the smooth run from an edge.") { Detail = followed.Error?.Message };
+            }
+
+            run.UnionWith(wire.Edges().Select(e => e.AsShape()));
+            if (wire.IsClosed)
+            {
+                closed.UnionWith(wire.Edges().Select(e => e.AsShape()));
+            }
+        }
+
+        return new ShapeList<Shape>(part.Edges().Select(e => e.AsShape()).Where(run.Contains));
+    }
+
+    /// <summary>Why a run of edges ends where it does, where a maker might have thought it went on.</summary>
+    /// <param name="At">Where it stops.</param>
+    /// <param name="Turn">How sharply the straightest edge there turns from it, in degrees; null where two or more carry on smoothly alike.</param>
+    public sealed record Stop(Point3D At, double? Turn);
+
+    /// <summary>The sharpest corner, in degrees, that a run stopping at it is said to be nearly smooth: a turn few would see.</summary>
+    public const double NearlySmooth = 5;
+
+    /// <summary>
+    /// Where the runs some edges make (<see cref="Chained"/>) stop though something nearly carries them on: at a fork, or at a corner of no more
+    /// than <see cref="NearlySmooth"/>. A plain corner is no surprise, so isn't told.
+    /// </summary>
+    public static IReadOnlyList<Stop> Stops(ModelShape part, ShapeList<Shape> run)
+    {
         var all = part.Edges().Select(e => e.AsShape()).ToList();
         var ends = all.Select(Ends).ToList();
-        var inChain = all.Select(e => current.Any(c => c.IsSame(e))).ToArray();
-        var waiting = new Queue<int>(Enumerable.Range(0, all.Count).Where(i => inChain[i]));
-        while (waiting.Count > 0)
+        var inRun = all.Select(e => run.Any(r => r.IsSame(e))).ToArray();
+        var stops = new List<Stop>();
+        for (var i = 0; i < all.Count; i++)
         {
-            var i = waiting.Dequeue();
-            for (var j = 0; j < all.Count; j++)
+            for (var end = 0; inRun[i] && end < ends[i].Length; end++)
             {
-                if (!inChain[j] && MeetSmoothly(ends[i], ends[j]))
+                var (at, away) = ends[i][end];
+                // How far each other end there is from carrying straight on, and whether the run has it.
+                var turns = Enumerable.Range(0, all.Count).SelectMany(j => ends[j].Select((e, n) => (Edge: j, End: n, e.At, e.Away)))
+                    .Where(o => (o.Edge != i || o.End != end) && o.At.DistanceTo(at) <= Meet)
+                    .Select(o => (o.Edge, Turn: 180 - Degrees(away, o.Away))).ToList();
+                var smooth = turns.Count(t => t.Turn <= Smooth);
+                if (smooth == 1 || turns.Count == 0 || smooth == 0 && turns.Min(t => t.Turn) > NearlySmooth || stops.Any(s => s.At.DistanceTo(at) <= Meet))
                 {
-                    inChain[j] = true;
-                    waiting.Enqueue(j);
+                    continue;
+                }
+
+                // Past a fork or a slight corner that is taken in already, by a pick of its own, there is nothing to say.
+                if (!turns.Where(t => t.Turn <= (smooth > 1 ? Smooth : NearlySmooth)).All(t => inRun[t.Edge]))
+                {
+                    stops.Add(new Stop(at, smooth > 1 ? null : turns.Min(t => t.Turn)));
                 }
             }
         }
 
-        return new ShapeList<Shape>(all.Where((_, i) => inChain[i]));
+        return stops;
     }
+
+    private static double Degrees(Vector3D a, Vector3D b) => Math.Acos(Math.Clamp(a.X * b.X + a.Y * b.Y + a.Z * b.Z, -1, 1)) * 180 / Math.PI;
 
     // An edge's two ends, each with the direction the edge leaves it in; none for an edge Kerf can't follow.
     private static (Point3D At, Vector3D Away)[] Ends(Shape edge)
@@ -255,24 +307,6 @@ public static class SwarfSteps
             KerfFaults.Caught(e, threw, "an edge's ends and the way it leaves them, to follow a chain");
             return [];
         }
-    }
-
-    private static bool MeetSmoothly((Point3D At, Vector3D Away)[] a, (Point3D At, Vector3D Away)[] b)
-    {
-        foreach (var (p, u) in a)
-        {
-            foreach (var (q, v) in b)
-            {
-                var gap = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z));
-                // Leaving the shared end in opposite directions: one carries straight on into the other.
-                if (gap <= Meet && u.X * v.X + u.Y * v.Y + u.Z * v.Z <= -Math.Cos(Smooth))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     private static Vector3D? Unit(Vector3D v)
@@ -655,34 +689,12 @@ public static class SwarfSteps
                 return (outer.Value ? outside : grouped.Except(outside)).SelectMany(l => l.Edges).ToList();
             }
 
-            /// <summary>The edges so far, carried on along every edge of the shape that meets one smoothly.</summary>
+            /// <summary>The edges so far, each with the whole smooth run it is part of: on along the one edge at each end that carries on
+            /// from the last, stopping at a corner and where two carry on alike.</summary>
             private static ShapeList<Edge> Chain(ModelShape shape, ShapeList<Edge> edges)
             {
-                var all = shape.Edges().ToList();
-                var ends = all.Select(e => new[] { (e.PositionAt(0), Unit(e.TangentAt(0), 1)), (e.PositionAt(1), Unit(e.TangentAt(1), -1)) }).ToList();
-                var chain = all.Select(e => edges.Any(c => c.IsSame(e))).ToArray();
-                var waiting = new System.Collections.Generic.Queue<int>(Enumerable.Range(0, all.Count).Where(i => chain[i]));
-                while (waiting.Count > 0)
-                {
-                    var i = waiting.Dequeue();
-                    for (var j = 0; j < all.Count; j++)
-                    {
-                        if (!chain[j] && ends[i].Any(a => ends[j].Any(b => Math.Sqrt(Math.Pow(a.Item1.X - b.Item1.X, 2) + Math.Pow(a.Item1.Y - b.Item1.Y, 2) + Math.Pow(a.Item1.Z - b.Item1.Z, 2)) <= 1e-6 &&
-                                a.Item2.X * b.Item2.X + a.Item2.Y * b.Item2.Y + a.Item2.Z * b.Item2.Z <= -Math.Cos(1e-5))))
-                        {
-                            chain[j] = true;
-                            waiting.Enqueue(j);
-                        }
-                    }
-                }
-
-                return new ShapeList<Edge>(all.Where((_, i) => chain[i]));
-            }
-
-            private static Vector3D Unit(Vector3D v, double sign)
-            {
-                var length = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
-                return new Vector3D(sign * v.X / length, sign * v.Y / length, sign * v.Z / length);
+                var run = edges.SelectMany(e => Warned.Kept(TangentChain(shape, e)).Value.Edges()).ToHashSet(Kerf.Topology.ShapeComparer<Edge>.Same);
+                return new ShapeList<Edge>(shape.Edges().Where(run.Contains));
             }
 
             /// <summary>A shape's distance to a point; where Kerf can't decide whether the point is in a solid (Kerf 0.10.0),

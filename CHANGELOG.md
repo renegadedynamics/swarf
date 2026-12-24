@@ -19,6 +19,12 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   inches, in the app, at the command line and to Claude; until now they were in millimetres. Change the unit and they change
   at once. A place says its unit too, "at (20, 0, 5) mm", in every document and in exported C#. Kerf's own words, quoted
   after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
+- **Move faces.** Pick faces of a solid and move them out or in: a block made taller, a hole wider, a pocket deeper. It is for a part with no step to go back
+  to, such as an imported STEP. The faces beside them follow, a round keeps its radius, and a handle in the view drags the distance. A move that goes too far, or that
+  runs into another face or takes in another body, is an error that says which. Bodies that already stand against each other don't stop it.
+- **The whole smooth run.** Pick one edge and press **T**, or **Smooth run**, to take every edge that carries on smoothly from it: a slot's rim, a rounded outline.
+  The rule follows the run after each edit. It says where the run stops at a fork, or at a corner too slight to notice.
+- **Chamfer by a ball's radius**, a new Kind: the bevel is cut where a ball of that radius touches both faces, so it reaches as far as a fillet would at any angle.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
@@ -165,6 +171,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Changed
 
+- **A shell that doesn't really close is an error.** A wall too thick for the curve of a bowl or a vase stopped short of the opening,
+  and the solid was made with only a warning. Swarf now measures whether the wall reaches each open face and refuses if it doesn't, with how far short it
+  stops. A shell that closes to within its tolerance still builds.
+- **A shell opened through a face whose edges were rounded first is an error.** Kerf left it closed over, and said nothing. Shell
+  the solid, then round its rim.
 - **An edit elsewhere no longer starts a slow step again.** A long loft or Boolean the edit doesn't touch carries on, where
   each quick edit stopped it and began another, and several copies could run at once and slow each other.
 - **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, an

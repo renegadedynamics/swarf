@@ -578,9 +578,9 @@ public sealed class ErrorsAsDataTests
         Node Shell(double thickness) => Node("op.shell", ("openings", Select("select.faces", rounded, ".GroupBy(Axis.Z).Last()")),
                                              ("thickness", Mm(thickness)), ("side", Choice("inside")));
 
-        // Walls thinner than the fillets are made.
+        // Walls thinner than the fillets Kerf makes, but leaves closed over, as the top's own edges are rounded: refused by where the wall ends.
         var thin = Shell(2);
-        Assert.True(Assert.IsType<PartValue>((await Run(box, rounded, thin))[thin.Id]).Part.IsValid);
+        Assert.Equal(Operations.Shells.Short, Assert.IsType<ErrorValue>((await Run(box, rounded, thin))[thin.Id]).Code);
 
         // Thicker, the rounded corners' inner walls pass their centres: Kerf finds the solid wrong, and from 0.13.0 says it as a
         // failed offset, as it is, where it said an invalid result.
