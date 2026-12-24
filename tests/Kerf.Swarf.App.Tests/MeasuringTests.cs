@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Topology;
@@ -400,6 +401,7 @@ public sealed class MeasuringTests
         Assert.Equal(["40 mm", "30 mm", "20 mm"], m.Readings[0].Figures.Select(f => f.Text));
         Assert.Equal("24000 mm³", Of(m, "Volume"));
         Assert.Equal("5200 mm²", Of(m, "Area")); // 2 × (1200 + 800 + 600)
+        Assert.Contains(HowSure.AddedUp, m.Sure);
         var inches = Measuring.Overall(new Box(50.8, 25.4, 12.7), Inch, "block");
         Assert.Equal("2 × 1 × 0.5 in", inches.Headline);
         Assert.Equal("1 in³", Of(inches, "Volume"));
@@ -416,6 +418,7 @@ public sealed class MeasuringTests
         Assert.Equal("40 × 30 × 20 mm", m.Headline);
         Assert.Equal("24000 mm³ (unconfirmed)", Of(m, "Volume"));
         Assert.Equal("5200 mm² (unconfirmed)", Of(m, "Area"));
+        Assert.DoesNotContain(HowSure.AddedUp, m.Sure); // it isn't so of these
         Assert.Contains(m.Warnings, w => w.StartsWith("Kerf couldn't confirm this volume to 1 part in 1,000,000", StringComparison.Ordinal));
         Assert.Contains(m.Warnings, w => w.StartsWith("Kerf couldn't confirm this area to 1 part in 1,000,000", StringComparison.Ordinal));
     }

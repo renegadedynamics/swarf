@@ -21,6 +21,10 @@ public sealed record Reading(string Label, IReadOnlyList<Figure> Figures, string
     /// beside it (C23).</summary>
     public bool Fault { get; init; }
 
+    /// <summary>Of a volume or an area measured: whether it is confirmed and warned of nowhere, so that how closely it is added up may be said of it;
+    /// null of any other reading.</summary>
+    public bool? Plain { get; init; }
+
     public Reading(string label, string figure, string? note = null) : this(label, [new Figure(figure)], note)
     {
     }
@@ -285,7 +289,8 @@ public static partial class Measuring
     // with Kerf's code; a distance's own are said already, with the figures. Measure is no node's work, so it is taken.
     private static Measurement WithKerfs(Taken<Measurement> taken, Settings settings)
     {
-        if (taken.Value.Readings.Any(r => r.Label is "Volume" or "Area"))
+        // Only of figures that are confirmed, and that Kerf warned nothing of as it measured.
+        if (taken.Warnings.Count == 0 && taken.Value.Readings.Any(r => r.Plain == true) && taken.Value.Readings.All(r => r.Plain != false))
         {
             taken = taken with { Value = taken.Value with { Sure = [.. taken.Value.Sure, Core.Operations.HowSure.AddedUp] } };
         }
@@ -376,14 +381,14 @@ public static partial class Measuring
             case Round r:
             {
                 var face = r.Shape.As<Face>();
-                return new Measurement($"{title}, a cylinder", [new("Diameter", L(2 * r.Radius)), new("Radius", L(r.Radius)), new("Area", Area(settings, face.Area))],
+                return new Measurement($"{title}, a cylinder", [new("Diameter", L(2 * r.Radius)), new("Radius", L(r.Radius)), new("Area", Area(settings, face.Area)) { Plain = true }],
                                        $"{Capital(r.Name)}: {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}");
             }
 
             case Flat f:
             {
                 var face = f.Shape.As<Face>();
-                var readings = new List<Reading> { new("Area", Area(settings, face.Area)) };
+                var readings = new List<Reading> { new("Area", Area(settings, face.Area)) { Plain = true } };
                 var outline = Outline(face, settings);
                 if (outline is not null)
                 {
@@ -403,7 +408,7 @@ public static partial class Measuring
                 }
 
                 var face = thing.Shape.As<Face>();
-                var readings = new List<Reading> { new("Area", Area(settings, face.Area)) };
+                var readings = new List<Reading> { new("Area", Area(settings, face.Area)) { Plain = true } };
                 if (face.GeometryKind == GeometryKind.Sphere && face.Radius is { } r)
                 {
                     readings.Insert(0, new Reading("Diameter", L(2 * r)));
@@ -917,7 +922,7 @@ public static partial class Measuring
         }
 
         var all = new Core.Operations.Volumes.Figure(solids.Sum(v => v.Value), solids.All(v => v.Confirmed)) { Unbounded = solids.Any(v => v.Unbounded) };
-        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "of the solids alone: a surface encloses nothing");
+        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "of the solids alone: a surface encloses nothing") { Plain = all.IsPlain };
     }
 
     // The volume of an assembly's parts, or of solids shown together with one: added up, so where two pass through each other it is counted twice.
@@ -925,7 +930,7 @@ public static partial class Measuring
     {
         var solids = parts.OfType<Part>().Select(Core.Operations.Volumes.Of).ToList();
         var all = new Core.Operations.Volumes.Figure(solids.Sum(v => v.Value), solids.All(v => v.Confirmed)) { Unbounded = solids.Any(v => v.Unbounded) };
-        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "its parts added up: where two pass through each other it is counted twice");
+        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "its parts added up: where two pass through each other it is counted twice") { Plain = all.IsPlain };
     }
 
     /// <summary>
@@ -967,7 +972,7 @@ public static partial class Measuring
         return new Reading("Volume", all.Said(Volume(settings, all.Value)),
                            $"{(all with { Value = solids }).Said(Volume(settings, solids))} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles" +
                            (turned.Count == 0 ? "" : $", Kerf having turned some round to face out ({string.Join("; ", turned)})") +
-                           (parts.Any(SurfaceValue.IsSurface) ? "; a surface encloses nothing" : ""));
+                           (parts.Any(SurfaceValue.IsSurface) ? "; a surface encloses nothing" : "")) { Plain = all.IsPlain };
     }
 
     /// <summary>
@@ -1005,7 +1010,7 @@ public static partial class Measuring
             {
                 // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
                 var volume = Core.Operations.Volumes.Of(part);
-                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))) { Fault = volume.Faulted });
+                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))) { Fault = volume.Faulted, Plain = volume.IsPlain });
             }
             else if (parts is not null)
             {
@@ -1029,7 +1034,7 @@ public static partial class Measuring
             // A figure not measured is said, as not measured and why, never left out (a fault offers Report a problem…).
             if (area.Value > 0 || area.Failed)
             {
-                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : SurfaceValue.IsSurface(shape) ? "of one side" : null) { Fault = area.Faulted });
+                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : SurfaceValue.IsSurface(shape) ? "of one side" : null) { Fault = area.Faulted, Plain = area.IsPlain });
             }
 
             if (!known)

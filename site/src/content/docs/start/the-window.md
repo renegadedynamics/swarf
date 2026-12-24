@@ -301,12 +301,12 @@ a part that is plainly right. Open it to be told which of these the shape is:
 - **Exact:** nothing in it was fitted or measured: a box, or a cylinder.
 - **Proved:** Kerf, the geometry library under Swarf, has shown that every edge lies on its faces, to the distance it gives.
 - **Measured, not proved:** looked at closely and found right, which isn't a proof. A Cut or a Join starts here.
-- **Not known:** Kerf doesn't say. That is no sign that anything is wrong. Fillets, lofts and imported files start here, and so does anything
-  made from a sketch you drew.
+- **Not known:** Kerf doesn't say. That by itself is no sign that anything is wrong. Fillets, lofts and imported files start here, and so does anything
+  made from a sketch you drew. Anything with an imported mesh in it stays here: its triangles are all there is of it.
 
 It names the steps that leave it so. **Check closely** has Kerf look at every edge again and prove what it can, which often turns *measured* into
 *proved*. It can take as long as the shape took to make; you can go on working, or **Stop** it. If it finds anything wrong, that is shown as a warning
-beside the figures. The answer is about the shape as it is modelled; what a printer makes of it is another matter.
+beside the figures. If a step has a warning of its own, the answer names it: read that first. The answer is about the shape as it is modelled; what a printer makes of it is another matter.
 
 ## Under the view
 

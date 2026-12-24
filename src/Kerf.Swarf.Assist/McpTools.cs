@@ -21,7 +21,7 @@ public static class McpTools
     public const string HowSureWords =
         "How sure a node's figures are (its volume, area, lengths, and distances measured on it), after a close check: exact, proved, measured but not proved, or not known, and which steps leave it so. " +
         "describe already says how sure Kerf was as it made the shape; this has Kerf look at every edge again and prove it where it can, which can take as long as the shape took to make (it gives up after two minutes). " +
-        "Not known is no sign that anything is wrong. Never tell the maker more than it says: measured isn't proved.";
+        "Not known by itself is no sign that anything is wrong; WRONG, or a warning it names, is: tell the maker that first. Never tell the maker more than it says: measured isn't proved.";
 
     /// <summary>What the print check tool does, for the MCP server and the chat panel alike.</summary>
     public const string PrintCheckWords =

@@ -83,7 +83,7 @@ public sealed class HowSureUiTests
         var ask = Find<Button>(view, "Property.howSure");
         Assert.Equal(Sure.Question, Assert.IsType<TextBlock>(ask.Content).Text);
         Assert.False(Showing(view, "Property.howSure.said")); // no class beside the figure: it asks nothing of the maker
-        Assert.All(Sure.Shapes(view.Store.State.ResultOf(node.Id)), s => Assert.Null(CloseChecks.Found(s))); // and nothing worked out
+        Assert.All(Sure.Figured(view.Store.State, node.Id).Shapes, s => Assert.Null(CloseChecks.Found(s))); // and nothing worked out
 
         await Click(window, view, "Property.howSure");
         Assert.StartsWith("Measured, not proved: Kerf measured the shape closely as it was made, in drilled,", Find<TextBlock>(view, "Property.howSure.said").Text, StringComparison.Ordinal);
@@ -108,7 +108,7 @@ public sealed class HowSureUiTests
     {
         var (window, view, _) = Open();
         var node = await Show(window, view, "drilled");
-        var shape = Assert.Single(Sure.Shapes(view.Store.State.ResultOf(node.Id)));
+        var shape = Assert.Single(Sure.Figured(view.Store.State, node.Id).Shapes);
         CloseChecks.Keep(shape, new Checked(shape.Assurance,
             [Diagnostic.Warning(ModelingDiagnostics.AssuranceUnderstated, "Kerf's words.").WithValue("stated", 0.001).WithValue("found", 0.5)]));
         view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes.Single(n => n.Name == "plate").Id));

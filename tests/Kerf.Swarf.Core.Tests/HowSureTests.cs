@@ -1,6 +1,8 @@
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
 using Xunit;
 
 namespace Kerf.Swarf.Core.Tests;
@@ -164,5 +166,81 @@ public sealed class HowSureTests
         var drilled = Drilled();
         CloseChecks.Check(drilled, Token);
         Assert.InRange(Math.Abs((drilled.Volume / (1000 - (Math.PI * 4 * 10))) - 1), 0, 1e-6);
+    }
+
+    // A kind of value nobody has told HowSure of.
+    private sealed record Unheard : Value
+    {
+        public override ValueKind Kind => ValueKind.Any;
+        public override string Summary => "unheard of";
+    }
+
+    private static ListValue List(params Value[] items) => new(items.ToSchematiqList());
+
+    private static PartValue Box() => new(new Box(10, 10, 10));
+
+    [Fact]
+    public void A_value_Swarf_has_not_been_told_of_is_never_passed_over()
+    {
+        foreach (Value odd in new Value[] { new Unheard(), new ErrorValue("swarf.x", "It failed."), new OffValue(new NodeId("a"), new Unheard()) })
+        {
+            var sure = HowSure.Of(Figured.Of(List(Box(), odd)))!;
+            Assert.Equal(Sureness.NotKnown, sure.Class);
+            Assert.StartsWith("Not known: it holds ", sure.Said(), StringComparison.Ordinal);
+            Assert.DoesNotContain("no sign that anything is wrong", sure.Said(), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(Sureness.NotKnown, HowSure.Of(Figured.Of((Value?)null))!.Class);
+    }
+
+    [Fact]
+    public void Every_kind_of_value_there_is_has_been_decided_on()
+    {
+        // One added must be put where it belongs in Figured.Of, and then here: until it is, whatever holds it is said to be not known.
+        string[] decided =
+        [
+            nameof(PartValue), nameof(SketchValue), nameof(SurfaceValue), nameof(CurveValue), nameof(MeshValue), nameof(AssemblyValue), nameof(PlacedValue), nameof(ListValue),
+            nameof(GroupValue), nameof(OffValue), nameof(NumberValue), nameof(BooleanValue), nameof(TextValue), nameof(ChoiceValue), nameof(VectorValue), nameof(PlaneValue),
+            nameof(AxisValue), nameof(EdgesValue), nameof(FacesValue), nameof(PlacesValue), nameof(FileValue), nameof(PictureValue), nameof(JointValue), nameof(JointFrameValue),
+            nameof(ErrorValue), "SolvedSketch", // the evaluator's own, in a sketch as it is worked out: never a node's result, so left as unknown
+        ];
+        Assert.Equal(decided.Order(StringComparer.Ordinal), typeof(Value).Assembly.GetTypes().Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(Value))).Select(t => t.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Off_it_is_what_it_hands_on_and_nothing_where_it_hands_nothing_on()
+    {
+        var box = new Box(10, 10, 10);
+        var rounded = Kerf.Modeling.Operations.Fillet(box, box.Edges().Take(1), 2).Value;
+        var off = new NodeId("off");
+        Assert.Equal(Sureness.Exact, HowSure.Of(Figured.Of(new OffValue(off, new PartValue(box))))!.Class);
+        Assert.Equal(Sureness.NotKnown, HowSure.Of(Figured.Of(List(Box(), new OffValue(off, new PartValue(rounded)))))!.Class);
+        Assert.Null(HowSure.Of(Figured.Of(new OffValue(off, null))));
+        Assert.Equal(Sureness.Exact, HowSure.Of(Figured.Of(List(Box(), new OffValue(off, null), new NumberValue(3, Dimension.None))))!.Class);
+    }
+
+    [Fact]
+    public void Shapes_put_together_to_be_shown_are_as_sure_as_they_are()
+    {
+        var (one, other) = (new Box(10, 10, 10), new Box(5, 5, 5));
+        var shown = Figured.Noted(new Part([one.Shape, other.Shape]), [Figured.Of(one), Figured.Of(other)]);
+        Assert.Equal(Sureness.Exact, HowSure.Of(Figured.Of(shown))!.Class);
+        Assert.NotEqual(Sureness.Exact, HowSure.Of(Figured.Of(new Part([one.Shape, other.Shape])))!.Class); // what Kerf says of one nobody noted
+    }
+
+    [Fact]
+    public void Nothing_reassuring_is_said_beside_a_fault_or_a_warning()
+    {
+        const string reassurance = "no sign that anything is wrong";
+        var box = new Box(10, 10, 10);
+        var rounded = Kerf.Modeling.Operations.Fillet(box, box.Edges().Take(1), 2).Value;
+        Assert.Contains(reassurance, Of(rounded).Said(["fillet1"]), StringComparison.Ordinal);
+        var warned = Of(rounded).Said(["fillet1"], ["sweep1"]);
+        Assert.DoesNotContain(reassurance, warned, StringComparison.Ordinal);
+        Assert.EndsWith("There is a warning on sweep1: read it before trusting any figure.", warned, StringComparison.Ordinal);
+        Assert.EndsWith("There are warnings on a, b and c: read them before trusting any figure.", Of(box).Said(null, ["a", "b", "c"]), StringComparison.Ordinal); // whatever its class
+
+        CloseChecks.Keep(rounded, new Checked(rounded.Assurance, [Diagnostic.Warning(ModelingDiagnostics.AssuranceInvalid, "Kerf's words.")]));
+        Assert.Equal("Not to be trusted: a close check found a fault in it.", Of(rounded).Said(["fillet1"]));
     }
 }

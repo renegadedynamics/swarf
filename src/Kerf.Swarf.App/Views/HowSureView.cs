@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
@@ -23,8 +24,9 @@ public sealed class HowSureView : UserControl
     private readonly StackPanel _said = new() { Spacing = Tokens.SpaceXs };
     private readonly Button _ask;
     private bool _open;
-    private IReadOnlyList<ModelShape> _shapes = [];
+    private Figured _of = Figured.Nothing;
     private Func<Sureness, IReadOnlyList<string>> _because = _ => [];
+    private IReadOnlyList<string> _warned = [];
     private IReadOnlyList<string> _more = [];
 
     /// <param name="store">The app's state: a check that lands is posted to it, and drawn again.</param>
@@ -57,20 +59,31 @@ public sealed class HowSureView : UserControl
         };
     }
 
-    /// <summary>Says how sure these shapes are; none hides it. It stays open or closed as the maker left it.</summary>
-    /// <param name="shapes">The shapes the figures are of.</param>
+    /// <summary>Says how sure a node's figures are; none hides it. It stays open or closed as the maker left it.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="of">What the figures are read from.</param>
+    /// <param name="more">What else there is to say of the figures, a sentence each.</param>
+    public void Of(NodeId node, Figured of, IReadOnlyList<string>? more = null)
+    {
+        var s = _store.State;
+        Of(of, least => Sure.Because(s, node, least), more, Sure.Warned(s, node));
+    }
+
+    /// <summary>The same, given what is said of the steps.</summary>
+    /// <param name="of">What the figures are read from.</param>
     /// <param name="because">The names of the steps that leave them no surer than a class.</param>
     /// <param name="more">What else there is to say of the figures, a sentence each.</param>
-    public void Of(IReadOnlyList<ModelShape> shapes, Func<Sureness, IReadOnlyList<string>> because, IReadOnlyList<string>? more = null)
+    /// <param name="warned">The names of the steps with a warning.</param>
+    public void Of(Figured of, Func<Sureness, IReadOnlyList<string>> because, IReadOnlyList<string>? more = null, IReadOnlyList<string>? warned = null)
     {
-        (_shapes, _because, _more) = (shapes, because, more ?? []);
+        (_of, _because, _more, _warned) = (of, because, more ?? [], warned ?? []);
         Build();
     }
 
     private void Build()
     {
         _said.Children.Clear();
-        var sure = HowSure.Of(_shapes);
+        var sure = HowSure.Of(_of);
         IsVisible = sure is not null;
         if (sure is null)
         {
@@ -88,24 +101,24 @@ public sealed class HowSureView : UserControl
             return;
         }
 
-        _said.Children.Add(Words(InWords.In(sure.Said(_because(sure.Class)), settings), Tokens.Text, "said"));
+        _said.Children.Add(Words(InWords.In(sure.Said(_because((sure.Rest ?? sure).Class), _warned), settings), Tokens.Text, "said"));
         foreach (var more in _more)
         {
             _said.Children.Add(Words(more, Tokens.Muted, "more"));
         }
 
         // An exact shape has nothing a check could add; nor has one already checked.
-        if (sure.Closely || sure.Class == Sureness.Exact)
+        if (!sure.CanCheck)
         {
             return;
         }
 
-        if (_shapes.Any(CloseChecks.Running))
+        if (_of.Shapes.Any(CloseChecks.Running))
         {
             _said.Children.Add(new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
-                Children = { Words("Checking closely…", Tokens.Muted, "checking"), Small("Stop", "stop", () => CloseChecks.Stop(_shapes)) },
+                Children = { Words("Checking closely…", Tokens.Muted, "checking"), Small("Stop", "stop", () => CloseChecks.Stop(_of.Shapes)) },
             });
         }
         else if (!_store.ChecksClosely)
@@ -116,7 +129,7 @@ public sealed class HowSureView : UserControl
         {
             var check = Small("Check closely", "check", () =>
             {
-                CloseChecks.Ask(_shapes);
+                CloseChecks.Ask(_of.Shapes);
                 Build();
             });
             ToolTip.SetTip(check, "Kerf looks at every edge again, and proves it where it can. It can take as long as the shape took to make; you can go on working, or stop it.");

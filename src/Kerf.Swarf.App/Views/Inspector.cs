@@ -1266,7 +1266,7 @@ public sealed partial class Inspector : UserControl
         var volume = assembly.AddedUp(Core.Operations.Volumes.Shown, out var without);
         _properties.Children.Add(Property("Volume", without is not null ? $"not given: {without}"
                                                     : volume is not { } figure ? "working…" : $"{figure.Said(S.Graph.Settings.Volume(figure.Value))}, its parts added up"));
-        AddHowSure(node, assembly);
+        AddHowSure(node, assembly, addedUp: without is null && volume is { IsPlain: true });
         var box = assembly.Box;
         _properties.Children.Add(Property("Size", box.Known is { } b ? S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(box, S.Graph.Settings)
                                                   : $"unknown: {box.Said}"));
@@ -1291,9 +1291,9 @@ public sealed partial class Inspector : UserControl
     }
 
     // How sure the figures just shown are, asked under them.
-    private void AddHowSure(Node node, Value value)
+    private void AddHowSure(Node node, Value value, bool addedUp = false)
     {
-        _howSure.Of(Sure.Shapes(value), least => Sure.Because(S, node.Id, least), value is PartValue or AssemblyValue ? [HowSure.AddedUp] : null);
+        _howSure.Of(node.Id, Figured.Of(value), addedUp ? [HowSure.AddedUp] : null);
         _properties.Children.Add(_howSure);
     }
 
@@ -1327,7 +1327,8 @@ public sealed partial class Inspector : UserControl
             _properties.Children.Add(warned);
         }
 
-        AddHowSure(node, value);
+        // Of a figure that isn't confirmed, or that Kerf warned of, how closely it is added up isn't so.
+        AddHowSure(node, value, addedUp: said.Count == 0 && shownVolume is { IsPlain: true } && area is { IsPlain: true });
 
         // A box Kerf can't bound (the whole space, or a tight box that fell back to a coarser one) is no size: said, with
         // Kerf's reason where it gave one, never shown as a figure. The node's warning reads the loose box alone, so a part

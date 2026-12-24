@@ -165,4 +165,158 @@ public sealed class HowSureToolTests : IDisposable
         var said = await Program.Run(["how-sure", path, "amount"], Data);
         Assert.Contains("has no solid, sketch, surface or curve to check", said, StringComparison.Ordinal);
     }
+
+    private static NodeReference To(Node node) => new(node.Id);
+
+    private static Argument Mm(double x) => new Literal(new Core.Values.NumberValue(x, Core.Values.Dimension.Length));
+
+    private static Node New(string operation, string name, params (string, Argument)[] arguments) =>
+        Node.Create(operation, Registry.Default.Find(operation)!.Version, arguments).WithName(name);
+
+    private static Node Box(string name) => New("part.box", name, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
+
+    private static Node Moved(string name, Node shape, double by, bool off = false) =>
+        New("op.move", name, ("shape", To(shape)), ("by", Literals.Vector(by, 0, 0))) with { Suppressed = off };
+
+    private static Node Rounded(string name, Node of, bool off = false) =>
+        New("op.fillet", name, ("edges", new Selector(Core.Selection.Selects.Edges, To(of), Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1))) with { Suppressed = off };
+
+    private static Node Listed(string name, params Node[] items) => New("value.list", name).WithBlocks(Block.Of("items", items));
+
+    // A mesh from a file, as the maker imports one.
+    private static async Task<Node> Scan() =>
+        GraphFile.Read(await System.IO.File.ReadAllBytesAsync(Path.Combine(Files, "imports", "stl-box-made-a-solid.swarf"), Token)).Nodes[0].WithName("scan");
+
+    private static string Files
+    {
+        get
+        {
+            var folder = AppContext.BaseDirectory;
+            while (!Directory.Exists(Path.Combine(folder, "tests", "files", "4")))
+            {
+                folder = Path.GetDirectoryName(folder) ?? throw new DirectoryNotFoundException("tests/files/4");
+            }
+
+            return Path.Combine(folder, "tests", "files", "4");
+        }
+    }
+
+    private static async Task<AppState> Worked(Graph graph) =>
+        Commands.WithResults(AppState.Empty with { Graph = graph }, graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
+
+    private static AssistantTools Tools(Graph graph) => new(new FileWorkspace(graph));
+
+    [Fact]
+    public async Task A_suppressed_item_of_a_list_is_as_unproved_as_what_it_hands_on()
+    {
+        var box = Box("box");
+        var rounded = Rounded("rounded", box);
+        var list = Listed("both", Moved("beside", box, 50), Moved("off", rounded, 100, off: true));
+        var s = await Worked(Graph.Of(box, rounded, list));
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(s, ShapeFormat.Step, list.Id, cancellationToken: Token, proof: Proof.Required));
+        Assert.Equal("swarf.export-not-proved", refused.Code);
+        Assert.Contains("rounded", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(Exports.Write(s, ShapeFormat.Step, list.Id, cancellationToken: Token, proof: Proof.Said).Warnings, n => n.Code == "swarf.export-not-proved");
+    }
+
+    [Fact]
+    public async Task So_is_a_suppressed_step_handing_on_a_mesh()
+    {
+        var (scan, box) = (await Scan(), Box("box"));
+        var list = Listed("both", Moved("beside", box, 200), Moved("off", scan, 100, off: true));
+        var s = await Worked(Graph.Of(scan, box, list));
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(s, ShapeFormat.ThreeMf, list.Id, cancellationToken: Token, proof: Proof.Required));
+        Assert.Equal("swarf.export-not-proved", refused.Code);
+        Assert.Contains("an imported mesh", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_model_that_ends_in_a_suppressed_step_is_what_that_hands_on()
+    {
+        var box = Box("box");
+        var graph = Graph.Of(box, Rounded("rounded", box, off: true));
+        var s = await Worked(graph);
+        var written = Exports.Write(s, ShapeFormat.Step, cancellationToken: Token, proof: Proof.Required);
+        Assert.Contains("Exact:", Assert.Single(written.Noted, n => n.Code == "swarf.export-proved").Message, StringComparison.Ordinal);
+        Assert.Equal("rounded: Exact: nothing in the shape was fitted or measured.", await Tools(graph).HowSure("rounded", Token));
+        Assert.Contains("How sure: Exact:", await Tools(graph).Describe("rounded", Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Figures_with_an_imported_mesh_among_them_are_never_exact_and_every_place_says_so()
+    {
+        var (scan, box) = (await Scan(), Box("block"));
+        Node Part(string name, Node shape, double x) => New("asm.part", name, ("shape", To(shape)), ("offset", Literals.Vector(x, 0, 0)));
+        var whole = New("asm.assembly", "whole").WithBlocks(Block.Of("nodes", [Part("a", scan, 0), Part("b", box, 200)]));
+        var graph = Graph.Of(scan, box, whole);
+        var s = await Worked(graph);
+        const string said = "Not known: it holds an imported mesh, whose triangles are all there is of it. Of the rest: Exact: nothing in the shape was fitted or measured.";
+        // The file's mesh has a warning of its own too, which is said after.
+        Assert.Equal($"{said} There is a warning on scan: read it before trusting any figure.", Sure.Said(s, whole.Id));
+        Assert.Contains(said, await Tools(graph).Describe("whole", Token), StringComparison.Ordinal);
+        Assert.Contains(said, await Tools(graph).HowSure("whole", Token), StringComparison.Ordinal);
+        Assert.Equal(said, HowSure.Of(Sure.Figured(s, whole.Id, Shown.WholeOf(s, whole.Id)!.Shape))!.Said()); // Measure, of what the view shows
+        Assert.Contains(said, Assert.Throws<ShapeExportException>(() => Exports.Write(s, ShapeFormat.ThreeMf, whole.Id, cancellationToken: Token, proof: Proof.Required)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_is_measured_on_several_shapes_shown_together_is_as_sure_as_the_node_is()
+    {
+        var box = Box("box");
+        var list = Listed("boxes", Moved("one", box, 50), Moved("two", box, 100));
+        var s = await Worked(Graph.Of(box, list));
+        Assert.Equal(Sureness.Exact, Sure.Of(s, list.Id)!.Class);
+        Assert.Equal(Sureness.Exact, HowSure.Of(Sure.Figured(s, list.Id, Shown.WholeOf(s, list.Id)!.Shape))!.Class);
+    }
+
+    [Fact]
+    public async Task A_warning_on_a_step_is_named_and_one_on_a_step_that_no_longer_feeds_it_is_not()
+    {
+        // The fillet's selection remembers nothing, which its node warns of.
+        var box = Box("box");
+        var rounded = Rounded("rounded", box);
+        var last = Moved("last", rounded, 5);
+        var s = await Worked(Graph.Of(box, rounded, last));
+        Assert.NotEmpty(s.ResultOf(rounded.Id)!.Warnings);
+        Assert.Equal(["rounded"], Sure.Warned(s, last.Id));
+        var said = Sure.Said(s, last.Id)!;
+        Assert.DoesNotContain("no sign that anything is wrong", said, StringComparison.Ordinal);
+        Assert.Contains("There is a warning on rounded", said, StringComparison.Ordinal);
+
+        // The tool of a cut that is off is no part of what it hands on.
+        var cut = New("op.cut", "cut", ("target", To(box)), ("tool", To(rounded))) with { Suppressed = true };
+        var after = Moved("after", cut, 5);
+        s = await Worked(Graph.Of(box, rounded, cut, after));
+        Assert.Empty(Sure.Warned(s, cut.Id));
+        Assert.Empty(Sure.Warned(s, after.Id));
+        Assert.Equal(Sureness.Exact, Sure.Of(s, after.Id)!.Class);
+    }
+
+    [Fact]
+    public async Task The_command_line_exits_with_a_code_for_what_a_check_finds()
+    {
+        var path = await Model();
+        Assert.Equal(0, (await Program.RunToEnd(["how-sure", path, "drilled"], Data)).Exit);
+        await Program.Run(["add", path, "op.fillet", "edges=edges(@drilled: .ParallelTo(Axis.Z))", "radius=900 mm", "--name", "failing"], Data);
+        var (failed, none) = await Program.RunToEnd(["how-sure", path, "failing"], Data);
+        Assert.Equal(Program.NoAnswer, none);
+        Assert.Contains("it failed", failed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_check_that_finds_a_fault_or_gives_no_answer_is_told_apart_from_one_that_answers()
+    {
+        var box = Box("box");
+        var workspace = new FileWorkspace(Graph.Of(box));
+        var tools = new AssistantTools(workspace);
+        Assert.Equal(CheckedAs.Answered, (await tools.SureOf("box", Token)).Came);
+        var shape = Assert.Single(Sure.Figured(workspace.State, box.Id).Shapes);
+        CloseChecks.Keep(shape, new Checked(shape.Assurance, [Kerf.Diagnostic.Warning(Kerf.Modeling.ModelingDiagnostics.AssuranceInvalid, "Kerf's words.")]));
+        var (said, came) = await tools.SureOf("box", Token);
+        Assert.Equal(CheckedAs.Wrong, came);
+        Assert.Contains("WRONG:", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("no sign that anything is wrong", said, StringComparison.Ordinal);
+        CloseChecks.Keep(shape, new Checked(null, [], "Kerf: it couldn't."));
+        Assert.Equal(CheckedAs.NotFinished, (await tools.SureOf("box", Token)).Came);
+    }
 }

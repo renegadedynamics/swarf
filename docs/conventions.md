@@ -5658,16 +5658,23 @@ classes every shape it makes. Beside a volume, an area, a length or a distance (
 - **Opened, it says Kerf's class and never a surer one** (`HowSure`): *exact*, *proved*, *measured, not proved*, or *not known*, the least sure of
   the shapes the figure is read from, and which steps leave it so, by name (`Sure.Because`). Kerf's "unverified" is said as *not known*, with
   "that is no sign that anything is wrong": it is neither sure nor wrong. A class a later Kerf adds is not known until Swarf learns it.
+- **One place says what a figure is read from** (`Figured`), and the inspector, Measure, Check fit, an export and the assistants all ask it, of the node's result. A
+  step that is off is what it hands on. An imported mesh among the shapes makes the whole *not known*, as its triangles are all there is of it, and the rest is said after.
+  **A kind of value it hasn't been told of is not known too, never passed over,** so an export that requires proof refuses it. Shapes put together only to be shown are as sure
+  as they are apart.
+- **Nothing reassuring is said beside a fault or a warning.** Where a close check found a fault it says "Not to be trusted"; where any step the shape is made from has a warning,
+  of whatever kind, that step is named, to be read first, whatever the class. Swarf doesn't judge which warnings bear on the shape: one judged wrongly would reassure.
 - **What Kerf said as it made the shape costs nothing, and is what is shown first.** **Check closely** asks for more (Kerf's `Verify`, about as
   much work as making the shape): only when asked, one shape at a time, never on the UI thread, with **Stop**; what it found is kept with
   the shape and never in the document (`CloseChecks`). Where Swarf has one thread (the browser without threads) it isn't offered, and that is said.
 - **What a close check finds wrong is said at once,** as a warning beside the figures, opened or not: a part further off than Kerf made it to
   be, or a shape that isn't valid.
-- **A volume or an area says what else it is:** added up over the faces, to about a millionth. A nearest distance says it is proved, and to
+- **A volume or an area says what else it is:** added up over the faces, to about a millionth; but not where it is marked unconfirmed, or Kerf warned in measuring it. A nearest distance says it is proved, and to
   what, only where Kerf proved it (C32's rule); one found and not proved already says so in its figure.
 - **Not counted as a warning,** never in the problems list, and nothing of it is in the file.
 - **An assistant is told it with the figures** (`describe`, `fit_check`), and has Kerf look closely by `how_sure` (`swarf how-sure FILE NODE`),
-  given up after two minutes and then said not to have finished.
+  given up after two minutes and then said not to have finished. At the command line it exits with 2 where the check finds a fault, and 3 where it gives no answer (given up,
+  not able to look, or a node that failed); 0 is any answer, and 1 a command that couldn't be done.
 
 **C26. Every control has a true name for assistive technology.** *Settled* by use (owner, 6 December 2026; *proposed* 21 November 2026, fixing the known fault
 "Controls have no names for assistive technology"; *changed* the same day after its review, below). A maker using a

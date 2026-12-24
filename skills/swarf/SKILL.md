@@ -28,7 +28,8 @@ wrong in words, and keeps the file one Swarf will open.
 
 7. When the maker asks how far a figure can be trusted: `describe` says how sure Kerf is of the shape (exact, proved, measured but not
    proved, not known), and `swarf how-sure FILE NODE` has it look closely and prove what it can. `swarf export … --proof require` writes a file only
-   if the model is proved. Say no more than it says: measured isn't proved, and not known isn't wrong.
+   if the model is proved. Say no more than it says: measured isn't proved, and not known by itself isn't wrong. WRONG, or a warning it names, comes
+   first. `how-sure` exits with 2 where the check finds a fault, and 3 where it gives no answer.
 
 An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right node).
 Each gives its code in brackets, then `Try:` (what to do), `Where:` (the edges or faces by their number, as

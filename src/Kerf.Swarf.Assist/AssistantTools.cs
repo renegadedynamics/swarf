@@ -12,6 +12,19 @@ using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.Assist;
 
+/// <summary>How a close check asked for came out (<see cref="AssistantTools.SureOf"/>).</summary>
+public enum CheckedAs
+{
+    /// <summary>It answered, however sure the answer is.</summary>
+    Answered,
+
+    /// <summary>It found something wrong.</summary>
+    Wrong,
+
+    /// <summary>It gave no answer: given up, not able to look, or nothing worked out to look at.</summary>
+    NotFinished,
+}
+
 /// <summary>
 /// The assistant tools (C21, docs/assistants.md): reading a graph, editing it through the app's own commands, checking
 /// it and drawing it, all as text an assistant reads. Every edit is one command (so one undo step), marks the nodes it
@@ -738,15 +751,27 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// How sure a node's figures are, once Kerf has checked its shapes closely (<see cref="CloseChecks"/>): what "How sure?" says in the app after Check
     /// closely. Given up after two minutes, and then said not to have finished, with what was known before.
     /// </summary>
-    public async Task<string> HowSure(string node, CancellationToken cancellationToken = default)
+    public async Task<string> HowSure(string node, CancellationToken cancellationToken = default) => (await SureOf(node, cancellationToken).ConfigureAwait(false)).Said;
+
+    /// <summary>What <see cref="HowSure"/> says, and how the check came out, for a script to go by (<c>swarf how-sure</c>'s exit code).</summary>
+    public async Task<(string Said, CheckedAs Came)> SureOf(string node, CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
         var id = Addresses.Find(Graph, node);
         var s = workspace.State;
-        var shapes = Sure.Shapes(s.ResultOf(id));
-        if (shapes.Count == 0)
+        var name = Telling.Name(Graph, id);
+        switch (OffValue.Shown(s.ResultOf(id)))
         {
-            return $"{Telling.Name(Graph, id)} has no solid, sketch, surface or curve to check: {(Sure.HoldsMesh(s.ResultOf(id)) ? "a mesh's figures are its triangles' own" : "it gives no shape")}.";
+            case ErrorValue:
+                return ($"{name} has no figures to be sure of: it failed. check says why.", CheckedAs.NotFinished);
+            case null when s.ResultOf(id) is not OffValue:
+                return ($"{name} has no figures to be sure of yet: it isn't worked out.", CheckedAs.NotFinished);
+        }
+
+        var figured = Sure.Figured(s, id);
+        if (figured.IsNothing)
+        {
+            return ($"{name} has no solid, sketch, surface or curve to check: it gives no shape.", CheckedAs.Answered);
         }
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -756,7 +781,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             await Task.Run(() =>
             {
-                foreach (var shape in shapes)
+                foreach (var shape in figured.Shapes)
                 {
                     CloseChecks.Check(shape, limit.Token);
                 }
@@ -767,7 +792,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             unfinished = $"Not finished: the close check was given up after {LongestCheck.TotalMinutes:0} minutes, so this is what Kerf said as it made the shape. ";
         }
 
-        return $"{Telling.Name(Graph, id)}: {unfinished}{Sure.Said(s, id)}";
+        var sure = Sure.Of(s, id)!;
+        // A fault found counts before a check that didn't finish: what is wrong is known already.
+        return ($"{name}: {unfinished}{Sure.Said(s, id)}",
+                sure.Wrong.Count > 0 ? CheckedAs.Wrong : unfinished.Length > 0 || sure.Failed is not null ? CheckedAs.NotFinished : CheckedAs.Answered);
     }
 
     /// <summary>

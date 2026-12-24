@@ -306,7 +306,7 @@ public sealed class FitPanel : UserControl
         // Of the solids the pairs were measured on: only while the model is still what was checked.
         if (!Stale && report.Pairs.Count > 0 && ReferenceEquals(report.Graph, _store.State.Graph))
         {
-            _howSure.Of(Sure.Shapes(_store.State.ResultOf(report.Node)), least => Sure.Because(_store.State, report.Node, least));
+            _howSure.Of(report.Node, Sure.Figured(_store.State, report.Node));
             _body.Children.Add(_howSure);
         }
 

@@ -22,6 +22,69 @@ public enum Sureness
     NotKnown,
 }
 
+/// <summary>
+/// What a value's figures are read from: the one walk over a value that every place asks (<see cref="HowSure.Of(Figured)"/>), so an inspector, a
+/// measurement, an export and an assistant can't see different things in it. A kind of value it doesn't know is never passed over: it is
+/// <see cref="Unread"/>, and nothing holding one is said to be sure.
+/// </summary>
+/// <param name="Shapes">The shapes Kerf can say something of: a solid, a sketch, a surface or a curve; an assembly's, a list's and a group's each.</param>
+/// <param name="Meshes">How many imported meshes are among them, of which Kerf has nothing to say: a mesh's triangles are all there is of it.</param>
+/// <param name="Unread">What couldn't be read, in words ("a step that failed").</param>
+public sealed record Figured(IReadOnlyList<ModelShape> Shapes, int Meshes, IReadOnlyList<string> Unread)
+{
+    /// <summary>Of something with no figure of a shape: a number, a plane, a step that is off and hands nothing on.</summary>
+    public static Figured Nothing { get; } = new([], 0, []);
+
+    /// <summary>Whether there is nothing here to be sure or unsure of.</summary>
+    public bool IsNothing => Shapes.Count == 0 && Meshes == 0 && Unread.Count == 0;
+
+    /// <summary>What a value's figures are read from, whatever holds it.</summary>
+    public static Figured Of(Value? value) => value switch
+    {
+        PartValue part => Of(part.Part),
+        SketchValue sketch => sketch.Sketch.Edges().Count > 0 ? new([sketch.Sketch], 0, []) : Nothing,
+        SurfaceValue surface => new([surface.Shown], 0, []),
+        CurveValue curve => new([.. curve.Segments], 0, []),
+        MeshValue => new([], 1, []),
+        AssemblyValue assembly => Together(assembly.Every.Select(p => Of(p.Part.Placed.Shape))),
+        PlacedValue placed => Of(placed.Shape),
+        ListValue list => Together(list.Items.Select(Of)),
+        GroupValue group => group.Shape is { } shape ? Of(shape) : Nothing,
+        // Off, it is what it hands on: a list keeps it as it is, and shows and exports what is in it.
+        OffValue off => off.Passed is { } passed ? Of(passed) : Nothing,
+        // None of these has a figure of a shape's. Named one by one, so that a kind of value added later isn't taken for one of them.
+        NumberValue or BooleanValue or TextValue or ChoiceValue or VectorValue or PlaneValue or AxisValue or SelectionValue or FileValue or PictureValue or
+            JointValue or JointFrameValue => Nothing,
+        ErrorValue => new([], 0, ["a step that failed"]),
+        null => new([], 0, ["a step not worked out yet"]),
+        _ => new([], 0, [$"something Swarf can't tell of ({value.Kind})"]),
+    };
+
+    /// <summary>What a shape's figures are read from: itself, or each of those shown together, a mesh told from the rest.</summary>
+    public static Figured Of(ModelShape shape) =>
+        MeshValue.IsMesh(shape) ? new([], 1, [])
+        : Made.TryGetValue(shape, out var of) ? of
+        : shape is Assembly { Children.Count: > 0 } together && !SurfaceValue.IsSurface(shape) ? Together(together.Children.Select(Of))
+        : new([shape], 0, []);
+
+    /// <summary>Several as one.</summary>
+    public static Figured Together(IEnumerable<Figured> several)
+    {
+        var all = several.ToList();
+        return new([.. all.SelectMany(f => f.Shapes)], all.Sum(f => f.Meshes), [.. all.SelectMany(f => f.Unread).Distinct(StringComparer.Ordinal)]);
+    }
+
+    // Shapes put together only to be shown and measured, and what of: Kerf has nothing to say of such a one, and what it is of may be exact.
+    private static readonly ConditionalWeakTable<ModelShape, Figured> Made = [];
+
+    /// <summary>Notes what a shape put together to be shown is of, so that what is measured on it is as sure as they are.</summary>
+    public static T Noted<T>(T shown, IEnumerable<Figured> of) where T : ModelShape
+    {
+        Made.AddOrUpdate(shown, Together(of));
+        return shown;
+    }
+}
+
 /// <summary>What a close check of one shape came to: Kerf's audit of it, or why there is none.</summary>
 /// <param name="Assurance">What Kerf found, or null where it couldn't look.</param>
 /// <param name="Warnings">What it warned of as it looked.</param>
@@ -46,6 +109,16 @@ public sealed record HowSure(Sureness Class, bool Closely)
 
     /// <summary>Why a close check gave no answer, where it gave none.</summary>
     public string? Failed { get; private init; }
+
+    /// <summary>How sure the shapes are by themselves, where there is something among them that can't be known (<see cref="Figured.Meshes"/>,
+    /// <see cref="Figured.Unread"/>); null where there is nothing of the sort, or nothing else.</summary>
+    public HowSure? Rest { get; private init; }
+
+    /// <summary>Whether a close check could say more: not of what is exact, nor of what has been checked, nor where there is no shape to check.</summary>
+    public bool CanCheck => Unknowable.Length == 0 ? !Closely && Class != Sureness.Exact : Rest?.CanCheck == true;
+
+    // What there is among them that can't be known, in words; empty where there is nothing of the sort.
+    private string Unknowable { get; init; } = "";
 
     // Of the edges looked at closely: how many, how many proved, and the furthest any is from its faces, by proof or by measure.
     private int Edges { get; init; }
@@ -72,6 +145,25 @@ public sealed record HowSure(Sureness Class, bool Closely)
         AssuranceClass.Measured => Sureness.Measured,
         _ => Sureness.NotKnown,
     };
+
+    /// <summary>How sure what a value's figures are read from is: its shapes, the least sure of them; and never better than not known where there is
+    /// an imported mesh or something that can't be read among them. Null where it has no figure of a shape's.</summary>
+    public static HowSure? Of(Figured figured)
+    {
+        var shapes = Of(figured.Shapes);
+        if (figured.Meshes == 0 && figured.Unread.Count == 0)
+        {
+            return shapes;
+        }
+
+        const string triangles = "whose triangles are all there is of";
+        string[] held = [.. figured.Unread, .. figured.Meshes == 0 ? (string[])[] : [figured.Meshes == 1 ? $"an imported mesh, {triangles} it" : $"{figured.Meshes} imported meshes, {triangles} them"]];
+        return new HowSure(Sureness.NotKnown, shapes?.Closely ?? false)
+        {
+            Unknowable = $"{(shapes is null && figured.Meshes < 2 && held.Length == 1 ? "it is" : "it holds")} {string.Join(", and ", held)}.",
+            Rest = shapes, Wrong = shapes?.Wrong ?? [], Failed = shapes?.Failed,
+        };
+    }
 
     /// <summary>How sure Kerf is of some shapes together, by what is known now: what the close check of each found, where it has had one, else what Kerf
     /// stated as it was made. The least sure of them is what is said. Null of no shapes.</summary>
@@ -130,8 +222,26 @@ public sealed record HowSure(Sureness Class, bool Closely)
     /// The class and what it means, in a sentence or two, for a maker who asked, its lengths carried (<see cref="InWords"/>).
     /// </summary>
     /// <param name="because">The names of the steps that leave it no surer than it is, where they are known.</param>
-    public string Said(IReadOnlyList<string>? because = null)
+    /// <param name="warned">The names of the steps it is made from that have a warning: it is never said beside them that nothing seems wrong.</param>
+    public string Said(IReadOnlyList<string>? because = null, IReadOnlyList<string>? warned = null)
     {
+        var doubt = warned is not { Count: > 0 } ? ""
+            : warned.Count == 1 ? $" There is a warning on {warned[0]}: read it before trusting any figure." : $" There are warnings on {Listed(warned, "and")}: read them before trusting any figure.";
+        return Plainly(because, doubted: doubt.Length > 0) + doubt;
+    }
+
+    private string Plainly(IReadOnlyList<string>? because, bool doubted)
+    {
+        if (Unknowable.Length > 0)
+        {
+            return $"Not known: {Unknowable}{(Rest is null ? "" : $" Of the rest: {Rest.Plainly(because, doubted)}")}";
+        }
+
+        if (Wrong.Count > 0)
+        {
+            return "Not to be trusted: a close check found a fault in it.";
+        }
+
         var steps = because is { Count: > 0 } ? Listed(because) : null;
         var edges = Furthest == 0 ? "" : Small(Furthest, up: true);
         return Failed is { } failed ? $"Not known: it couldn't be checked closely. {failed}" : Class switch
@@ -141,21 +251,23 @@ public sealed record HowSure(Sureness Class, bool Closely)
             Sureness.Measured when Closely && edges.Length > 0 && Proved < Edges =>
                 $"Measured, not proved: {Proved} of its {Edges} edges are proved to lie on their faces. The rest were measured all along, and none was found more than {edges} off.",
             Sureness.Measured => $"Measured, not proved: Kerf measured the shape closely as it was made{(steps is null ? "" : $", in {steps},")} and found it within its tolerance.",
-            _ => $"Not known: Kerf doesn't say how true a shape {(steps is null ? "made this way" : $"{steps} makes")} is. That is no sign that anything is wrong." +
-                 (Closely && edges.Length > 0 && Wrong.Count == 0 ? $" Checked closely, its edges {(Proved == Edges ? "are proved to" : "were measured to")} lie on their faces, to within {edges}." : ""),
+            _ => $"Not known: Kerf doesn't say how true a shape {(steps is null ? "made this way" : $"{steps} makes")} is." +
+                 (doubted ? "" : " That is no sign that anything is wrong.") +
+                 (Closely && edges.Length > 0 ? $" Checked closely, its edges {(Proved == Edges ? "are proved to" : "were measured to")} lie on their faces, to within {edges}." : ""),
         };
     }
 
-    /// <summary>What a volume or an area adds to the shape's own class: that it is added up over the faces.</summary>
+    /// <summary>What a volume or an area adds to the shape's own class: that it is added up over the faces. Only of one that is confirmed and warned of
+    /// nowhere (<see cref="Volumes.Figure.IsPlain"/>): of another it isn't so.</summary>
     public static string AddedUp => "Volumes and areas are added up over the faces, to about a millionth.";
 
     // The first three by name, and how many more.
-    private static string Listed(IReadOnlyList<string> names) => names.Count switch
+    private static string Listed(IReadOnlyList<string> names, string or = "or") => names.Count switch
     {
         1 => names[0],
-        2 => $"{names[0]} or {names[1]}",
-        3 => $"{names[0]}, {names[1]} or {names[2]}",
-        _ => $"{names[0]}, {names[1]}, {names[2]} or {names.Count - 3} more",
+        2 => $"{names[0]} {or} {names[1]}",
+        3 => $"{names[0]}, {names[1]} {or} {names[2]}",
+        _ => $"{names[0]}, {names[1]}, {names[2]} {or} {names.Count - 3} more",
     };
 }
 

@@ -630,16 +630,15 @@ public static class Exports
             return ([], []);
         }
 
-        var shapes = Sure.Shapes(s.ResultOf(node));
-        foreach (var shape in shapes)
+        // Of its value as it is, failed or not worked out too: whatever isn't understood is not known, never passed over.
+        var figured = Figured.Of(s.ResultOf(node));
+        foreach (var shape in figured.Shapes)
         {
             CloseChecks.Check(shape, cancellationToken);
         }
 
-        var said = Sure.Carried(s, node);
-        var why = Sure.HoldsMesh(s.ResultOf(node)) ? $"It holds an imported mesh, whose triangles are all there is of it.{(said is null ? "" : $" Of the rest: {said}")}"
-            : said ?? "There is no shape here that Kerf can check.";
-        if (!Sure.HoldsMesh(s.ResultOf(node)) && HowSure.Of(shapes) is { Class: Sureness.Exact or Sureness.Proved })
+        var why = Sure.Carried(s, node) ?? "There is no shape here that Kerf can check.";
+        if (HowSure.Of(figured) is { Class: Sureness.Exact or Sureness.Proved })
         {
             var triangles = ShapeExport.IsMesh(format) ? " That is of the model: the file's triangles follow it to the export's tolerance." : "";
             return ([new Notice("swarf.export-proved", $"{why}{triangles}")], []);

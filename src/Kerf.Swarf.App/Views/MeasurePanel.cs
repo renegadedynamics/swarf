@@ -85,7 +85,7 @@ public sealed class MeasurePanel : UserControl
             // Of the shape the figures were read from, once there are figures.
             if (_howSure is not null && m.Problem is null && _measures is { CurrentOf: { } read, State: { } state })
             {
-                _howSure.Of(Sure.Shapes(read.Shape), least => Sure.Because(state, read.Node, least), m.Sure);
+                _howSure.Of(read.Node, Sure.Figured(state, read.Node, read.Shape), m.Sure);
                 _panel.Children.Add(_howSure);
             }
 
