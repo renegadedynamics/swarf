@@ -155,7 +155,7 @@ method; the graph's parameters are the method's arguments, with their values as 
 double width = 40.0;
 Part basePlate = new Box(width, 20.0, 10.0);
 ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();
-Part rounded = Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value;
+Part rounded = Losses.Said(basePlate, topEdges, Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value);
 ```
 
 Kerf's `Fillet` takes the solid and its edges; the graph's Fillet takes only the edges, which know their solid, and

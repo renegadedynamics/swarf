@@ -298,7 +298,7 @@ corpus checks (the kept files rewritten and their results) always run. With the 
 minute in all) was the last class of a run and warned, so it is marked `[RunsLong]` too.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.12.1, from nuget.org since 21 December 2026; 0.11.0 from 10 December 2026; during the offline period, below, the `0.10.0-offline.N` and
+`Kerf.Modeling` package (0.13.0, from nuget.org since 24 December 2026; 0.12.1 from 21 December 2026; 0.11.0 from 10 December 2026; during the offline period, below, the `0.10.0-offline.N` and
 `0.11.0-offline.N` builds `Directory.Packages.props` named), with
 `Kerf.Sketching` at the same version, not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
 whether or not the change is then made from here: it is how the owner sees what was asked and why. If
@@ -2453,9 +2453,11 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   still kept by the app (the model at any row); only the evaluator's cache of past inputs is trimmed, and a forgotten
   result is worked out again, the same.
 - **A refusal that came of running out of time is never remembered as the inputs' result** (*settled*, owner, 23 December 2026, 22 December 2026,
-  with a loft's Try for): it says how busy the computer was, and a result depends on its inputs alone. Kerf marks one by
-  its value `time-limit`, and Swarf's own limits by `Refused.RanOutOfTime` (an Extrude's overhangs on the way to the next
-  face); either is `ErrorValue.RanOutOfTime`. **Try for** is one choice wherever it is given (`BuiltIn.TryFor`): the same
+  with a loft's Try for): it says how busy the computer was, and a result depends on its inputs alone. Every such limit
+  is Swarf's own (*proposed*, 24 December 2026): Kerf 0.13.0 stops nothing for the time it has taken, so what may run long is
+  asked for within `Kerf.Cancellation.Within`, in the graph and the exported C# alike, and marked by `Refused.RanOutOfTime`
+  (`ErrorValue.RanOutOfTime`). A refusal for the amount of work (Kerf's `work-limit`) is the same on every machine, so it is an
+  ordinary one, remembered as any. **Try for** is one choice wherever it is given (`BuiltIn.TryFor`): the same
   key, times and words. It is kept only as the last try of the place that asked (the node,
   in its pass or call): served while that place asks for the same thing, so an edit elsewhere doesn't usually spend the
   limit again; forgotten as soon as the place asks for anything else, so changing an input and changing it back tries again,
@@ -5506,11 +5508,19 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   time in proportion. **The problems list folds a function's body by call:** one line at the body node for each thing
   said, "(in 25 calls)", opened to list each (`Problem.Instances`), never a line a call. **A note** (`Notice.Note`,
   `ProblemKind.Note`; only `swarf.selection-not-checked`, C14; `swarf.mesh-faces-merged`, C28; and every info of
-  Kerf's, `Severity.Info` from Kerf 0.12.0, whatever its code) is said quieter than a warning, in a section of its own,
+  Kerf's, `Severity.Info` from Kerf 0.12.0, but two that say how it worked and nothing of the part: the tolerance it took where it was
+  given none, `modeling.tolerance-applied`, and a loft's round side left in several faces, `modeling.loft-faces-split`, *proposed*,
+  24 December 2026) is said quieter than a warning, in a section of its own,
   never counted as one, and never travels. The owner settled on 15 December 2026 that a Boolean Kerf made again, closed
   and checked (`boolean.made-again-closed`, `exact` 1) is a note, and asked Kerf for an info level; Kerf 0.12.0 gives
   it as an info, and so too where every gap left is within tolerance, and Swarf now takes Kerf's severity (18 December
   2026). With gaps left beyond that, it stays a warning.
+  **Where Swarf's own warning says what one of Kerf's does, Kerf's isn't said beside it** (`Warned.Instead`, *proposed*, 24 December
+  2026): from 0.13.0 Kerf warns of much that Swarf already measured on the solid it shows (a sweep that swells, creases, leans or
+  spins, a thickened corner that doesn't join). Where Swarf says nothing, Kerf's is said, in Swarf's words. What Kerf warns of a
+  sweep that is made and put aside is never said.
+  **How sure a figure is goes with it** (`Figure.Basis`, *proposed*, 24 December 2026): a deviation Kerf only measured says "as
+  measured", one it only sampled "and may be more", and one it estimated "as an estimate"; one it proved says nothing.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
@@ -6566,7 +6576,10 @@ node after the selected one, named after the file, one undo step. Every head imp
   - **A mirror is judged by the faces**, by all the placements above each together. None mirrored (a mirror within a
     mirror too): the solid is as sound as any. Every one: a BREP's has the mirror worked into its faces, a quiet matter, as
     it is the shape the file says. Only some: refused (`swarf.import-brep-mirrored`). A FreeCAD document's with any mirrored
-    face is still left out (below), as FreeCAD never writes one.
+    face is still left out (below), as FreeCAD never writes one. (On Kerf 0.13.0, *proposed*, 24 December 2026: Kerf makes a mirror on
+    the whole shape part of its geometry as it reads it, but leaves one on a shell inside. `ExactSolids` works that one in a shell at a
+    time, and refuses any still left on the faces. A FreeCAD shape mirrored as a whole is told by the room Swarf gives such a copy, none; so
+    one mirrored twice, which came in, is left out too.)
   - **Whether it is valid is asked as stored and as taken:** two shells that don't agree, the larger facing in, pass as
     valid once turned round, though the smaller then faces in.
   - **A volume Kerf can't confirm** decides which way the solid faces by Kerf's fixed rule, so it is said whichever way
@@ -8930,7 +8943,7 @@ the Taper is 0 (and for Up to the next face and the last, which take no taper):
 - **A sharp corner that parts** (`swarf.taper-corner-unmet`) is offered Rounded, once a trial has built it: some letters a sharp
   taper can't go round, a rounded one can (Liberation Sans's 4 at 1° and B at 3°, over 1 mm). A rounded taper Kerf can't build where a sharp
   one builds is offered Sharp.
-- **A Shell round the outside of a taper with rounded corners** fails in Kerf 0.12.1 with the Shell's own Corners
+- **A Shell round the outside of a taper with rounded corners** fails in Kerf 0.13.0 with the Shell's own Corners
   Rounded, its default, and builds with Sharp, which its error suggests.
 - **The exported C# refuses a number of the wrong kind** (a length given for the Taper) as the graph does, where the
   export can tell: a value written in, a Number node, or a sum of those. C#'s numbers are bare doubles, so 6 mm was
@@ -9981,8 +9994,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   is refused, whatever Which says; one that only touches it is used with a warning, at a corner of the curve too. Whether
   it lies in the face or only passes within a micron of it is judged by how far it has left it part-way, never by the
   length of the stretch, so a short line in the face is refused and a tangent of a large cylinder isn't.
-- **No point is given that isn't on both.** Kerf 0.12.1 puts a meeting at a closed edge's own seam half-way round it, so
-  Swarf asks about a closed edge by halves, and looks at every point it is given: one off the curve or the face by more than
+- **No point is given that isn't on both.** Swarf looks at every point it is given: one off the curve or the face by more than
   0.01 mm is an error (`swarf.meeting-unsure`), not a point.
 - **What a rule took is remembered** (22 December 2026, after the review): the start and way of picked edges
   (`point.along`, `curve.of-edges`) and which of several meetings was taken are chosen by a rule from where things lie, so a
@@ -10071,12 +10083,11 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   (`swarf.points-together`, nearer than 0.0001 mm), a closed curve whose first point is given again, a polyline that ends
   where it starts but is Open. Edges that don't join, or that branch, are refused saying where.
 - **A two-point curve with one end given a way** has its free end left straight (no bend there), as a free end of more points
-  has. Kerf 0.12.1 gives that end no way at all (a zero derivative), which no sweep can start or end on, and the limit along
+  has. Kerf gives that end no way at all (a zero derivative), which no sweep can start or end on, and the limit along
   the curve isn't one a sweep takes; so Swarf gives Kerf the way there that makes the end free: three times the chord, less
-  how fast the curve leaves the given end, which is asked of Kerf. (It was taken to leave at the chord's length, which Kerf
-  does only along an axis, so the end was straight only for some ways.)
-- **Known fault, Kerf's:** how far a spline given a way bulges depends on how it lies to the model's axes (Kerf request 102). It
-  goes through its points along its ways, but the same curve turned 20° isn't the same shape.
+  how fast the curve leaves the given end, which is asked of Kerf.
+- **A curve given a way at an end is the same shape however it is turned**, from Kerf 0.13.0 (request 102; its decision 3652). Such a
+  curve made on 0.12.1 may be another shape: usually a percent or two longer, a third at most.
 - **A Sweep starts where the curve says,** in Kerf's wire too: joined in the curve's own order, not as Kerf's joining finds
   its edges, which starts a cut rim at its seam.
 - **Made, with a warning:** a curve that crosses, touches or doubles back over itself (`swarf.curve-crosses-itself`,
@@ -10114,7 +10125,7 @@ starting point"): **a curve starts where the maker picks.**
     corner between them. An open curve's nearest place is the nearer of its ends, as it starts nowhere else.
 
   Edges picked must end on the curve to within 0.001 mm: they are the part's own, so one that is off is on another part.
-- **Part-way along is allowed on a closed curve, by a point only.** A circle has no corners, and Kerf 0.12.1 sweeps a loop cut
+- **Part-way along is allowed on a closed curve, by a point only.** A circle has no corners, and Kerf sweeps a loop cut
   part-way along an edge as well as one that isn't (a circle, an ellipse and a rectangle, its corners round or mitred). Edges that
   meet part-way along are refused (`swarf.start-not-a-corner`): that is a corner since rounded off, or a part since moved.
 - **An open curve starts at one of its ends,** anything else refused with where they are (`swarf.start-not-an-end`). That says which way it
@@ -10167,8 +10178,9 @@ last.**
   (`swarf.loft-end-unproved`). The faces carried on are a selector, whose own warnings reach the loft. Faces chosen that
   the section doesn't touch are passed over, so "the box's sides" can be chosen whole; a part of the section on none of
   them is refused.
-- **Try for** (20 seconds, 2 or 10 minutes) is Kerf's time limit, shown only for a curvature end, the one thing Kerf
-  times. There is no "for ever", as Kerf's proof can't be stopped once begun. A loft that ran out is refused, saying so and
+- **Try for** (20 seconds, 2 or 10 minutes) is Swarf's limit of time (*proposed*, 24 December 2026; it was Kerf's until 0.13.0),
+  shown only for a curvature end, the one loft that may take long. A longer one lets Kerf's proof do more work too, in
+  proportion (`WorkLimitScale`), as Kerf stops at an amount of work otherwise. A loft that ran out is refused, saying so and
   naming Try for. It isn't remembered as the loft's result: Try again, on the node, tries it as it is (C12).
 - **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
 - **Every loft goes through one class** (`Lofts`), the graph's and the exported C#'s, step for step, so both refuse alike.
@@ -10281,7 +10293,7 @@ rail.**
   round to be wrong.
 - **The node's result says what a maker can act on** (`PartValue.Figures`, which a loft's report can use too): where the
   sections are, the turn, the tilt, the bend nearest to folding, and how far the rail is. With several sections that bend is
-  judged by the largest, and said to be: Kerf 0.12.1 takes it to be all along the path, so a square growing from 4 mm to 36 is said to reach 18 mm
+  judged by the largest, and said to be: Kerf 0.13.0 takes it to be all along the path, so a square growing from 4 mm to 36 is said to reach 18 mm
   at a bend where the solid reaches 4 to 6. Where the sweep is made a stretch at a time, each is judged by the larger of its own two. Only with one of these inputs, on this node and on a loop or a function whose
   result is its solid as made, in the document's unit; the assistants and the command line say the same.
 - **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
@@ -10297,14 +10309,11 @@ rail.**
   centreline takes a selector itself too, as a Sweep's Path does. A selection that changed is said on the loft either way.
 - **A rail must cross every section's outline exactly:** Kerf allows 0.00000005 mm, so a rail typed with rounded figures is refused,
   saying by how much it misses. Swarf doesn't move a rail to meet a section. A rail runs along the outline, never a hole.
-- **Each rail is proved on the solid,** not taken from Kerf's report: from the first section to the last there must be edges of the
-  solid that lie along it, end to end, or the loft is refused (`swarf.loft-rail-missed`). Where the rail runs up the middle of a
-  face, as two of four rails round a disc to a point do, the face's own line there serves instead. "Along it" is proved
-  for the whole length, not looked at in places: two lines of one length that meet at places near enough together can't part between
-  them by more than the length and the distance allow, and they are looked at closer until that is under 0.001 mm (or a
-  millionth of the rail's length, if more). Kerf 0.12.1, between one shape and a point, or a point each side, leaves out a rail
-  that doesn't start at a corner of the shape, and reports that it was followed; the refusal says to start at a corner or add
-  a section between. A circle has no corner, so for one the refusal says where its outline starts, from where a rail is followed.
+- **Each rail is followed by Kerf's own measure of the solid's edge along it** (*proposed*, 24 December 2026, with Kerf 0.13.0): more
+  than 0.00001 mm off and the loft is refused (`swarf.loft-rail-missed`); Kerf refuses one past 0.0000001 mm itself. What it
+  found says "within 0.00001 mm, as measured". Until Kerf 0.13.0 Swarf proved each rail on the solid, as Kerf left out one that
+  reached a point from anywhere but a corner and reported it followed. Kerf now follows such a rail (decisions 3666 and 3667),
+  so a loft that was refused for it is made, and the proof is gone.
 - **A rail can seldom reach a point that isn't over the middle of the sections,** such as a boat's bow: Kerf refuses it
   (`modeling.loft-inexact`), and the words say to end on a small section instead. One curve given as two rails is refused
   (`swarf.loft-rail-twice`).
@@ -10323,9 +10332,9 @@ rail.**
 - **A ring needs three sections or more,** none a point, the first given once (`swarf.loft-ring`). Kerf's ring has no ends and
   follows nothing, so Start, End and Follow are hidden. Don't bulge is refused with a ring, in words: it is one of the ways between
   sections, and hiding one option of a choice isn't something Swarf does.
-- **In a ring every pair is joined as those two sections would be alone,** the last to the first too. By shape, Kerf 0.12.1 can
+- **In a ring every pair is joined as those two sections would be alone,** the last to the first too. By shape, Kerf can
   close a ring only where the corners, followed round, come back to where they started; where they don't, it twists one pair back
-  and says nothing. So each pair, holes included, is held to the open loft of those two: a pair turned over 1° further is given that
+  (from 0.13.0 with a warning, `modeling.loft-ring-twists-back`). So each pair, holes included, is held to the open loft of those two: a pair turned over 1° further is given that
   loft's own joins and tried once more, and if the ring still twists it is refused (`swarf.loft-ring-turned`), saying which
   pair and to name points. By name the joins are checked on the solid, and a ring that comes back a corner on is as the maker named
   it. In drawing order is as drawn, and isn't checked. Where neighbours have different numbers of corners Kerf may refuse the ring itself
@@ -10346,8 +10355,8 @@ rail.**
   length ever said as nought that isn't: it is rounded in the unit it is said in (`Settings.ShowMeasured`), and at its smallest is "less than 0.000001 in".
 - **Bulge:** how far it goes past the two sections it is between, seen along the line from the middle of one to the middle of the other,
   and between which; and, apart, how far its sides go back past the plane of a section, as hard ends or sections close together make them.
-  A dip inside them counts as much. **Swarf measures both on the solid.** Kerf 0.12.1's own figure is a share of a size its report
-  doesn't state, it changes with where the loft starts round (an L that strays 5.93 mm reads 5.65), and it is 0 for a loft a rail draws
+  A dip inside them counts as much. **Swarf measures both on the solid.** Kerf 0.12.1's own figure was a share of a size its report
+  didn't state, it changed with where the loft starts round (an L that strays 5.93 mm read 5.65), and it was 0 for a loft a rail draws
   8.5 mm out. "None" is never said where Kerf warns that it strays. Not measured round a ring, along a centreline that bends, or between sections that
   aren't parallel; a Straight loft, which can't, has no such line. The warning of straying says between which sections and near which
   point, and no figure, as Kerf's is a share of nothing a maker can see.
@@ -10699,15 +10708,21 @@ are choices of the one Text node, whose defaults, and so every Text there was, a
   what is read (C28). Importing one makes a Text in it. A collection's font is chosen by its full name; with none named, its
   first is used and that is **warned** of, with the names there are.
 
+*Proposed* (24 December 2026, with Kerf 0.13.0): **what a round or an offset takes away unasked is said** (`Losses`, C9), as Kerf says
+nothing of it. A Fillet or Chamfer warns where a face its edges don't touch is gone by Kerf's own record of the operation
+(`swarf.round-took-faces`), and a sketch shrunk warns where one of its holes, grown by as much, closes round a gap by Kerf's own word
+(`swarf.offset-lost-piece`). Neither measures the result, so neither doubts a right one. Kerf's other silent faults aren't
+tested for: no test of them is both cheap and sure.
+
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
 
 - **Chamfer corners** is Round corners' twin: every corner, one length, the same refusals. A corner is where two
   curves meet at an angle; where one runs smoothly into the next (a slot's side into its end) neither does anything.
-- **What Round corners and Chamfer corners make is checked** (`Cornering`, C9), as Kerf 0.12.1 fills in a hole of two curves
-  with one corner between them and says nothing: as many faces and holes as before, an arc or a line across every corner,
-  and the length and the area changed by no more than those account for. A wrong answer is asked for again with the curves of
-  such an outline each in two halves, which Kerf gets right, and is **refused** if that is wrong too (`swarf.corners-wrong`).
+- **What Round corners and Chamfer corners make is Kerf's alone** (*proposed*, 24 December 2026, with Kerf 0.13.0). Swarf
+  checked it while Kerf 0.12.1 filled in a hole of two curves with one corner and said nothing; Kerf 0.13.0 makes those right (its
+  decision 3654), so the check and its refusal (`swarf.corners-wrong`) are gone. An outline that is one closed curve with a corner, which
+  Kerf refuses to round, is still asked for again in two halves of the same curve (`SketchShapes.Rounded`).
 - **Trapezoid** is a starter, not a node, as the other plain shapes are: the same both sides, held so by a construction
   line up its middle, sized by `width`, `topWidth` and `height`. Sketch mode has no tool for one.
 - **Superellipse** is a node, as no constraint can hold a sketch to that curve. What Kerf draws is measured against the
@@ -10745,8 +10760,8 @@ the plane they are given: it is the sketch's own (D10), and their faces face its
   for a plane that misses or only touches, so each is an error of its own, a miss saying how far and which way. A plane
   along the solid's end face gives that face and says nothing: there is no other answer. Along a face with solid on both
   sides of it (a step, a pocket's floor), where the section jumps, the wider side is given and **warned** of; so it is where one
-  body ends at the plane and another goes through it or starts there. Kerf is given an origin beside each body, as from the
-  plane's own, far to one side, Kerf 0.12.1 leaves some of the section out; the sketch keeps the plane it was given.
+  body ends at the plane and another goes through it or starts there. Kerf is given the plane as it is: from 0.13.0 a section doesn't
+  depend on where in its plane the origin lies.
 - **Project** is Swarf's own work over Kerf's curves (`Projections`, C9), since Kerf's Project takes faces alone. An edge is
   dropped exactly (a tilted circle is an ellipse, a spline the spline of its dropped points); Kerf's line drawing gives
   where a curved face turns out of sight. Two answers, each named for what it is: the **filled shape**, the shadow, where
