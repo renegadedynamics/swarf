@@ -98,6 +98,8 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "following's solve of the sketch as it is: given back in Followed.Solved where following ends on it, kept by SketchFollow.Solve, else a step superseded",
         ["SketchFollow.Follow: its warnings aren't kept: Placed(sketch, null, paths, 0, _ => null).Solve()"] =
             "following's measuring of the drawing as stored, the start of its search, which the solve it ends on supersedes",
+        ["FaceMoves.Couldnt: its warnings aren't kept: global::Kerf.Modeling.Operations.OffsetFaces(solid, faces, distance / 100)"] =
+            "a hundredth of a move Kerf refused, tried only to tell faces moved too far from ones that can't be moved at all, and thrown away: a refusal follows either way",
         ["MeshSolids.Body: its warnings aren't kept: global::Kerf.Meshing.TriangleMesh.Make(p, t)"] =
             "a 3MF body's triangles as Kerf holds them: their diagnostics are given back beside the mesh, and MeshSolids.BodyWords says each " +
             "in Swarf's words, which the program's MeshShape keeps (Warned.Add) or throws, as the node's MeshTaken does",
