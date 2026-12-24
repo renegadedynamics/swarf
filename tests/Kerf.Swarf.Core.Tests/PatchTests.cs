@@ -966,4 +966,13 @@ public sealed class PatchTests
         await Refuses("swarf.wrong-argument", "not the solid itself", box, Listed(), Push(box), Enclose());
         await Refuses("swarf.empty-cut", "leaves nothing", box, Node("op.enclose", ("faces", Faces(box, "")), ("result", Choice("cut")), ("target", Ref(box))));
     }
+
+    [Fact]
+    public void A_cut_of_something_loose_names_the_tolerance_as_what_may_have_made_it_so()
+    {
+        var said = Assert.Single(Explain.Notices("op.cut", "Cut", null,
+            [Notice.From(Kerf.Diagnostic.Warning(new Kerf.DiagnosticCode("boolean.loose-input"), "Kerf's words.").WithValue("tolerance", 0.05).WithValue("size", 20))]));
+        Assert.Equal("A shape this cut was given is loosely held together for its size, its edges only to 0.05 mm, so the cut may be wrong within 0.5 mm of the shapes' surfaces, and Kerf's check of it can't see that near.", said.Message);
+        Assert.StartsWith("If one of them is made from a Patch with a Tolerance (under More options), give a smaller one", said.Try, StringComparison.Ordinal);
+    }
 }

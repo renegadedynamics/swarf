@@ -952,6 +952,12 @@ public static class Explain
         new([], ["fillet.through-wall"], c =>
             ($"The {c.Noun} is wider than a wall of the part beside its edge, so it cuts through the wall into the space behind.",
              "Make it smaller to keep the wall closed.")),
+        // A shape given is held together loosely beside its size (Kerf 0.13.0, its decision 3147): `tolerance` the inputs' largest. Which of them it
+        // is, and what made it so, Kerf doesn't say, so a Patch's Tolerance is named as what may have, never as what did.
+        new([], ["boolean.loose-input"], c =>
+            ($"A shape this {c.Noun} was given is loosely held together for its size{(c.Value("boolean.loose-input", "tolerance") is { } loose ? $", its edges only to {Small(loose)} mm" : "")}, so the {c.Noun} may be " +
+             $"wrong{(c.Value("boolean.loose-input", "tolerance") is { } t ? $" within {Small(10 * t)} mm of the shapes' surfaces" : " near the shapes' surfaces")}, and Kerf's check of it can't see that near.",
+             "If one of them is made from a Patch with a Tolerance (under More options), give a smaller one, or none. If one was imported, look at it in the program that made it.")),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
         // A Boolean Kerf proved wrong at its first try and made again (its decision 2366; from 0.10.0-offline.5, its
         // decisions 9602 and 9603, a cut by several tools is checked too, as a thread's is): the result is right by Kerf's
