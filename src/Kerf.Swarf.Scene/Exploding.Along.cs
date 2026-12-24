@@ -40,10 +40,13 @@ public static partial class Exploding
     /// <param name="amount">From 0 to 1; every part's way is walked evenly.</param>
     /// <param name="holds">What holds each part, by item; a part not here is held by nothing.</param>
     /// <param name="still">The grounded part, which stays; null where none is, when the one nearest the middle does.</param>
-    public static IReadOnlyDictionary<string, Vector3> Along(IReadOnlyList<SceneItem> bodies, float amount, IReadOnlyDictionary<string, Hold> holds, string? still)
+    /// <param name="within">For bodies that are one part together, as an assembly inside another is, what that part is called in <paramref name="holds"/>: they go
+    /// out as one thing. A body not here is a part of its own.</param>
+    public static IReadOnlyDictionary<string, Vector3> Along(IReadOnlyList<SceneItem> bodies, float amount, IReadOnlyDictionary<string, Hold> holds, string? still, IReadOnlyDictionary<string, string>? within = null)
     {
         amount = Math.Clamp(amount, 0, 1);
-        var parts = bodies.Where(b => !b.Bounds.IsEmpty).ToList();
+        var drawn = bodies.Where(b => !b.Bounds.IsEmpty).ToLookup(b => within?.GetValueOrDefault(b.Id) ?? b.Id, StringComparer.Ordinal);
+        var parts = drawn.Select(g => (Id: g.Key, Bounds: g.Aggregate(Bounds.Empty, (all, b) => all.Union(b.Bounds)))).ToList();
         if (parts.Count < 2 || !(amount > 0))
         {
             return new Dictionary<string, Vector3>(StringComparer.Ordinal);
@@ -82,7 +85,7 @@ public static partial class Exploding
             }
         }
 
-        return about[root].ToDictionary(p => parts[p.Part].Id, p => p.By * amount, StringComparer.Ordinal);
+        return about[root].SelectMany(p => drawn[parts[p.Part].Id].Select(b => (b.Id, By: p.By * amount))).ToDictionary(p => p.Id, p => p.By, StringComparer.Ordinal);
 
         // Moves each of these, with what hangs from it, out from a part along its way, the nearest first.
         void Out(int from, IEnumerable<(int Part, Vector3 Way)> going)

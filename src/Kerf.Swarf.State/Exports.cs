@@ -491,9 +491,20 @@ public static class Exports
     private static ExportTarget OfAssembly(AppState s, ShapeFormat format, NodeId id, string what, AssemblyValue assembly, IReadOnlyList<Body> hidden)
     {
         var notes = Suppressed(s).ToList();
-        // The view's items for it are its parts in order (Shown.Items), whatever node or list they are shown under.
-        var at = assembly.Parts.Select((p, i) => (p.Node.Value, i)).ToDictionary(p => p.Value, p => p.i);
-        var off = hidden.Select(b => (at.GetValueOrDefault(b.Item[(b.Item.LastIndexOf('/') + 1)..], -1), b.Index)).ToHashSet();
+        // The view's items for it are its shapes in order (Shown.Items), by the way to each, whatever node or list they are shown under: one part of an
+        // assembly used twice is two of them.
+        var at = assembly.Every.Select((l, i) => (l.Id, i)).ToDictionary(p => p.Id, p => p.i, StringComparer.Ordinal);
+        int Of(string item)
+        {
+            while (!at.ContainsKey(item) && item.IndexOf('/', StringComparison.Ordinal) is >= 0 and var next)
+            {
+                item = item[(next + 1)..];
+            }
+
+            return at.GetValueOrDefault(item, -1);
+        }
+
+        var off = hidden.Select(b => (Of(b.Item), b.Index)).ToHashSet();
         if (ShapeExport.IsForPrinting(format) && s.Graph.Settings.Print is { Face: not null, TurnExports: true })
         {
             notes.Add(new Notice("swarf.export-not-turned", "Not turned for printing: an assembly is written as it stands, its Z up, " +
@@ -510,9 +521,9 @@ public static class Exports
     private static bool BedFaceHidden(AppState s, AssemblyValue assembly, HashSet<(int Part, int Solid)> off)
     {
         var hidden = false;
-        for (var p = 0; p < assembly.Parts.Count; p++)
+        for (var p = 0; p < assembly.Every.Count; p++)
         {
-            if (assembly.Parts[p] is not { Placed.Shape: PartValue { Part: var shape } } part)
+            if (assembly.Every[p].Part is not { Placed.Shape: PartValue { Part: var shape } } part)
             {
                 continue;
             }

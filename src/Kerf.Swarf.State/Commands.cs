@@ -334,7 +334,7 @@ public static partial class Commands
         var placed = spot.Nodes.Where(n => n.Operation == Flow.Part).Select(n => n.Arguments.GetValueOrDefault("shape")).OfType<Argument>().ToList();
         var used = new HashSet<NodeId>(graph.EveryNode().Where(n => n.Operation != Flow.Part).SelectMany(n => Core.Graphs.Apart.Uses(n.Arguments.Values)));
         used.UnionWith(Core.Graphs.Apart.Uses(placed));
-        return Chains.Above(graph, registry, spot).FirstOrDefault(c => c.Gives is ValueKind.Part or ValueKind.Mesh && c.Node is { } node && !used.Contains(node))?.Reference
+        return Chains.Above(graph, registry, spot).FirstOrDefault(c => c.Gives is ValueKind.Part or ValueKind.Mesh or ValueKind.Assembly && c.Node is { } node && !used.Contains(node))?.Reference
                ?? placed.LastOrDefault();
     }
 

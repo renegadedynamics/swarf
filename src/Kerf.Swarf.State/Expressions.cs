@@ -1019,10 +1019,11 @@ public static partial class Expressions
                 var value = s.ResultOf(root.Node);
                 foreach (var step in p.Steps)
                 {
-                    value = (step, value) switch
+                    // A part that places an assembly is stepped into as that is, as the evaluator walks it (C36).
+                    value = (step, value is PlacedValue { Inner: { } inner } ? inner : value) switch
                     {
                         (NameStep name, GroupValue o) => o.Named.GetValueOrDefault(name.Name),
-                        (NameStep name, AssemblyValue a) => a.Named.GetValueOrDefault(name.Name),
+                        (NameStep name, AssemblyValue a) => a.Parts.FirstOrDefault(part => part.Name == name.Name)?.Placed ?? a.Named.GetValueOrDefault(name.Name),
                         (NameStep name, SketchValue k) => k.Parts.GetValueOrDefault(name.Name),
                         (IndexStep index, ListValue l) when index.Position >= 0 && index.Position < l.Items.Count => l.Items[index.Position],
                         _ => null,

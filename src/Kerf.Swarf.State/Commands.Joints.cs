@@ -17,7 +17,8 @@ public static partial class Commands
     public const string PickTwoParts = "With the assembly shown, Shift+click a face or an edge on the part that is to move, then one on the part it is held to.";
 
     /// <summary>What two picks on two parts of one assembly are, for a joint: whether each is of something round, and whether both look out of a
-    /// flat face, so that at 0 they meet face to face.</summary>
+    /// flat face, so that at 0 they meet face to face. A pick may be on a part inside an assembly one of the parts places (C36): the joint holds the part
+    /// that is of its own assembly.</summary>
     public sealed record JointPicks(NodeId Assembly, NodeId First, NodeId Second, ElementRef FirstPick, ElementRef SecondPick, bool Round);
 
     /// <summary>The picks as a joint's two, in the order picked; or why they can't be. Neither where they are nothing to do with parts.</summary>
@@ -39,8 +40,8 @@ public static partial class Commands
             return (null, "A joint holds a corner by the end of an edge: pick the edge that ends there, and set its frame's Where to that end.");
         }
 
-        var parts = picks.Select(p => PartPicks.PartAt(s, p.Item)!.Value).ToList();
-        if (Enumerable.Range(0, 2).Any(i => picks[i].Item != parts[i].Value))
+        var parts = picks.Select(p => PartPicks.WayOf(s, p.Item)[0]).ToList();
+        if (picks.Any(p => PartPicks.Direct(s, p.Item) is null))
         {
             return (null, "The assembly of these parts is given by a loop or a function. Pick on the parts where the assembly itself is.");
         }
@@ -51,12 +52,20 @@ public static partial class Commands
             return (null, "These parts are of two assemblies, and a joint is between two parts of one.");
         }
 
-        return (new JointPicks(owners[0], parts[0], parts[1], picks[0], picks[1], Round(s, parts[0], picks[0]) && Round(s, parts[1], picks[1])), null);
+        if (parts[0] == parts[1])
+        {
+            return (null, $"{PartPicks.Called(s, picks[0].Item)} and {PartPicks.Called(s, picks[1].Item)} are both in {Telling.Name(s.Graph, parts[0])}, an assembly that is one rigid thing here. Join them in that assembly itself{(AssemblyShapes.Inner(s.Graph, s.Graph[parts[0]]) is { } inner ? $": select {Telling.Name(s.Graph, inner.Id)}, and pick on them there" : "")}.");
+        }
+
+        return (new JointPicks(owners[0], parts[0], parts[1], picks[0], picks[1], Round(s, picks[0]) && Round(s, picks[1])), null);
     }
 
-    private static ModelShape? Drawn(AppState s, NodeId part) => s.ResultOf(part) is PlacedValue placed ? Shown.ShapeOf(placed.Shape) : null;
+    // The part a pick is on, where it is in the assembly shown, however deep; one straight in it by itself too, as it may stand where its assembly failed.
+    private static PlacedValue? PlacedAt(AppState s, ElementRef pick) => PartPicks.Leaf(s, pick.Item)?.Part.Placed ?? s.ResultOf(new NodeId(pick.Item)) as PlacedValue;
 
-    private static bool Round(AppState s, NodeId part, ElementRef pick) => Drawn(s, part) is { } shape && (pick.Kind == ElementKind.Edge
+    private static ModelShape? Drawn(AppState s, ElementRef pick) => PlacedAt(s, pick) is { } placed ? Shown.ShapeOf(placed.Shape) : null;
+
+    private static bool Round(AppState s, ElementRef pick) => Drawn(s, pick) is { } shape && (pick.Kind == ElementKind.Edge
         ? pick.Index < shape.Edges().Count && shape.Edges()[pick.Index].GeometryKind == GeometryKind.Circle
         : pick.Index < shape.Faces().Count && shape.Faces()[pick.Index].GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone or GeometryKind.Sphere);
 
@@ -133,26 +142,27 @@ public static partial class Commands
 
         var (joint, frame) = (OperationOf(s.Graph, registry, Flow.Joint)!, OperationOf(s.Graph, registry, Flow.JointFrame)!);
         var (moves, movesBy, against, againstBy) = first ? (picks.First, picks.FirstPick, picks.Second, picks.SecondPick) : (picks.Second, picks.SecondPick, picks.First, picks.FirstPick);
-        var (mine, refused) = FrameFrom(s, frame, moves, movesBy, search);
-        var (its, alsoRefused) = FrameFrom(s, frame, against, againstBy, search);
+        var graph = s.Graph;
+        var (mine, refused) = FrameFrom(s, ref graph, frame, movesBy, search);
+        var (its, alsoRefused) = FrameFrom(s, ref graph, frame, againstBy, search);
         if (mine is null || its is null)
         {
             return s with { Refusal = refused ?? alsoRefused };
         }
 
-        Frame3D At(NodeId part, ElementRef pick, Node node)
+        Frame3D At(ElementRef pick, Node node)
         {
-            var shape = Drawn(s, part)!;
+            var shape = Drawn(s, pick)!;
             string Key(string input) => ((ChoiceValue)((Literal)node.Arguments[input]).Value).Choice;
             object one = pick.Kind == ElementKind.Edge ? new ShapeList<Edge>([shape.Edges()[pick.Index]]) : new ShapeList<Face>([shape.Faces()[pick.Index]]);
-            return (((PlacedValue)s.ResultOf(part)!).Place * Placement.FromFrame(JointFrames.Of(one, shape, Key("points"), JointFrames.Middle, Key("zero"), null, JointFrames.Out, default, 0, ""))).Frame;
+            return (PlacedAt(s, pick)!.Place * Placement.FromFrame(JointFrames.Of(one, shape, Key("points"), JointFrames.Middle, Key("zero"), null, JointFrames.Out, default, 0, ""))).Frame;
         }
 
         string? turned = null;
         var arguments = new List<(string, Argument)> { ("type", new Literal(new ChoiceValue(type))), ("move", new NodeReference(mine.Id)), ("against", new NodeReference(its.Id)) };
         try
         {
-            var (here, there) = (At(moves, movesBy, mine), At(against, againstBy, its));
+            var (here, there) = (At(movesBy, mine), At(againstBy, its));
             var facing = MeetFacing(mine, its, () => (here, there));
             if (asTheySit)
             {
@@ -200,7 +210,7 @@ public static partial class Commands
 
         var node = Node.Create(joint.Id, joint.Version, [.. arguments]);
         var part = s.Graph[moves];
-        var graph = AssemblyShapes.ByJoints(part) ? s.Graph : s.Graph.Replace(part.WithArgument("placed-by", new Literal(new ChoiceValue(BuiltIn.JointedPart))));
+        graph = AssemblyShapes.ByJoints(part) ? graph : graph.Replace(part.WithArgument("placed-by", new Literal(new ChoiceValue(BuiltIn.JointedPart))));
         if (with is { } comes)
         {
             graph = graph.Replace(graph[comes].WithArgument("placed-by", new Literal(new ChoiceValue(BuiltIn.JointedPart))));
