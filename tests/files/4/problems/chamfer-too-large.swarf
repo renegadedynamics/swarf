@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -51,7 +51,7 @@
             "types": [
               "line"
             ],
-            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "shape": 1,
             "elements": [
               {"type": "line", "at": [-20, -15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, -1, 0]]},
               {"type": "line", "at": [-20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, 1]]},
@@ -65,7 +65,8 @@
               {"type": "line", "at": [0, -15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, 1]]},
               {"type": "line", "at": [0, 15, 0], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, -1], [0, 1, 0]]},
               {"type": "line", "at": [0, 15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
-            ]
+            ],
+            "others": []
           }
         },
         "length": {
@@ -73,6 +74,23 @@
           "unit": "mm"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 10],
+      "size": [40, 30, 20],
+      "mean": [0, 0, 10],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-20, -15, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, -15, 20], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 15, 20], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 15, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -15, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -15, 20], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 15, 20], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 15, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -61,13 +61,14 @@
             "types": [
               "plane"
             ],
-            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "shape": 1,
             "elements": [
               {"type": "plane", "at": [-20, 0, 10], "size": [0, 30, 20], "measure": 600, "facing": [[-1, 0, 0]]},
               {"type": "plane", "at": [20, 0, 10], "size": [0, 30, 20], "measure": 600, "facing": [[1, 0, 0]]},
               {"type": "plane", "at": [0, -15, 10], "size": [40, 0, 20], "measure": 800, "facing": [[0, -1, 0]]},
               {"type": "plane", "at": [0, 15, 10], "size": [40, 0, 20], "measure": 800, "facing": [[0, 1, 0]]}
-            ]
+            ],
+            "others": []
           }
         },
         "angle": {
@@ -101,13 +102,14 @@
             "types": [
               "line"
             ],
-            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "shape": 2,
             "elements": [
               {"type": "line", "at": [-16.4735, 0, 20], "size": [0, 22.9469, 0], "measure": 22.9469, "facing": [[-0.9848, 0, 0.1736], [0, 0, 1]]},
               {"type": "line", "at": [16.4735, 0, 20], "size": [0, 22.9469, 0], "measure": 22.9469, "facing": [[0, 0, 1], [0.9848, 0, 0.1736]]},
               {"type": "line", "at": [0, -11.4735, 20], "size": [32.9469, 0, 0], "measure": 32.9469, "facing": [[0, -0.9848, 0.1736], [0, 0, 1]]},
               {"type": "line", "at": [0, 11.4735, 20], "size": [32.9469, 0, 0], "measure": 32.9469, "facing": [[0, 0, 1], [0, 0.9848, 0.1736]]}
-            ]
+            ],
+            "others": []
           }
         },
         "kind": {
@@ -142,10 +144,11 @@
             "types": [
               "plane"
             ],
-            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "shape": 2,
             "elements": [
               {"type": "plane", "at": [0, 0, 20], "size": [32.9469, 22.9469, 0], "measure": 756.0304, "facing": [[0, 0, 1]]}
             ],
+            "others": [],
             "frame": {
               "x": [
                 1,
@@ -161,6 +164,38 @@
           }
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 10],
+      "size": [40, 30, 20],
+      "mean": [0, 0, 10],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-20, -15, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, -15, 20], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 15, 20], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 15, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -15, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -15, 20], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 15, 20], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 15, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
+    },
+    {
+      "centre": [0, 0, 10],
+      "size": [40, 30, 20],
+      "mean": [0, 0, 10],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-20, -15, 0], "look": [1.171088, 1.171088, 0.970288], "made": [1.171088, 1.171088, 0.970288]},
+        {"kind": "corner", "outline": true, "at": [-16.4735, -11.4735, 20], "look": [0.828912, 0.828912, -0.970288], "made": [1.171088, 1.171088, 0.970288]},
+        {"kind": "corner", "outline": true, "at": [-16.4735, 11.4735, 20], "look": [0.828912, -0.828912, -0.970288], "made": [1.171088, 0.828912, 0.970288]},
+        {"kind": "corner", "outline": true, "at": [-20, 15, 0], "look": [1.171088, -1.171088, 0.970288], "made": [1.171088, 0.828912, 0.970288]},
+        {"kind": "corner", "outline": true, "at": [20, -15, 0], "look": [-1.171088, 1.171088, 0.970288], "made": [0.828912, 1.171088, 0.970288]},
+        {"kind": "corner", "outline": true, "at": [16.4735, -11.4735, 20], "look": [-0.828912, 0.828912, -0.970288], "made": [0.828912, 1.171088, 0.970288]},
+        {"kind": "corner", "outline": true, "at": [16.4735, 11.4735, 20], "look": [-0.828912, -0.828912, -0.970288], "made": [0.828912, 0.828912, 0.970288]},
+        {"kind": "corner", "outline": true, "at": [20, 15, 0], "look": [-1.171088, -1.171088, 0.970288], "made": [0.828912, 0.828912, 0.970288]}
+      ]
     }
   ]
 }
