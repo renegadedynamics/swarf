@@ -1,4 +1,8 @@
 using System.Collections.Concurrent;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Kerf.Swarf.Core;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
@@ -119,5 +123,43 @@ public sealed class OverlapsFollowTests
             Assert.Single(shown.Others);
             Assert.NotNull(shown.FocusedAmong);
         }
+    }
+
+    /// <summary>The inspector says nothing for a check of a few milliseconds, which would only flash, then that overlaps are being looked for, and never "none" before it is known.</summary>
+    [AvaloniaFact]
+    public async Task The_inspector_says_they_are_looked_for_once_that_takes_a_moment()
+    {
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
+        new Window { Width = 1440, Height = 900, Content = view }.Show();
+        async Task Until(Func<bool> met)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            do
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, Token);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(DateTime.UtcNow < deadline, "It never came.");
+            }
+            while (!met());
+        }
+
+        string? Line() => view.GetVisualDescendants().OfType<TextBlock>().SingleOrDefault(t => t.Name == "Property.Overlaps")?.Text;
+        var all = Assembly("all", Part("slab", Slab), Part("post", Post, At(100, 0, 0)));
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of([Slab, Post, all]), "all.swarf") with { Selected = all.Id });
+        await Until(() => view.Store.Idle.IsCompleted && Line() is { Length: > 0 });
+        var known = Line();
+        Assert.NotEqual("still looking for any", known);
+
+        void Show(bool checking) => view.Store.Dispatch(s => s with
+        {
+            Evaluating = checking, Results = new Dictionary<NodeId, Value>(s.Results) { [all.Id] = (AssemblyValue)s.Results[all.Id] with { Checking = checking } },
+        });
+        Show(checking: true);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(Line() is "" or "still looking for any", Line()); // the words only if this machine took a quarter of a second to get here
+        await Until(() => Line() == "still looking for any");
+        Show(checking: false);
+        await Until(() => Line() == known);
     }
 }
