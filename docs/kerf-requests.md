@@ -686,6 +686,8 @@ From the fifth (a desk fan, a bottle and its mould, a sheet-metal lantern). Sile
 other parts hold them together), and a mirrored sketch's `Center()` is the origin #208 (Swarf asks for none). A closed spline bends unevenly by where it begins #209; a fillet refused "on 0 of 1 edges" #210;
 the foot of a square boss can't be rounded #211; `BendPosition` is public and unused #212. Asked for: reading DXF #213.
 
+Found while mending Shell: a cylinder cut by four slanted planes, shelled with sharp corners and one face open, holds up to twice what it should, valid and with nothing said #215. Swarf doesn't see it yet.
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
