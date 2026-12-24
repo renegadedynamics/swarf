@@ -16,6 +16,17 @@ means a development build or one of those candidates.
   apart, or only touch, when they overlap: two thin plates that overlap at a corner, for example. Don't rely on its
   answer for a mesh; look at the parts together as well. Solids aren't affected. To be fixed in 0.13.0.
 
+### Fixed since the third release candidate
+
+- **A shell opened through a face whose edges were rounded first is an error.** Kerf leaves it closed over and says nothing, so a
+  box rounded all over and then shelled with its top open would have printed with a lid on. Shell the solid, then round its rim.
+- **A sweep's sketch drawn above or below XY goes to the path's start.** With Profile **At the start** it was swept as far ahead of the
+  path as it was drawn above XY, skewed, with nothing said: a spring of 2 mm wire, its circle
+  drawn 5 mm up, held 534 mm³ for 635. Now its height makes no difference. A sketch that isn't level with XY is refused there, where a tilted one came out too thin; place it across the path and choose
+  **Where it is**.
+- **A sweep's sketch left Where it is, but off the path, is said.** Behind the path's start or past its end, it is refused; at more than
+  10° off square to the path part-way along it, the sweep is made and warns that it is thinner than the sketch.
+
 ### Kerf 0.12: changed since development builds on Kerf 0.11
 
 - **Sweep: Turn with the path is gone.** Kerf 0.12 has no Frenet frame for a sweep. For a thread's or a spring's

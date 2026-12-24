@@ -568,9 +568,9 @@ public sealed class ErrorsAsDataTests
         Node Shell(double thickness) => Node("op.shell", ("openings", Select("select.faces", rounded, ".GroupBy(Axis.Z).Last()")),
                                              ("thickness", Mm(thickness)), ("side", Choice("inside")));
 
-        // Walls thinner than the fillets are made.
+        // Walls thinner than the fillets Kerf makes, but leaves closed over, as the top's own edges are rounded: refused (ShellTests).
         var thin = Shell(2);
-        Assert.True(Assert.IsType<PartValue>((await Run(box, rounded, thin))[thin.Id]).Part.IsValid);
+        Assert.Equal(Operations.Checks.ClosedOver, Assert.IsType<ErrorValue>((await Run(box, rounded, thin))[thin.Id]).Code);
 
         // Thicker, the rounded corners' inner walls pass their centres: Kerf finds the solid wrong.
         var thick = Shell(4);
