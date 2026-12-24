@@ -665,7 +665,7 @@ down, depending on its height #160, `OffsetFaces` on a bore in a block with twis
 face's edge #164, a patch of matched curvature at the defaults #165, a patch on the end of an exact network #166, and a rolling-ball chamfer of a chain with a spline #167. Thrown: the assembly's clash
 test on a warning #159, and `DistanceTo` where the kernel gives the figure #172. A hollowed loft's tolerance of 0.04 to 0.09 #162. Slow: `SectionCurve` on a patch #168, `ProjectedCurve` #169 and
 `Enclose` #170. A fitted network with 20 times the poles of the exact one #171. Asked for: a loft smooth with a level face at each end #173, threads #174, a list of every clash #175 and
-reading 3MF #176. The guide: `Wire.FromEdges` #177.
+reading 3MF #176. The guide: `Wire.FromEdges` #177. Found by a review of the overlap check: a turned spline with an inflection meshed up to 0.4 mm off at 0.01, and warned of, #178.
 
 ### 140. Distance misses that a shape is inside a compound
 
