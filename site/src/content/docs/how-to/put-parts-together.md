@@ -15,7 +15,7 @@ so when the shape changes, every part of it does.
    [group](/swarf/concepts/names-and-groups/) for each is tidy, but any node that makes a solid will do, and so will an
    imported mesh.
 2. Add an **Assembly** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac).
-3. With the assembly selected, add a **Part**. It places the nearest shape that isn't placed yet; choose another as its
+3. With the assembly selected, add a **Part**. It places the nearest shape that isn't placed yet, a solid before another assembly; choose another as its
    **Shape** if you mean another. Add one for each piece, and name each: `pin 1`, `pin 2`.
 4. Put each where it goes with its **Offset** and its **Angle**, or drag its handles in the view. A part is turned first,
    about its **Axis** through the assembly's origin, and then offset. With neither, it is where it was drawn, so parts
@@ -27,7 +27,8 @@ A hinge is a leaf, a flap and a pin, and a door has two of them. Put the hinge t
 door's, and give a **Part** the hinge as its **Shape**. It goes where that part goes, all of it, as one rigid thing.
 
 - **Each shape in it is named by the way to it:** `left hinge.flap` and `right hinge.flap`. That is how the bodies, the messages
-  and the files tell one from the other.
+  and the files tell one from the other. A part with no name is shown as `part 2`, but nothing can be joined to it by that: a pick on it
+  names it, or give it a name.
 - **Click a shape in it** and the whole hinge is selected. Click again and you are inside, on that part of the hinge itself; a change there changes both
   hinges.
 - **Its joints work inside it.** Open the hinge's own joint and both hinges open, and whatever is

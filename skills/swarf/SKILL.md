@@ -257,7 +257,7 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   part that moves, in the other's frame; left out, a value is free, and `describe` says what is. Joints run out from the fixed parts as a
   tree: a loop is an error that names them.
 - **An assembly inside another** (one hinge used twice) is a part whose `shape` is an assembly above it (`shape=@hinge`). It is placed as one rigid thing, its own joints
-  holding it inside. A frame outside may be on a part in it, by names: `faces(@left.flap: …)`, where `left` is the part that places it. Every shape in it is listed as `left.flap`.
+  holding it inside. A frame outside may be on a part in it, by names: `faces(@left.flap: …)`, where `left` is the part that places it. Every shape in it is listed as `left.flap`. "part 2" is only how a part with no name is listed: name it before using it in a path.
 - **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't
   count). So `@lid` is the finished lid (`op.join target=@base tool=@lid`), and a node added right after a group works
   on its shape. A group with no shape (`inputs`) can't be used as one, and says so.

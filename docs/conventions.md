@@ -7688,6 +7688,13 @@ translation of it.
   block is refused with where to put it.
 - **A shape in it is called by its whole way,** names with dots (C7): `left hinge.flap`. That is its name in the view, the list of bodies, Check fit, a message and a joint. One Part node is
   then in an assembly more than once, so a shape is known by the Part nodes that lead to it, never by the last alone.
+- **A way in is found a step at a time, by real names** (`AssemblyShapes.Step`), each step one part of one assembly, and by nothing else: never by comparing whole names, nor by a part's place in
+  the block. A name no part has, or that more than one has, is an error (`swarf.no-property`), never the nearest thing to it. So a part's name has no dot, slash or bracket, and no two parts of one assembly have one
+  name, capitals aside: the app gives none such, a file with one isn't read, and the assembly isn't made (`swarf.assembly-names`).
+- **"part 2" is only what a part with no name is shown as.** No path leads by it, as deleting an earlier part would move it to another; the error says to name the part. Where another part is really named that,
+  the one with no name reads "unnamed part 2".
+- **What a delete costs is asked first:** a frame outside on a part inside is named as losing it, and so is a part left with no joint to hold it, as its assembly can't then be made.
+- **A new Part** takes the nearest solid or mesh above that nothing places yet, and an assembly only where there is none.
 - **One way to go through an assembly,** `AssemblyValue.Every`: every shape once for each time it is there, with its way, its whole name, its place in the whole and its colour. What draws,
   lists, counts, measures or writes an assembly goes by it, and by nothing else.
 - **A joint outside may take its frame on a part inside,** written `@left hinge.flap`: the joint moves the whole inner assembly, or holds something to it, and follows the frame when an inner joint
@@ -7697,8 +7704,10 @@ translation of it.
 - **Colours** are by shape through the whole: one shape, one colour, wherever it is. A Custom colour on the part that places an assembly paints all of it.
 - **In the view** a click on a shape inside takes the outer's part, whole; with that selected, a click takes the part inside it, in the inner assembly. **Exploded,** an inner assembly goes out whole and
   doesn't come apart; with the part that places it selected, or the assembly itself, it comes apart along its own joints.
-- **Files:** a STEP has an assembly in the assembly, named for the part that places it, each shape still written once; a shape in it has its own name there, or its whole one where that would be another's. A 3MF has one object for it,
+- **Files:** a STEP has an assembly in the assembly, named for the part that places it, each shape still written once; a shape in it has its own name there, or its whole one where that would be another's. A note on an
+  assembly a STEP had to rename gives the whole way to each place it is in. A 3MF has one object for it,
   holding its parts, so a slicer moves it as one; a glTF a node round them. An STL and a BREP are flat, as before. Parts hidden are left out by their whole way, and an inner assembly with nothing left isn't written.
+  The C# is written once the model is worked out, as only that tells an inner shape's colour in the whole; written before (a caller with no results), the program and a warning (`swarf.export-not-worked-out`) say so.
 - *Not built:* an inner assembly whose joints stay free in the outer one (flexible), which waits for a solver.
 
 ## The viewer
