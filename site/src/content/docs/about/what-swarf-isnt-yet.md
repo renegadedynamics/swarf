@@ -28,7 +28,7 @@ dashed, and [measuring](/swarf/start/the-window/#measuring) gives sizes.
 ## Linkages and motion
 
 **What's missing:** parts joined in a closed loop, such as a four-bar linkage; dragging a part itself about, as its joints allow;
-motion played as a film; and an assembly inside another.
+motion played as a film; and an assembly inside another that still moves there (it goes in as [one rigid thing](/swarf/how-to/put-parts-together/#one-assembly-inside-another)).
 
 **Why not yet:** a loop needs a solver for joints from Kerf, the kernel Swarf is built on.
 
