@@ -576,6 +576,204 @@ public static class Checks
         return null;
     }
 
+    /// <summary>The code of a sweep's profile, to be put at the path's start, that wasn't drawn level with XY.</summary>
+    public const string SectionPlane = "swarf.sweep-section-plane";
+
+    /// <summary>The code of a sweep's profile, left where it is, that isn't on the path (refused) or lies well off square to it (a warning).</summary>
+    public const string SectionOffPath = "swarf.sweep-section-off-path";
+
+    /// <summary>
+    /// A sweep's profile put at the path's start, facing along it, as the Sweep node puts it: its X and Y where they were drawn, about the
+    /// start, and its height above XY taken off, as otherwise it would lie that far ahead of the start and Kerf would carry it off the path.
+    /// One that isn't level is refused: which way up it is meant can't be read from a sketch once it is made, and swept as if drawn on XY
+    /// it is edge on, or comes out thinner than it was drawn.
+    /// </summary>
+    public static Sketch SweepFromStart(Sketch profile, Kerf.Topology.Wire path, Kerf.Geometry.CurveFrameMode turned)
+    {
+        const string leave = "or place it across the path where it belongs, and choose Where it is for Profile";
+        double? height = null;
+        foreach (var face in profile.Faces())
+        {
+            if (SweepLean(face.NormalAt(), new Kerf.Geometry.Vector3D(0, 0, 1)) is var lean && lean > 0.01)
+            {
+                throw new Refused(SectionPlane, $"The Sketch is drawn on a plane {SweepFigure(lean)}° from level, and At the start takes a sketch as drawn on XY.",
+                    $"Draw it on XY, about the origin; {leave}.");
+            }
+
+            var z = face.Center().Z;
+            if (height is { } first && System.Math.Abs(z - first) > 1e-4)
+            {
+                throw new Refused(SectionPlane, $"The Sketch has faces at different heights, {SweepFigure(first)} mm and {SweepFigure(z)} mm, and At the start puts them all at the path's start.",
+                    $"Draw them all on XY, about the origin; {leave}.");
+            }
+
+            height ??= z;
+        }
+
+        var start = path.PlacementAt(0, frameMode: turned);
+        return (height is { } up && System.Math.Abs(up) > 1e-9 ? start * Kerf.Topology.Placement.Translation(new Kerf.Geometry.Vector3D(0, 0, -up)) : start) * profile;
+    }
+
+    /// <summary>A sweep's profile left where it is, as the Sweep node leaves it: refused where it isn't on the path, and warned of where it lies
+    /// well off square to it.</summary>
+    public static Sketch SweepFromWhereItIs(Sketch profile, Kerf.Topology.Wire path, Kerf.Geometry.Vector3D? up)
+    {
+        if (SweepOffPath(profile, path, up) is { } doubt)
+        {
+            Warned.Add(SectionOffPath, doubt.Said);
+        }
+
+        return profile;
+    }
+
+    // How far off square to the path a profile placed part-way along it may lie, in degrees, before it is said. A thread's or a spring's
+    // is drawn on a plane through the helix's axis, off by the helix's own slope (5.7° for a 5 mm pitch 16 mm across), and is meant so; at 10°
+    // the solid is 1.5% thinner across the path than the profile drawn.
+    private const double LeanUnsaid = 10;
+
+    /// <summary>
+    /// What to warn of a sweep's profile left where it is; null where there is nothing to say. Kerf carries it from where the path crosses its
+    /// plane, the crossing nearest it: so one anywhere along the path, or to one side of it, is swept as drawn, both ways from there. Where the
+    /// path doesn't cross its plane, or only somewhere further off than an end it lies beyond, the whole solid is carried off the path by as much: that is
+    /// refused, unless the path is one straight line, where it is right anywhere. Where the path crosses its plane at a slant (a profile
+    /// drawn ahead of the start of a path that bends) the solid is thinner across the path than the profile: that is warned of, but for one on the plane of an open
+    /// path's end, which was plainly placed there. Kept facing <paramref name="up"/>, only the way it heads round that axis counts, as it is meant to keep its tilt to it.
+    /// </summary>
+    public static (string Said, string Try)? SweepOffPath(Sketch profile, Kerf.Topology.Wire path, Kerf.Geometry.Vector3D? up)
+    {
+        var edges = System.Linq.Enumerable.ToList(path.Edges());
+        if (System.Linq.Enumerable.All(edges, e => e.GeometryKind == GeometryKind.Line && SweepLean(e.TangentAt(0), edges[0].TangentAt(0)) < 1e-4))
+        {
+            return null;
+        }
+
+        var curve = path.AsCurve();
+        var (least, most) = (curve.Range.Minimum, curve.Range.Maximum);
+        var (start, end) = (curve.Evaluate(least), curve.Evaluate(most));
+        var closed = start.DistanceTo(end) < 1e-4;
+
+        // Points close enough together that the chords are the path's length to a thousandth, so no turn of a helix is stepped over.
+        double[] at;
+        Kerf.Geometry.Point3D[] points;
+        for (var n = 128; ; n *= 2)
+        {
+            at = [.. System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, n + 1), k => least + ((most - least) * k / n))];
+            points = [.. System.Linq.Enumerable.Select(at, curve.Evaluate)];
+            if (n >= 1 << 15 || System.Linq.Enumerable.Sum(System.Linq.Enumerable.Range(1, n), k => points[k].DistanceTo(points[k - 1])) > 0.999 * path.Length)
+            {
+                break;
+            }
+        }
+
+        // The way along the path either side of a place on it, which differ at a corner: the nearer square to the profile counts.
+        double LeanAt(double u, Kerf.Geometry.Vector3D normal)
+        {
+            var hair = (most - least) * 1e-6;
+            double Side(double v) => SweepHeading(curve.Derivative(System.Math.Clamp(v < least && closed ? v + most - least : v > most && closed ? v - most + least : v, least, most), 1), normal, up);
+            return System.Math.Min(Side(u - hair), Side(u + hair));
+        }
+
+        const string mend = "Place it across the path, square to it; or draw it on XY about the origin and choose At the start for Profile, which puts it there.";
+        (Kerf.Geometry.Point3D Point, double Lean)? worst = null;
+        foreach (var face in profile.Faces())
+        {
+            var (centre, normal) = (face.Center(), face.NormalAt());
+            double Off(Kerf.Geometry.Point3D p) => (p - centre).Dot(normal) / normal.Magnitude;
+            (Kerf.Geometry.Point3D Point, double Lean, bool AtAnEnd)? crossed = null;
+            void Cross(double u, bool atAnEnd)
+            {
+                var p = curve.Evaluate(u);
+                if ((crossed is not { } nearest || p.DistanceTo(centre) < nearest.Point.DistanceTo(centre) - 1e-4) && LeanAt(u, normal) is var lean && (atAnEnd || lean < 89))
+                {
+                    crossed = (p, lean, atAnEnd);
+                }
+            }
+
+            // As near its plane as Kerf takes an end to be on it; the ends first, as the path also passes through the plane there.
+            foreach (var u in closed ? System.Array.Empty<double>() : [least, most])
+            {
+                if (System.Math.Abs(Off(curve.Evaluate(u))) <= 1e-5)
+                {
+                    Cross(u, true);
+                }
+            }
+
+            for (var k = 0; k < points.Length; k++)
+            {
+                if (System.Math.Abs(Off(points[k])) <= 1e-5)
+                {
+                    Cross(at[k], false);
+                }
+                else if (k > 0 && Off(points[k - 1]) > 0 != Off(points[k]) > 0)
+                {
+                    var (low, high, above) = (at[k - 1], at[k], Off(points[k - 1]) > 0);
+                    for (var n = 0; n < 60; n++)
+                    {
+                        var middle = (low + high) / 2;
+                        (low, high) = Off(curve.Evaluate(middle)) > 0 == above ? (middle, high) : (low, middle);
+                    }
+
+                    Cross(low, false);
+                }
+            }
+
+            var near = start.DistanceTo(centre) <= end.DistanceTo(centre) ? start : end;
+            if (crossed is null && !closed && System.Math.Min(System.Math.Abs(Off(start)), System.Math.Abs(Off(end))) <= 0.01)
+            {
+                continue; // at an end but for rounding (a figure typed to two places), which is where Kerf takes it to be
+            }
+
+            if (crossed is null && closed)
+            {
+                throw new Refused(SectionOffPath, $"The Sketch isn't on the path: the path never crosses the plane it is on, at {At(centre)}.", mend);
+            }
+
+            if (crossed is null)
+            {
+                near = System.Math.Abs(Off(start)) <= System.Math.Abs(Off(end)) ? start : end;
+            }
+
+            if (crossed is null || (!closed && !crossed.Value.AtAnEnd && crossed.Value.Lean > 1 && near.DistanceTo(centre) < crossed.Value.Point.DistanceTo(centre)))
+            {
+                throw new Refused(SectionOffPath,
+                    $"The Sketch isn't on the path: the path {(near == start ? "starts" : "ends")} at {At(near)}, {Fine(System.Math.Abs(Off(near)))} mm from the plane the Sketch is on, so the solid would run off to one side of it.", mend);
+            }
+
+            if (crossed is { AtAnEnd: false } slanted && slanted.Lean > LeanUnsaid && !(worst?.Lean >= slanted.Lean))
+            {
+                worst = (slanted.Point, slanted.Lean);
+            }
+        }
+
+        return worst is not { } leaning ? null
+            : ($"The Sketch isn't square to the path where the path crosses its plane, at {At(leaning.Point)}: it leans {SweepFigure(leaning.Lean)}° from square, so the solid is thinner across the path than the profile drawn.", mend);
+
+        static string At(Kerf.Geometry.Point3D p) => $"({SweepFigure(p.X)}, {SweepFigure(p.Y)}, {SweepFigure(p.Z)}) mm";
+    }
+
+    // How far a profile's plane is from square to the way the path runs, in degrees: seen along an axis it keeps facing, where there is one.
+    private static double SweepHeading(Kerf.Geometry.Vector3D along, Kerf.Geometry.Vector3D normal, Kerf.Geometry.Vector3D? up)
+    {
+        if (up is { } axis)
+        {
+            Kerf.Geometry.Vector3D Level(Kerf.Geometry.Vector3D v) => v - (axis * (v.Dot(axis) / axis.Dot(axis)));
+            var (way, facing) = (Level(along), Level(normal));
+            if (way.Magnitude > 1e-6 * along.Magnitude && facing.Magnitude > 1e-6 * normal.Magnitude)
+            {
+                return SweepLean(way, facing);
+            }
+        }
+
+        return SweepLean(along, normal);
+    }
+
+    // The angle between two lines, in degrees, whichever way along each.
+    private static double SweepLean(Kerf.Geometry.Vector3D a, Kerf.Geometry.Vector3D b) => System.Math.Atan2(a.Cross(b).Magnitude, System.Math.Abs(a.Dot(b))) * 180 / System.Math.PI;
+
+    // A figure to a hundredth, as a maker reads it, never "-0". These helpers are named for the sweep, as a program carries every member of
+    // Checks whose name it writes anywhere: a plainer name put them in programs with no sweep.
+    private static string SweepFigure(double x) => (System.Math.Round(x, 2) is var r && r == 0 ? 0 : r).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>The code of a point Kerf couldn't place inside or outside a shape.</summary>
     public const string Undecided = "swarf.point-undecided";
 

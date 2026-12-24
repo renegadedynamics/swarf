@@ -46,6 +46,13 @@ round it (**Round**, the default), or mitred, the two stretches cut where they m
   enclose nothing.
 - **An error that the profile is edge-on:** with Profile set to **Where it is**, the sketch lies in a plane along the
   path, so it sweeps no area. Use **At the start**, or place the sketch across the path.
+- **"The Sketch is drawn on a plane 90° from level":** At the start takes a sketch drawn on XY, or level with it at any
+  height, and puts it on the path's start for you. Draw it on XY, or, if you've placed it across the path yourself,
+  choose **Where it is**.
+- **"The Sketch isn't on the path"** or **"isn't square to the path":** with Profile set to **Where it is**, the sketch
+  is behind the path's start, past its end, or at a slant to the path where they meet, so the solid would run beside
+  the path or come out too thin. Place it square across the path, at an end or anywhere along it, or choose
+  **At the start** for a sketch drawn on XY.
 
 The [Sweep](/swarf/reference/operations/features/op-sweep/) and [Helix](/swarf/reference/operations/curves/curve-helix/)
 reference pages list every parameter.
