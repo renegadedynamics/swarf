@@ -353,6 +353,12 @@ internal static class GraphCheck
                                                  $"is chosen yet; {(node.Arguments.ContainsKey(ModelEdges.Of) ? "this isn't one" : "it has none")}.");
                 }
 
+                // A name in an assembly is a step of the way to one part (left hinge.flap, C36), so it leads to that one and no other.
+                if (operation.Id == Flow.Assembly && AssemblyShapes.NameProblem(node) is { } unusable)
+                {
+                    throw new GraphFileException($"{where}, its parts' names: {unusable}.");
+                }
+
                 (_visible, _outside, _loops) = (above, scope, scope.Loops);
                 _constraint = inSketch && SketchNodes.InSketchOnly(operation.Id);
                 _holds = _constraint && !operation.Id.StartsWith(SketchNodes.GeometryPrefix, StringComparison.Ordinal);

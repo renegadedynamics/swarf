@@ -47,7 +47,7 @@ The field has settled on joints with set freedoms, which is what's agreed.
 - **A part takes a solid or a mesh, not a sketch.** Two sheets for a laser would need a sketch as a part, and that waits for someone to
   want it.
 - **Grounded is a part's own input,** and the first part's where none says so. Only an exploded view reads it until joints come.
-- **An assembly in an assembly is refused** until step 19, by name.
+- **An assembly in an assembly** was refused until step 19, below.
 - **A STEP names a shape, not each placing of it,** so ten bolts alike are written as one name, and the export says so.
 - **Clashes aren't checked** by the node until step 18, and its inspector says so; Check fit finds them by the parts' names.
 
@@ -71,7 +71,16 @@ The field has settled on joints with set freedoms, which is what's agreed.
 - **Flip is Ways,** facing or the same way, written down when the joint is made. A joint worked out from what its frames were taken from could turn a part over when a pick changed.
 - **Two picks are Shift+clicks on the assembly shown whole,** as a plain click there selects a part.
 - **Clashes aren't looked for** as a joint moves. That is step 18, and the guide says so.
-- **Not built:** dragging a part itself, exploding along joints, loops.
+- **Not built:** dragging a part itself, loops. Exploding along the joints, planned with step 18, came the same day (C35).
+
+## Step 19 as built: an assembly in an assembly
+
+*Built 23 December 2026, for 0.13.0 (C36, proposed). Rigid, as planned. What the plan left open:*
+
+- **A joint outside can hold a part inside,** by its names (`@left hinge.flap`), so a door hangs on a hinge's flap and follows it when the hinge is opened inside.
+- **What is free inside is held where it is shown,** and said each time, rather than refused.
+- **Exploded, it goes out whole.** It comes apart, along its own joints, when it or the part that places it is selected.
+- **A 3MF has one object for it,** not one for each of its parts, as the structure is what a 3MF is asked to keep.
 
 ## What Kerf has
 
@@ -158,7 +167,7 @@ assembly's structure (XCAF). It has no joints and no 3D solver: request 13.
 ## Sub-assemblies
 
 An assembly node can be a part in another assembly. Rigid at first, as Fusion's are; flexible (its joints still free in
-the larger assembly) later, with the solver.
+the larger assembly) later, with the solver. *Built, rigid:* see step 19 above.
 
 ## Decisions to come
 

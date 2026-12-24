@@ -105,7 +105,8 @@ public static class HandingOn
 
             Node? next = (node.Operation, s.Steps[k]) switch
             {
-                (Flow.Group or Flow.Assembly, NameStep p) => node.Block("nodes")?.Nodes.FirstOrDefault(n => n.Name == p.Name),
+                (Flow.Assembly, NameStep p) => AssemblyShapes.Step(node, p.Name).Node,
+                (Flow.Group, NameStep p) => node.Block("nodes")?.Nodes.FirstOrDefault(n => n.Name == p.Name),
                 (Flow.List, IndexStep i) when node.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
                 _ => null,
             };
@@ -348,6 +349,15 @@ public static class HandingOn
                     if (Resolve(graph, p) is { } reached && off.TryGetValue(reached.Target, out var target))
                     {
                         return whole && reached.Left.Count == 0 && target.Passes ? null : target.Root;
+                    }
+
+                    // On through a part into the assembly it places: a frame on a part in there that is off is off with it.
+                    foreach (var inside in AssemblyShapes.Through(graph, p))
+                    {
+                        if (off.TryGetValue(inside.Id, out var there))
+                        {
+                            return there.Root;
+                        }
                     }
 
                     return p.Root is NodeReference owner && seeds.TryGetValue(owner.Node, out var from) ? from : null;

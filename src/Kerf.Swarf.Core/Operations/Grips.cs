@@ -172,6 +172,7 @@ public static class GripsOf
             SurfaceValue s => Boxes.Of((Shape)s.Shell),
             _ => Boxes.Of((Shape)((MeshValue)v).Shape),
         }).TryGet(out var box) ? box : null)).Box,
+        AssemblyValue a => a.Box.TryGet(out var round) ? round : null, // one part of another assembly, placed whole
         _ => null,
     };
 
@@ -421,6 +422,10 @@ public static class GripsOf
     /// node's, but the view's to say, and not given while either part isn't placed, when there is nowhere true to draw one.</summary>
     public const string JointSize = " size";
 
+    /// <summary>Which way round the axis the part that moves lies, of the four its frame's X and Y give, in degrees from its X: a turn's nought and
+    /// value are drawn there, as a pointer on the other side of a hinge reads as the lid's place and isn't. The view's to say, as the size is.</summary>
+    public const string JointSide = " side";
+
     /// <summary>
     /// One of a joint's values (C35), measured in the frame it is held to, where that part is: an arrow for one that slides, a ring for one
     /// that turns, from where its figure is nought. <paramref name="shown"/> for the figure a free one is shown at.
@@ -453,7 +458,7 @@ public static class GripsOf
             "across-y" => new Grip(GripKind.Along, In(across, 0, 0), oy),
             "turn-x" => new Grip(GripKind.Turn, In(0, 0, 0), About(About(ox, oy, Figure("turn-y")), oz, Figure("turn-z"))) { Zero = About(About(oy, oy, Figure("turn-y")), oz, Figure("turn-z")) },
             "turn-y" => new Grip(GripKind.Turn, In(0, 0, 0), About(oy, oz, Figure("turn-z"))) { Zero = About(oz, oz, Figure("turn-z")) },
-            _ => new Grip(GripKind.Turn, In(across, up, along), oz) { Zero = About(ox, oz, type == Joints.Ball ? 0 : turn) },
+            _ => new Grip(GripKind.Turn, In(across, up, along), oz) { Zero = About(ox, oz, type == Joints.Ball ? 0 : turn + (Given(JointSide) ?? 0)) },
         };
         var (least, most) = (Given($"{input}-least"), Given($"{input}-most"));
         if (input is "turn-x" or "turn-y" && Given("tilt-most") is { } tilt)

@@ -51,6 +51,25 @@ Angles are anticlockwise, seen from the tip of the arrow on the part it is held 
 - The part that moves has its **Placed by** set to **Joints**. Its own Offset and Angle are kept but not used, and its row says which joint
   puts it there. Set Placed by back to **Offset and turn** to place it by hand again, once the joint is deleted.
 
+## Joining to a part inside another assembly
+
+An assembly [inside another](/swarf/how-to/put-parts-together/#one-assembly-inside-another) is one rigid thing, but a joint can hold it by any shape in it. With the outer
+assembly shown, Shift+click a face on the door and one on `left hinge.flap`, and choose the joint. The door hangs on that flap, and goes with it when you
+open the hinge's own joint, inside.
+
+- A joint never moves one part of an inner assembly against another. Two picks inside the same one are refused, with which assembly to join them in.
+- Two of one hinge are two things here: `left hinge.leaf` can be joined to `right hinge.leaf`.
+
+## See how it goes together
+
+Select the assembly and slide **Explode**, under the view. Each part comes out along the joint that holds it, a lid along its hinge
+and a drawer along its slide, and takes with it whatever is joined to it. Parts on one line keep their order.
+
+- Only the view moves. The model, its files and its measurements stay as they are, and the line under the view says it is exploded.
+- A part you placed by hand, with no joint, goes straight away from the grounded one.
+- An assembly inside goes out whole. Select its part, and Explode takes that apart along its own joints.
+- Select a joint and its parts are drawn together again, so that its marks and its handle are where the parts are.
+
 ## If it goes wrong
 
 - **"… make a loop":** joints run out from the parts that are fixed, each placing one more part, so two ways to the same part can't both hold it.

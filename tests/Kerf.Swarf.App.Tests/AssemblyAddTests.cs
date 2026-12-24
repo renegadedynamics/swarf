@@ -425,7 +425,7 @@ public sealed class AssemblyAddTests
         var box = Assembled.Assembly("box", p, q);
         var group = Assembled.N(Flow.Group).WithName("whole").WithBlocks(Block.Of("nodes", lid, box));
         var s = await Assembled.Evaluated(Graph.Of(group));
-        var grounded = Shown.Grounded(s, group.Id);
+        var grounded = AssemblyExploded.Of(s, group.Id)?.Still;
         Assert.NotNull(grounded);
         Assert.Equal("q", Shown.WholeOf(s, group.Id)!.Items.Single(i => i.Id == grounded).Part!.Name);
     }

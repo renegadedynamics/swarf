@@ -302,7 +302,8 @@ each shape whole, so nothing within one changes.
   slide it right and each moves straight out from their middle; shapes that share a middle, such as parts each
   modelled at the origin, spread round a ring. You can still pick on a focused shape where it's drawn. Only the view
   moves: the model doesn't change, and exporting writes the shapes where they are, which the status line reminds you.
-  Selecting something outside the list puts them back together.
+  Selecting something outside the list puts them back together. An assembly comes apart
+  [along its joints](/swarf/how-to/join-parts-so-they-move/#see-how-it-goes-together).
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a join's tool, see-through, so you can see what was taken away.

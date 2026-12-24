@@ -17,7 +17,8 @@ public static partial class BuiltIn
 
     /// <summary>The keys of a Part's Colour, and the codes of what is wrong with a part.</summary>
     public const string AutomaticColour = "automatic", CustomColour = "custom", BadColour = "swarf.bad-colour", TwoGrounded = "swarf.two-grounded",
-                        EmptyAssembly = "swarf.empty-assembly", SamePlace = "swarf.parts-in-one-place", LaterShape = "swarf.part-shape-changed";
+                        EmptyAssembly = "swarf.empty-assembly", SamePlace = "swarf.parts-in-one-place", LaterShape = "swarf.part-shape-changed",
+                        InItself = "swarf.assembly-in-itself", PartNames = "swarf.assembly-names";
 
     private static IEnumerable<Operation> Assemblies()
     {
@@ -26,7 +27,7 @@ public static partial class BuiltIn
             Id = Flow.Assembly, DisplayName = "Assembly", Category = AssembliesCategory, Icon = "layout-grid", NameStem = "assembly",
             Documentation = "Puts parts together, each a shape in its place: a box, its lid and the pins between them. Each Part in it names a shape made " +
                             "above, so one shape can be placed many times. The parts stay apart, each with its own name and colour, in the view and in a " +
-                            "STEP, a 3MF and a glTF.",
+                            "STEP, a 3MF and a glTF. A part may place another assembly made above, which goes in as one rigid thing.",
             Parameters = [],
             Output = ValueKind.Assembly,
             Chain = Chain.None,
@@ -36,17 +37,17 @@ public static partial class BuiltIn
         yield return new Operation
         {
             Id = Flow.Part, DisplayName = "Part", Category = AssembliesCategory, Icon = "box", NameStem = "part",
-            Documentation = "One part of an assembly: a shape made above it, in its place. It is fixed by its own Offset and Angle, or placed by joints that hold it to other parts. " +
+            Documentation = "One part of an assembly: a shape made above it, or another assembly, in its place. It is fixed by its own Offset and Angle, or placed by joints that hold it to other parts. " +
                             "A fixed part is turned first, about an axis through the assembly's origin, " +
                             "then offset; with neither, it is where it was drawn. The same shape may be in as many parts as there are of it. " + Turning,
             Parameters =
             [
                 new Parameter("shape", "Shape", ValueKind.Part)
                 {
-                    AlsoAccepts = [ValueKind.Mesh], Verb = "place",
-                    WhenMissing = "Choose the shape it places: a solid or a mesh made above the assembly.",
+                    AlsoAccepts = [ValueKind.Mesh, ValueKind.Assembly], Verb = "place",
+                    WhenMissing = "Choose the shape it places: a solid, a mesh or another assembly, made above this one.",
                     Instead = InsteadOfPart,
-                    Documentation = "The solid or the mesh it places, made above the assembly. A solid of several bodies is one part.",
+                    Documentation = "The solid, the mesh or the other assembly it places, made above this one. A solid of several bodies is one part; an assembly goes in whole, held together by its own joints.",
                 },
                 ChoiceOf("placed-by", "Placed by", [new(FixedPart, "Offset and turn"), new(JointedPart, "Joints")], FixedPart) with
                 {
@@ -107,7 +108,6 @@ public static partial class BuiltIn
         ValueKind.Sketch => "Extrude or revolve the sketch, and give the part the solid that makes.",
         ValueKind.Curve => "Sweep a profile along the curve, and give the part the solid that makes.",
         ValueKind.Surface => "Thicken the surface, and give the part the solid that makes.",
-        ValueKind.Assembly => "An assembly can't go in another yet: add a part for each of its shapes.",
         _ => null,
     };
 
@@ -154,15 +154,28 @@ public static partial class BuiltIn
             (true, var shape) => shape,
             (_, MeshValue mesh) => MeshPlaced(mesh, s => place * s, p => Imports.MeshCheck.Moved(
                 Imports.MeshCheck.Turned(p, axis.Origin.X, axis.Origin.Y, axis.Origin.Z, axis.Direction.X, axis.Direction.Y, axis.Direction.Z, angle), offset.X, offset.Y, offset.Z)),
-            (_, PartValue solid) => new PartValue((Part)(place * solid.Part)),
-            var (_, other) => throw new InvalidOperationException($"A part places a solid or a mesh, not {other.Kind}."),
+            var (_, other) => Held(other, place),
         };
         return new PlacedValue(i["shape"], place, placed, grounded, colour) { Offset = offset, Axis = (AxisValue)i["axis"], Angle = angle };
     }
 
-    /// <summary>A part's shape where its joints put it: the very shape where that is where it was drawn. Always a solid, as a frame is taken from nothing else.</summary>
-    internal static Value Held(Value shape, Placement place) => place.IsIdentity ? shape
-        : shape is PartValue solid ? new PartValue((Part)(place * solid.Part)) : throw new InvalidOperationException($"A joint holds a solid, not {shape.Kind}.");
+    /// <summary>A part's shape in a place: the very shape where that is where it was drawn; an assembly with all that is in it.</summary>
+    internal static Value Held(Value shape, Placement place) => place.IsIdentity ? shape : shape switch
+    {
+        PartValue solid => new PartValue((Part)(place * solid.Part)),
+        MeshValue mesh => MeshPlaced(mesh, s => place * s, p =>
+        {
+            var (points, to) = (new double[p.Length], RigidTransform.Of(place));
+            for (var k = 0; k < p.Length; k += 3)
+            {
+                (points[k], points[k + 1], points[k + 2]) = to.Apply((p[k], p[k + 1], p[k + 2]));
+            }
+
+            return points;
+        }),
+        AssemblyValue assembly => assembly.MovedBy(place),
+        _ => throw new InvalidOperationException($"A part places a solid, a mesh or an assembly, not {shape.Kind}."),
+    };
 
     // The same as C#: the shape turned and offset, by its name and in its colour, as the files have it. A colour the program works out
     // is read as it runs, and one that isn't a colour is refused there.
@@ -201,6 +214,16 @@ public static partial class BuiltIn
                     : throw new Export.ExportException(BadColour, $"{name}: \"{own}\" isn't a colour.")
                 : throw new Export.ExportException(Export.ExportException.Unwritten, $"{name}: its Custom colour is worked out, and the C# export writes only one written in.")
             : ColourCode(PartColours.Read(automatic)!.Value);
+        // An assembly's colours are its parts' own, but where the part paints all of it, or a shape has another colour among the rest here.
+        if (e.Kind("shape") == ValueKind.Assembly || e.MayBeAssembly)
+        {
+            var custom = e.Literal("colour") is ChoiceValue { Choice: CustomColour };
+            var painted = custom ? $"InnerParts.Painted({shape}, {colour})"
+                : e.InnerColours is { } inner ? $"InnerParts.Painted({shape}, {string.Join(", ", inner.Select(c => ColourCode(PartColours.Read(c)!.Value)))})" : null;
+            return painted is not null ? $"{painted}.WithLabel({Results.String(name)})"
+                : e.MayBeAssembly ? $"InnerParts.Look({shape}, {Results.String(name)}, {colour})" : $"{shape}.WithLabel({Results.String(name)})";
+        }
+
         return $"{shape}.WithLabel({Results.String(name)}).WithColor({colour})";
     }
 

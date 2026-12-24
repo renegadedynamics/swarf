@@ -374,7 +374,9 @@ public static class NodeText
         }
 
         var joints = nodes.Count(n => n.Operation == Flow.Joint && !offs.ContainsKey(n.Id));
-        var count = AssemblyValue.Count(parts - off) + (off == 0 ? "" : $", {off} suppressed") + (joints == 0 ? "" : joints == 1 ? ", 1 joint" : $", {joints} joints");
+        // A part that places an assembly is one of these, and said to be, as the view and a file have every shape in it (C36).
+        var inside = nodes.Count(n => n.Operation == Flow.Part && !offs.ContainsKey(n.Id) && AssemblyShapes.Inner(graph, n) is not null);
+        var count = AssemblyValue.Count(parts - off) + (inside == 0 ? "" : inside == 1 ? ", 1 of them an assembly" : $", {inside} of them assemblies") + (off == 0 ? "" : $", {off} suppressed") + (joints == 0 ? "" : joints == 1 ? ", 1 joint" : $", {joints} joints");
         return AssemblyShapes.Grounded(node, offs.ContainsKey) switch
         {
             { Name: { } name, Why: null } => $"{count} · {name} grounded",

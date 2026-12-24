@@ -241,7 +241,9 @@ public static class McpTools
           it: plus-x, plus-y, plus-z, or minus-x, minus-y, minus-z, of the part as it is drawn), then an
           asm.joint with type (rigid, revolute, slider, cylindrical, planar, ball), move and against = the two frames, and set the
           part that moves to placed-by = joints. ways = facing where two faces meet, same where two axes run the same way; left out, it is
-          that. One joint holds a part, even a lid with two hinges on one line. Its
+          that. An assembly can be a part of another (shape = @hinge, an assembly above it): it is placed as one rigid thing, its own
+          joints holding it inside, and a frame out here may be of a part in it, by names: faces(@left.pin: ...), where left is the part
+          that places it. One joint holds a part, even a lid with two hinges on one line. Its
           values (angle, along …) are of the part that moves, measured in the other's frame; left out, a value is free, and `describe`
           says what is free. The joints run out from the fixed parts as a tree: a loop is an error naming them. Run `fit_check` to see whether the parts clash.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
@@ -518,8 +520,8 @@ public static class McpTools
         var items = s.Picked.Select(p => p.Item).Distinct().ToList();
         var kinds = s.Picked.Select(p => p.Kind).Distinct().ToList();
         var numbers = s.Picked.Select(p => p.Index).Order().ToArray();
-        var source = items.Count == 1 && s.Graph.Find(new NodeId(items[0])) is not null ? new NodeId(items[0]) : (NodeId?)null;
-        var where = source is { } id ? $"node {Addresses.Of(s.Graph, id)}" : "more than one node";
+        var source = items.Count != 1 ? null : PartPicks.Direct(s, items[0]) ?? (s.Graph.Find(new NodeId(items[0])) is not null ? new NodeId(items[0]) : (NodeId?)null);
+        var where = source is { } within && items[0] != within.Value ? $"{PartPicks.Called(s, items[0])}, a part inside the assembly another part places: node {Addresses.Of(s.Graph, within)}" : source is { } id ? $"node {Addresses.Of(s.Graph, id)}" : "more than one node";
         lines.Add($"Picked: {kinds[0].ToString().ToLowerInvariant()}{(numbers.Length == 1 ? "" : "s")} {string.Join(", ", numbers.Select(x => x.ToString(CultureInfo.InvariantCulture)))} of {where}.");
         // On a part of an assembly, the rule is of the part's shape as it was drawn, which is where anything made from it goes.
         if (source is { } part && PartPicks.IsPart(s, part))

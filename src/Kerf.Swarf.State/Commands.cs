@@ -330,7 +330,8 @@ public static partial class Commands
 
     /// <summary>
     /// The shape a new part places: the nearest above the assembly that no part of it places yet and no step works on (a box a
-    /// fillet rounds is not the finished box); with none, the last part's own again, as the next of several alike. Null where
+    /// fillet rounds is not the finished box), a solid or a mesh before another assembly (C36), which is as likely to have nothing to do with this one;
+    /// with none, the last part's own again, as the next of several alike. Null where
     /// neither is there, and the nearest stands.
     /// </summary>
     private static Argument? PartsShape(Graph graph, Registry registry, Operation part, Spot spot)
@@ -338,8 +339,8 @@ public static partial class Commands
         var placed = spot.Nodes.Where(n => n.Operation == Flow.Part).Select(n => n.Arguments.GetValueOrDefault("shape")).OfType<Argument>().ToList();
         var used = new HashSet<NodeId>(graph.EveryNode().Where(n => n.Operation != Flow.Part).SelectMany(n => Core.Graphs.Apart.Uses(n.Arguments.Values)));
         used.UnionWith(Core.Graphs.Apart.Uses(placed));
-        return Chains.Above(graph, registry, spot).FirstOrDefault(c => c.Gives is ValueKind.Part or ValueKind.Mesh && c.Node is { } node && !used.Contains(node))?.Reference
-               ?? placed.LastOrDefault();
+        var free = Chains.Above(graph, registry, spot).Where(c => c.Gives is ValueKind.Part or ValueKind.Mesh or ValueKind.Assembly && c.Node is { } node && !used.Contains(node)).ToList();
+        return (free.Find(c => c.Gives != ValueKind.Assembly) ?? free.FirstOrDefault())?.Reference ?? placed.LastOrDefault();
     }
 
     // Whether a node gives a sketch of faces and no open curves: read from a Sketch's own nodes (where its curves join, as

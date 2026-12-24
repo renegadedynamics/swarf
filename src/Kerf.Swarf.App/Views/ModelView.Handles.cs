@@ -163,9 +163,13 @@ public sealed partial class ModelView
     private double PerPixelAt(Handle handle)
     {
         var at = handle.Grip.At(handle.Value);
-        var perPixel = Session.WorldPerPixel(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z)) * Session.Scale;
+        var perPixel = Session.WorldPerPixel(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z) + HandlesMoved) * Session.Scale;
         return handle.Angle ? perPixel / Math.Max(handle.Grip.Radius, 1e-6) * 180 / Math.PI : perPixel * handle.Grip.Per;
     }
+
+    // How far the shape the handles are of is drawn from where it is (focused on, in an exploded view): they go with it. A drag is read
+    // from where its handle starts, so its figure is the model's all the same.
+    private System.Numerics.Vector3 HandlesMoved => _shown is { IsWhole: false } shown ? Session.Scene.OffsetOf(shown.Node.Value) : System.Numerics.Vector3.Zero;
 
     private void GripDragged(string id, double along, Viewer.Modifiers keys)
     {
@@ -494,7 +498,7 @@ public sealed partial class ModelView
             }
 
             var shape = h.Twofold ? GripShape.Square : h.Angle ? GripShape.Ring : GripShape.Arrow;
-            marks.Add(new GripMark(h.Id, shape, V(g.From.X, g.From.Y, g.From.Z), V(g.Way.X, g.Way.Y, g.Way.Z), (float)Handles.AlongAt(h, value))
+            marks.Add(new GripMark(h.Id, shape, V(g.From.X, g.From.Y, g.From.Z) + HandlesMoved, V(g.Way.X, g.Way.Y, g.Way.Z), (float)Handles.AlongAt(h, value))
             {
                 Zero = V(g.Zero.X, g.Zero.Y, g.Zero.Z), Radius = (float)g.Radius, Label = label, Across = (float)second,
                 Refused = held && drag!.Refused is not null, Active = h.Id == _activeHandle,

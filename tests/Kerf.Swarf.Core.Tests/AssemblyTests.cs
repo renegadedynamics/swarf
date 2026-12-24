@@ -207,7 +207,7 @@ public sealed class AssemblyTests
         foreach (var (given, code, says) in new (Argument, string, string)[]
         {
             (Ref(list), "swarf.wrong-argument", "each item"), (Ref(inputs), "swarf.wrong-argument", ""), (Ref(sketch), "swarf.wrong-argument", "Extrude"),
-            (Ref(helix), "swarf.wrong-argument", "Sweep"), (Ref(other), Parameter.AssemblyNotTaken, "each of its shapes"), (Path(other, "inner"), Parameter.PlacedNotTaken, "solid"),
+            (Ref(helix), "swarf.wrong-argument", "Sweep"), (Path(other, "inner"), Parameter.PlacedNotTaken, "solid"),
         })
         {
             var part = Part("a", given);
@@ -394,6 +394,6 @@ public sealed class AssemblyTests
         Refused("goes only in an assembly", pin, Node("value.group").WithBlocks(Block.Of("nodes", Part("a", Ref(pin)))));
         Refused("holds only parts, their joints and frames, and numbers", Assembly("box", Box(1, 1, 1)));
         Refused("holds only parts, their joints and frames, and numbers", pin, Assembly("box", Node("value.group").WithBlocks(Block.Of("nodes"))));
-        Refused("can't go in another yet", pin, Assembly("box", Assembly("inner", Part("a", Ref(pin)))));
+        Refused("isn't made inside another", pin, Assembly("box", Assembly("inner", Part("a", Ref(pin)))));
     }
 }

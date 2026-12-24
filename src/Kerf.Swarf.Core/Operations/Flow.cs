@@ -96,7 +96,7 @@ public static class Flow
     public static string? Misplaced(Operation operation, string? owner) =>
         operation.Id is Part or JointFrame or Joint ? owner == Assembly ? null : $"{operation.DisplayName} ({operation.Id}) goes only in an assembly"
         : owner != Assembly || operation.Id == "value.number" ? null
-        : operation.Id == Assembly ? "an assembly can't go in another yet: place the shapes of both in one"
+        : operation.Id == Assembly ? "an assembly isn't made inside another: put it before this one, and give it to a part"
         : $"an assembly holds only parts, their joints and frames, and numbers: put the {operation.DisplayName} ({operation.Id}) before the assembly, and give its result to a part";
 
     /// <summary>A switch's case blocks are named "case " and the value; the rest go to "default".</summary>

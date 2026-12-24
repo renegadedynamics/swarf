@@ -905,6 +905,11 @@ public sealed partial class Inspector : UserControl
                 {
                     PartProperties(there.Part); // as it stands, so its size is along the assembly's axes
                 }
+                else if (placed.Placed is AssemblyValue whole)
+                {
+                    PartsOf(whole);
+                    HeldOf(whole);
+                }
 
                 Warnings(node, placed);
                 break;
@@ -1189,21 +1194,36 @@ public sealed partial class Inspector : UserControl
         return new WrapPanel { Orientation = Orientation.Horizontal, Name = "PartAgainAnswers", Children = { inPlace, keep } };
     }
 
-    // An assembly: its parts by name with the shape each places, what stays still, what was left out, and its size; and that nothing
-    // has looked for parts passing through each other, as a volume and a tidy list would otherwise read as a check of it.
-    private void AssemblyProperties(AssemblyValue assembly)
+    // Every shape of an assembly, those of the assemblies in it by their whole names (C36), each with the shape it places.
+    private void PartsOf(AssemblyValue assembly)
     {
-        _properties.Children.Add(Property("Parts", assembly.Parts.Count.ToString(CultureInfo.InvariantCulture)));
-        foreach (var part in assembly.Parts.Take(50))
+        var inside = assembly.Inners.Count;
+        _properties.Children.Add(Property("Parts", $"{assembly.Every.Count.ToString(CultureInfo.InvariantCulture)}{(inside == 0 ? "" : $", in {(inside == 1 ? "1 assembly" : $"{inside} assemblies")} and beside {(inside == 1 ? "it" : "them")}")}"));
+        foreach (var (_, part, _) in assembly.Every.Take(50))
         {
             _properties.Children.Add(Property(part.Name, part.ShapeName ?? S.Graph.Settings.Summary(part.Placed.Shape)));
         }
 
-        if (assembly.Parts.Count > 50)
+        if (assembly.Every.Count > 50)
         {
-            _properties.Children.Add(Property("…", $"and {assembly.Parts.Count - 50} more"));
+            _properties.Children.Add(Property("…", $"and {assembly.Every.Count - 50} more"));
         }
+    }
 
+    // What the assemblies in one leave free, which nothing moves here: each is one rigid thing.
+    private void HeldOf(AssemblyValue assembly)
+    {
+        if (assembly.HeldInside.Count > 0)
+        {
+            _properties.Children.Add(Property("Free inside", $"held where shown: {assembly.HeldWords(S.Graph.Settings.Show)}"));
+        }
+    }
+
+    // An assembly: its parts by name with the shape each places, what stays still, what was left out, and its size; and that nothing
+    // has looked for parts passing through each other, as a volume and a tidy list would otherwise read as a check of it.
+    private void AssemblyProperties(AssemblyValue assembly)
+    {
+        PartsOf(assembly);
         if (assembly.Parts.FirstOrDefault(p => p.Node == assembly.Grounded) is { } grounded)
         {
             _properties.Children.Add(Property("Grounded", grounded.Name));
@@ -1218,6 +1238,8 @@ public sealed partial class Inspector : UserControl
             _properties.Children.Add(Property("Joints", assembly.Joints.Count.ToString(CultureInfo.InvariantCulture)));
             _properties.Children.Add(Property("Free to move", assembly.Freedom == 0 ? "nothing: every joint's values are given" : $"{AssemblyValue.Degrees(assembly.Freedom)}: {assembly.FreeWords(S.Graph.Settings.Show)}"));
         }
+
+        HeldOf(assembly);
 
         if (assembly.LeftOut.Count > 0)
         {

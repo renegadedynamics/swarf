@@ -241,6 +241,14 @@ public sealed class ViewMeasures
         if (s.Picked.Count > 0)
         {
             var items = s.Picked.Select(p => p.Item).Distinct().ToList();
+            // On a part inside an assembly another part places (C36): where that is in the whole. No pin is of it, as a pin is measured again on a
+            // node's own result, and that node's part stands somewhere else.
+            if (items is [var inside] && s.Graph.Find(new NodeId(inside)) is null && PartPicks.Leaf(s, inside) is { } leaf)
+            {
+                return new(Measurement.Working($"Picks on {leaf.Part.Name}"),
+                           new ToMeasure(leaf.Way[^1], [.. s.Picked.OrderBy(p => p.Kind).ThenBy(p => p.Index)], leaf.Part.Placed.Shown, leaf.Part.Name, note, Pinnable: false));
+            }
+
             if (items.Count != 1 || s.Graph.Find(new NodeId(items[0])) is null)
             {
                 return new(Measurement.Cannot("Picks", "The picks aren't all on one node's shape, so they can't be measured together."), null);
@@ -271,8 +279,12 @@ public sealed class ViewMeasures
         // A pin of a size is on the node, measured again on its result: so only a node shown as its own result can be
         // pinned (not shapes shown together, or a failed node's input shown in its place).
         var own = !shown.IsWhole && ReferenceEquals(Shown.ShapeOf(s.ResultOf(shown.Node)), shown.Shape);
-        return new(Measurement.Working($"Size of {label}"), new ToMeasure(shown.Node, [], shown.Shape, label, shown.Note ?? (State.Words?)note, own));
+        return new(Measurement.Working($"Size of {label}"), new ToMeasure(shown.Node, [], shown.Shape, label, Together(shown.Note, exploded), own));
     }
+
+    // Several shapes' size is of them together, as modelled, which an exploded view doesn't show: said beside what the view says of them.
+    private static State.Words? Together(State.Words? said, bool exploded) =>
+        !exploded ? said : new State.Words($"{(said is null ? "" : said.Template.TrimEnd('.') + ". ")}Exploded: measured as modelled, not as drawn.");
 
     /// <summary>Why a node's shape can't be measured now, or null if it can.</summary>
     private static string? Problem(AppState s, NodeId node, string of) => s.Graph.Find(node) is null

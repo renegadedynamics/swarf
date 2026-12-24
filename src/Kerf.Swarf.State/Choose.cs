@@ -277,7 +277,7 @@ public static class Choose
         return selector.Of switch
         {
             NodeReference r => Tree.Meant(s.Graph, c.Node, r.Node),
-            PathReference path when References.Resolve(s.Graph, path) is { Left.Count: 0 } reached => reached.Target,
+            PathReference path => References.Whole(s.Graph, path),
             _ => null,
         };
     }
