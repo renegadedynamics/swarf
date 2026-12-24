@@ -528,8 +528,13 @@ public sealed class SampleModelTests
         }
 
         // Held to the box's top, the lid follows the box when it is made taller: 50 mm, the lid's top at 53.
-        var taller = Commands.SetArgument(s, Named(s.Graph, "height").Id, "value", new Literal(new NumberValue(50, Dimension.Length)));
-        var moved = await Worked(taller.Graph);
+        // Through the app's own store: an edit is followed from what the graph before it was worked out as (C14), which is the store's to know.
+        var store = new AppStore(run => run());
+        store.Dispatch(_ => Commands.Opened(Examples.LiddedBox(), "box.swarf"));
+        await FrameSweepTests.Settled(store);
+        store.Dispatch(o => Commands.SetArgument(o, Named(o.Graph, "height").Id, "value", new Literal(new NumberValue(50, Dimension.Length))));
+        await FrameSweepTests.Settled(store);
+        var moved = await Worked(store.State.Graph);
         Assert.Equal(53, PartOf(moved, "lid_on_box").Shape.Bounds().Value.Maximum.Z, 6);
         Assert.Equal(FitKind.Touching, Assert.Single(FitChecks.Run(moved, 0.2, cancellationToken: Token).Pairs).Kind);
     }
