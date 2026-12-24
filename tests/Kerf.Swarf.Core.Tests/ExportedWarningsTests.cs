@@ -114,6 +114,8 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
         ["Sweeping.Several: its warnings aren't kept: global::Kerf.Modeling.Operations.Sweep([drawn[0][0]], route.Path, options with { Multisection = false })"] =
             "the first section alone swept only to read how far the profile turns and tilts along the whole path, and thrown away: the solid is the stretches', " +
             "whose warnings are kept",
+        ["Sweeping.Tried: its warnings aren't kept: global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options)"] =
+            "one way of several to make a sweep, given back with what Kerf warned of it: Several keeps those of the way it ends on, and of none put aside",
         ["SketchFollow.Follow: its warnings aren't kept: trial.Solve()"] =
             "a step of following's search, given back in Followed.Solved only where it is the one following ends on, kept by SketchFollow.Solve",
     };

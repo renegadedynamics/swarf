@@ -61,7 +61,7 @@ public static class Surfaces
             options = AtNames(items, sections, options, open);
         }
 
-        var lofted = Warned.Value(Lofts.InTime(options, seconds, o => Lofted(sections, o)));
+        var lofted = Lofts.InTime(options, seconds, o => Warned.Value(Lofted(sections, o)));
         Warned.Keep([.. Lofts.Held(lofted.Report, sections),
             .. named || items.Where((_, n) => sections[n].Type != ShapeKind.Vertex).Any(i => i is not Sketch) ? [] : Lofts.Unjoined(items, sections)]);
         if (lofted.Surface.Shells() is not [var shell])

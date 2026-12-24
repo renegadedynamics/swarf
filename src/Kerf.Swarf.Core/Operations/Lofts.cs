@@ -123,7 +123,7 @@ public static class Lofts
         System.Collections.Generic.IReadOnlyList<object> given = [.. items];
         var sections = SectionsOf(given, options.Closed);
         options = Following(options, rails, centreline);
-        var lofted = Warned.Value(InTime(options, seconds, o => Joining(given, sections, o, named)));
+        var lofted = InTime(options, seconds, o => Warned.Value(Joining(given, sections, o, named)));
         Warned.Keep([.. Held(lofted, sections, options), .. named ? [] : Unjoined(given, sections)]);
         foreach (var words in new[] { LeftOut("sections", sectionsOff ?? []), LeftOut("rails", railsOff ?? []) }.OfType<string>())
         {
