@@ -1765,12 +1765,13 @@ public sealed partial class ViewerSession
             var handles = points.Select((h, i) => rects[i] is { } rect ? new HandleFrame(rect, h.Centre, h.Tip, _handleDown ? _handleIndex == i : _handleHover == i) : null)
                                 .OfType<HandleFrame>().ToList();
             var orbiting = _dragging && _drag == DragAction.Orbit && !_handleDown;
+            var (notes, leaders) = DrawnNotes();
             _renderer.Draw(new FrameState(_scene, Camera, Width, Height, Scale, _highlighted, Hover.Top?.Element, _hidden,
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
                 Toolbar = toolbar, Stack = stack, Box = Boxing ? new BoxFrame(BoxRect(), _boxX >= _downX) : KeyBoxFrame(), Handles = handles,
                 Pointer = _keyPointer && PointerAt is { } pointer ? new PointerFrame((float)pointer.X, (float)pointer.Y) : null,
-                Ghosts = _ghosts, Underlay = _underlay, Surfaces = _surfaces, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = _grips.Count == 0 ? _notes : [.. _notes, .. GripNotes()],
+                Ghosts = _ghosts, Underlay = _underlay, Surfaces = _surfaces, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = leaders.Count == 0 ? _marks : [.. _marks, .. leaders], Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = notes,
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),

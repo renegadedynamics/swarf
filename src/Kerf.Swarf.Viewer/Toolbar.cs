@@ -24,7 +24,12 @@ public sealed record Mark(Vector3 From, Vector3 To, Vector3 Colour)
 
 /// <summary>A short label the host pins to a point in the scene (a host command): a constraint's symbol, a dimension's
 /// value. Its edge is in its colour; it stays the same size on screen, and isn't picked.</summary>
-public sealed record Note(Vector3 At, string Text, Vector3 Colour);
+public sealed record Note(Vector3 At, string Text, Vector3 Colour)
+{
+    /// <summary>Whether it gives way: drawn beside its point, with a line to it, where at it it would cover another label or a
+    /// handle (<see cref="ViewerSession.DrawnNotes"/>). Not a sketch's, which are dragged where they're drawn.</summary>
+    public bool GivesWay { get; init; }
+}
 
 /// <summary>
 /// Where a note is drawn: a pill centred on its point, a symbol in a small one and longer text in a wider one, on whole

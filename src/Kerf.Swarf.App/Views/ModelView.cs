@@ -1769,7 +1769,7 @@ public sealed partial class ModelView : UserControl
         _handlesLegible = HandlesLegible();
         GripMark? Of(string? input) => input is null ? null : Session.Grips.FirstOrDefault(g => g.Id == $"{node.Value}/{input}" || g.Id == $"{node.Value}/{input}-shown");
         Session.Notes = [.. joint.Notes.Select(n => (Note: n, Grip: Of(n.Input))).Where(n => n.Grip is null || !Session.GripLegible(n.Grip))
-            .Select(n => new Note(new((float)n.Note.At.X, (float)n.Note.At.Y, (float)n.Note.At.Z), n.Grip is null ? n.Note.Text : $"{n.Note.Text}, edge on", JointColour(n.Note.Says)))];
+            .Select(n => new Note(new((float)n.Note.At.X, (float)n.Note.At.Y, (float)n.Note.At.Z), n.Grip is null ? n.Note.Text : $"{n.Note.Text}, edge on", JointColour(n.Note.Says)) { GivesWay = true })];
     }
 
     /// <summary>What's ghosted: a Boolean's tool in its tint, and while focused the other shapes round the focused one,
