@@ -7458,7 +7458,7 @@ translation of it.
 **C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Proposed* (23 December 2026,
 `feat/assembly-node`, step 16 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
-- **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`) and numbers and nothing
+- **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`), their joint frames (C34) and joints (C35), and numbers, and nothing
   else; a Part goes nowhere else. The reader, a paste, a move, a group and the assistants' tools keep to one rule
   (`Flow.Misplaced`).
 - **What a new node works on is decided in one place,** `WorksOn` in `Kerf.Swarf.State`, for every operation and every way of adding one. A
@@ -7478,9 +7478,9 @@ translation of it.
   list or group holding one is refused or taken as the assembly itself is. A sweep of the registry holds every operation to it. An
   assembly in an assembly waits for step 19.
 - **The model's end counts it** (C27), as a solid does: an assembly after its shapes is the model, and they aren't written beside it.
-- **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first. A
+- **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first that isn't placed by joints (C35). A
   grounded part that is suppressed leaves nothing grounded, and the row says why; one that is deleted leaves the first part left.
-- **A suppressed part, or a part whose shape is, is left out and named.** One that fails fails the assembly, as a list's item does.
+- **A suppressed part, or a part whose shape is, is left out and named,** but one that a joint needs is an error (C35). One that fails fails the assembly, as a list's item does.
 - **Each part is one item in the view,** by its name, in one colour for each different shape, or its own Custom colour. The files
   carry the same colours.
 - **What is picked on a part is made on its shape,** so on every part of that shape, and the panel says so first. Where no one node
