@@ -107,7 +107,7 @@ All in 0.13.0 but the last (owner, 24 December 2026: no rush to release).
 | 24 | *Built* (24 December 2026; [conventions.md](conventions.md)). **A Patch that matches curvature,** not only direction | `PatchOptions.CurvatureTo` | S |
 | 25 | **Bridge:** a curve that joins two others smoothly | `BridgeCurve` | M |
 | 26 | **Curves on faces:** one projected onto them, one where faces meet, and one from two views | `ProjectedCurve`, `SectionCurve` | M |
-| 27 | **Openings:** the holes left in a set of surfaces, each ready to Patch | `Openings` | M |
+| 27 | *Built* (24 December 2026; [conventions.md](conventions.md)). **Openings:** the holes left in a set of surfaces, each ready to Patch | `Openings` | M |
 | 28 | **How sure a figure is,** exact, proved or measured, in the inspector, and an export that can ask for proof | `Assurance`, `AssuranceOptions` | M |
 | 29 | **Tolerance,** under More options, where a maker needs it | `ModelingTolerances`, each operation's `Tolerance` | S |
 | 30 | **A surface through a grid of curves:** waits for Kerf's fixes (its issues 151 and 152) | `NetworkSurface` | L |

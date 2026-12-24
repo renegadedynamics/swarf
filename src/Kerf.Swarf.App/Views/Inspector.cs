@@ -886,6 +886,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Starts at", At(curve.Start)));
                 _properties.Children.Add(Property("Ends at", At(curve.End)));
                 _properties.Children.Add(Property("Closed", curve.Closed ? "yes" : "no"));
+                FiguresOf(null, () => curve.Figures);
                 Warnings(node, curve);
                 break;
             }

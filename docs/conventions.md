@@ -10468,7 +10468,7 @@ rail.**
   `swarf.surface-not-taken`, naming the input and the node it came from, on its own or anywhere in a list or a group. So an
   operation written later refuses one until it is made to work with it. A sweep over every input of every operation holds
   this (`SurfaceSweepTests`), and the list of those that take one is written out there. Kerf alone wouldn't do: an Intersect by a
-  surface succeeds with no volume. Thicken's Faces, Split's Plane, a Patch's Edges and Faces and an Enclose's Faces work with one; If, Switch and the loops pass one on; Push and Count
+  surface succeeds with no volume. Thicken's Faces, Split's Plane, a Patch's Edges and Faces, an Enclose's Faces and the faces of an Opening, a Curve on faces and a Curve where faces meet work with one; If, Switch and the loops pass one on; Push and Count
   keep or count one. The exported C# refuses with the node's own code, also where only the running code can tell what it was
   given. A function may have a surface for an input.
 - **Move, Rotate and Mirror place one and give one** (owner, 22 December 2026); Scale and the patterns refuse one. The side it
@@ -10566,6 +10566,17 @@ close enclose a solid.**
   of what it took (`swarf.patch-bends-apart`; `swarf.patch-off` past 0.001 mm). Past those it is refused. It never falls back to direction alone: that is a choice the maker makes.
 - **Through points is hidden with it,** as Kerf holds a surface through points to no curvature.
 - **A free edge must leave the faces bending as they do too,** which a straight line from a curved face doesn't; the refusal says to use a Bridge.
+
+*Proposed* (24 December 2026; steps 25 to 27 of docs/kerf-features.md): **curves taken from faces and from other curves.** Each is a curve as any other (`CurveValue`), so
+all that takes a curve takes them. Their rules are `FaceCurves`, run by the node and written into the C# (C9).
+
+- **Which of several is meant is never guessed.** An opening, a curve laid on faces, one where faces meet and one from two views may each be several. With Which at **The only one**,
+  the default, several are an error that lists them with their sizes and places. **Nearest a point** takes one by a place and not by a number, as numbers move when the model
+  changes. A point about as near two is refused (`swarf.opening-either`, `swarf.curve-either`). One further from the one taken than that is across is
+  warned of (`swarf.nearest-is-far`), as it may have been meant for one that has gone.
+- **Opening in faces** (`curve.opening`) is a node that gives one opening as a closed curve, not a list or a picker on Patch: a Patch takes it as its Edges, and so does a sweep of a bead
+  round it. It has **The largest** too, by its length round. A sheet's outer edge is an opening. Faces that close all round, and a solid, are an error that says there is none
+  (`swarf.opening-none`). A seam between faces that nearly meet, up to 0.01 mm wide, is warned of (`swarf.opening-seam`).
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**

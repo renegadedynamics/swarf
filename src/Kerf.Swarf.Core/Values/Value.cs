@@ -525,6 +525,10 @@ public sealed record CurveValue(System.Collections.Immutable.ImmutableList<Curve
     /// <summary>The plane of the sketch it was taken from, where it was (<see cref="SketchValue.Frame"/>): what text along it stands on.</summary>
     public Frame3D? Frame { get; init; }
 
+    /// <summary>What the node that made it found: how near it is to where it should lie, and which of several it is. A line each, as a
+    /// solid's (<see cref="PartValue.Figures"/>); on that node's own result only. Never part of what the value is.</summary>
+    public IReadOnlyList<Figure> Figures { get; init; } = [];
+
     /// <summary>Whether it comes back to where it starts.</summary>
     public bool Closed => End.IsNear(Start, Operations.BuiltIn.ClosedTolerance);
 

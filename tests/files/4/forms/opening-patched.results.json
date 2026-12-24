@@ -1,0 +1,74 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 3,
+    "edges": 3,
+    "volume": 12566.370614359175,
+    "area": 3141.592653589792,
+    "bounds": [
+      -10,
+      -10,
+      0,
+      10,
+      10,
+      40
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 7999.999999999999,
+    "area": 4000,
+    "bounds": [
+      -20,
+      -20,
+      0,
+      20,
+      20,
+      5
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 7,
+    "edges": 15,
+    "volume": 6429.203673205103,
+    "area": 3685.840734641021,
+    "bounds": [
+      -20,
+      -20,
+      0,
+      20,
+      20,
+      5
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "curve",
+    "count": 1,
+    "warnings": []
+  },
+  "5": {
+    "kind": "surface",
+    "faces": 1,
+    "edges": 1,
+    "open": 1,
+    "area": 314.15926535897927,
+    "bounds": [
+      -10,
+      -10,
+      5,
+      10,
+      10,
+      5
+    ],
+    "warnings": []
+  }
+}

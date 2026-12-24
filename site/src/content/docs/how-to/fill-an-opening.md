@@ -30,6 +30,8 @@ its Target to `can`.
 - A sketch of one closed shape, or a closed curve in space, such as a **Polyline**.
 - A surface: its open edge.
 - A **List** of these, for a loop that runs across several solids.
+- An **Opening in faces**, for a hole left between surfaces: give it the faces round the hole, and it finds the edge. If there are several
+  openings it lists them. Set **Which** to **The largest**, or to **Nearest a point** and give a point on the edge of the one you mean.
 
 ## Carry on the faces beside it
 

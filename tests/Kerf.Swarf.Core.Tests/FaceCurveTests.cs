@@ -48,6 +48,8 @@ public sealed class FaceCurveTests
 
     private static Node At(Node sketch, double height, string name) => Node("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneOf("XY", height))).Named(name);
 
+    private static Node Opening(Argument faces, params (string, Argument)[] given) => Node("curve.opening", [("faces", faces), .. given]).Named("opening");
+
     private static Node Patch(params (string, Argument)[] given) => Node("op.patch", [("edges", Up), .. given]);
 
     private static Task<Value> Last(params Node[] nodes) => Of(Linked(nodes));
@@ -92,6 +94,8 @@ public sealed class FaceCurveTests
     }
 
     private static List<string> Said(Value v) => [.. v.Warnings.Select(w => w.Code).Where(c => c != BuiltIn.NotRemembered)];
+
+    private static string Figure(CurveValue v, string name) => v.Figures.Single(f => f.Name == name).Text(Settings.Default);
 
     private static IEnumerable<Point3D> Places(CurveValue v, int each = 60) => v.Segments.SelectMany(s => Enumerable.Range(0, each + 1).Select(k => s.PositionAt(k / (double)each)));
 
@@ -147,5 +151,64 @@ public sealed class FaceCurveTests
         var soft = Node("op.fillet", ("edges", Edges(box, Top)), ("radius", Mm(4))).Named("soft");
         var error = ErrorOf(await Last(box, soft, Node("op.patch", ("edges", Edges(soft, Top)), ("beside", Choice("curvature")), ("faces", Faces(soft, Round)))), "modeling.patch-corner-overconstrained");
         Assert.Contains("bend different ways", error.Message, StringComparison.Ordinal);
+    }
+
+    // ----- Openings
+
+    [Fact]
+    public async Task The_one_opening_of_a_box_without_its_top_is_filled_by_a_patch()
+    {
+        var box = Block20();
+        var faces = Listed(PickFaces(box, Bottom), PickFaces(box, Walls)).Named("open");
+        var opening = CurveOf(await Last(box, faces, Opening(Up)));
+        Assert.True(opening.Closed);
+        Assert.Equal(80, opening.Length, 9);
+        Assert.All(Places(opening), p => Assert.Equal(20, p.Z, 9));
+        Assert.Empty(Said(opening));
+        Assert.Equal("1, this one", Figure(opening, "Openings"));
+        Assert.Equal(400, SurfaceOf(await Last(box, faces, Opening(Up), Patch())).Area, 9);
+    }
+
+    [Fact]
+    public async Task Several_openings_are_listed_until_one_is_chosen()
+    {
+        var box = Block20();
+        // Four walls: open at the top and the bottom, both 80 mm round.
+        ErrorValue error = ErrorOf(await Last(box, Opening(Faces(box, Walls))), "swarf.opening-several");
+        Assert.Contains("2 openings", error.Message, StringComparison.Ordinal);
+        Assert.Contains("(0, 0, 20) mm", error.Message, StringComparison.Ordinal);
+        ErrorOf(await Last(box, Opening(Faces(box, Walls), ("which", Choice("largest")))), "swarf.opening-either");
+        var near = CurveOf(await Last(box, Opening(Faces(box, Walls), ("which", Choice("near")), ("near", Vector(3, 9, 21)))));
+        Assert.All(Places(near), p => Assert.Equal(20, p.Z, 9));
+        Assert.Empty(Said(near));
+        ErrorOf(await Last(box, Opening(Faces(box, Walls), ("which", Choice("near")), ("near", Vector(0, 0, 10)))), "swarf.opening-either");
+        Assert.Equal(["swarf.nearest-is-far"], Said(await Last(box, Opening(Faces(box, Walls), ("which", Choice("near")), ("near", Vector(0, 0, 90))))));
+        // A sheet with a hole in it: its outer edge is the larger opening.
+        var drill = Can(6, 60);
+        var bored = Node("op.cut", ("target", Ref(box)), ("tool", Ref(drill))).Named("bored");
+        var outer = CurveOf(await Last(box, drill, bored, Opening(Faces(bored, Top), ("which", Choice("largest")))));
+        Assert.Equal(80, outer.Length, 9);
+        var hole = CurveOf(await Last(box, drill, bored, Opening(Faces(bored, Top), ("which", Choice("near")), ("near", Vector(3, 0, 20)))));
+        Assert.Equal(6 * Math.PI, hole.Length, 7);
+        Assert.Equal("2, of which this is 2, counted from the largest", Figure(hole, "Openings"));
+    }
+
+    [Fact]
+    public async Task What_closes_all_round_says_it_has_no_opening()
+    {
+        var box = Block20();
+        Assert.Contains("closed all round", ErrorOf(await Last(box, Opening(Ref(box))), "swarf.opening-none").Message, StringComparison.Ordinal);
+        ErrorOf(await Last(box, Opening(Faces(box, ""))), "swarf.opening-none");
+    }
+
+    [Fact]
+    public async Task A_seam_left_open_is_said_to_be_one()
+    {
+        var box = Block20();
+        var lid = Node("op.move", ("shape", Ref(box)), ("by", Vector(0, 0, 0.001))).Named("lid");
+        var nearly = Listed(PickFaces(box, Bottom), PickFaces(box, Walls), PickFaces(lid, Top)).Named("nearly");
+        var made = await Last(box, lid, nearly, Opening(Up, ("which", Choice("near")), ("near", Vector(10, 0, 20))));
+        // The two sides of the seam are 0.001 mm apart: either the point can't tell them apart, or the one taken is said to be a seam.
+        Assert.True(made is ErrorValue { Code: "swarf.opening-either" } || Said(made).Contains("swarf.opening-seam"), Words(made));
     }
 }

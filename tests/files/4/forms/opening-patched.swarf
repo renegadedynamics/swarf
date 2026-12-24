@@ -1,0 +1,163 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "483234d87q",
+      "name": "can",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 40,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "j342abmf47",
+      "name": "plate",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "37ifpwgq6p",
+      "name": "bored",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "j342abmf47"
+        },
+        "tool": {
+          "node": "483234d87q"
+        }
+      }
+    },
+    {
+      "id": "6rfkrtnhpp",
+      "operation": "curve.opening",
+      "arguments": {
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "37ifpwgq6p"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": 1,
+            "elements": [
+              {"type": "plane", "at": [10, 0, 5], "size": [40, 40, 0], "measure": 1285.8407, "facing": [[0, 0, 1]], "middle": [0, 0, 5]}
+            ],
+            "others": [],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "which": {
+          "choice": "near"
+        },
+        "near": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 5,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "gr9z6jbaen",
+      "operation": "op.patch",
+      "arguments": {
+        "edges": {
+          "node": "6rfkrtnhpp"
+        }
+      }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 2.5],
+      "size": [40, 40, 5],
+      "mean": [2, 0, 2.5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-20, -20, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, -20, 5], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 20, 5], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 20, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -20, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -20, 5], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 20, 5], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 20, 0], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 5], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 0], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
+    }
+  ]
+}

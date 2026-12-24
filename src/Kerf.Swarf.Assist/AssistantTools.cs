@@ -395,7 +395,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 var where = Boxes.Of(f.Shown) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
                     : $"where it lies unknown ({InWords.In(boxed.Said, Unit)})";
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a surface, not a solid (no volume, no thickness), area {settings.Area(f.Area)} of one side, {f.Shown.Faces().Count} faces, {f.Shown.Edges().Count} edges, open boundary {L(f.Boundary.Sum(e => e.Length))} {key} long, {where}. Only Thicken, Split, Patch, Enclose, Move, Rotate, Mirror and a STEP or BREP export take it.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a surface, not a solid (no volume, no thickness), area {settings.Area(f.Area)} of one side, {f.Shown.Faces().Count} faces, {f.Shown.Edges().Count} edges, open boundary {L(f.Boundary.Sum(e => e.Length))} {key} long, {where}. Only Thicken, Split, Patch, Enclose, Opening in faces, Move, Rotate, Mirror and a STEP or BREP export take it.");
                 Found(f.Figures);
                 break;
             }
@@ -465,6 +465,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 var (start, end) = (o.Start, o.End);
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segment{(o.Segments.Count == 1 ? "" : "s")}, {L(o.Length)} {key} long, from ({L(start.X)}, {L(start.Y)}, {L(start.Z)}) to ({L(end.X)}, {L(end.Y)}, {L(end.Z)}) {key}; {(o.Closed ? "closed" : "open")}.");
+                Found(o.Figures);
                 break;
             }
 
