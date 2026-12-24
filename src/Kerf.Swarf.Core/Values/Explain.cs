@@ -909,6 +909,13 @@ public static class Explain
             ("Some of what is written is a surface with nothing inside it, which a printer can't fill.", "Thicken it, or close it into a solid, before printing.")),
         new([], ["fillet.creased"], _ => ("The fillet's surface has a crease, where its radius changes at a corner.", "Use one radius along the edges that meet there.")),
         new([], ["offset.join-changed"], _ => ("Round corners couldn't be made at a point, so the corners there are mitred.", null)),
+        // An offset Kerf closed by loosening its tolerance: outside a bowl's rim, by not carrying the wall on to the opening at all.
+        new([], ["offset.tolerance-grown"], c =>
+            c.Value("offset.tolerance-grown", "largest") is { } loose && loose < 0.01
+                ? ($"Kerf had to loosen how closely the {c.Noun}'s faces meet, to {Operations.FeatureDepth.Millimetres(loose)}: its volume and anything cut from it are no surer than that.", null)
+                : ($"The {c.Noun} is likely the wrong shape: its faces meet only to within {(c.Value("offset.tolerance-grown", "largest") is { } far ? Operations.FeatureDepth.Millimetres(far) : "a tolerance far past the one asked")}, " +
+                   "so a wall may stop short, and its volume and anything cut from it are no surer than that.",
+                   "Use a smaller thickness. Or make it as one solid less another: Cut a smaller copy from a larger one.")),
         // Kerf 0.10.0 checks an offset's result for a face left out, and says where it couldn't.
         new([], ["offset.unverified"], c =>
             ($"The {c.Noun} couldn't be checked for a face left out: the thickness is too small beside how closely the faces are made.",

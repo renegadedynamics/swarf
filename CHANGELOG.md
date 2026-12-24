@@ -199,6 +199,9 @@ Swarf is built on Kerf 0.13.0. What that changes in a model:
   square to the path, a part so large that fine detail may be lost, and a gap closed as edges are joined.
 - **A pin or a boss lost to a round is said.** A Fillet or Chamfer that takes away faces its edges don't touch warns, and marks
   where they were. So does an Offset that shrinks a sketch until a hole closes round part of it, as the mouth of a C does, and that part is lost.
+- **More shells build outside a turned free-form shape:** a bowl leaning out took walls up to about 5 mm, and takes them up to about 30. Past that
+  its wall can stop short of the rim, and the shell now says it is likely the wrong shape.
+- **More tapered letters are checked.** Kerf can now offset letters such as A, so a taper of them no longer says it couldn't be checked.
 - **A STEP file says where it is less exact than it claims:** edges further from their faces than it states, and a solid that isn't closed.
 - **A figure says how it is known.** How far a patch is off its edges, or a loft off its rails, says "as measured" where Kerf
   measured it closely and didn't prove it.

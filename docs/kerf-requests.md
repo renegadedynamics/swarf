@@ -119,7 +119,9 @@ changed in Swarf:*
 - **Time limits:** Kerf has none now. Lofts, patches and Up to next's cuts are stopped by Swarf's own (C5).
 - **Found while taking it, not asked for before:** a cone swept along a line trimmed from a longer one runs back to where the longer one starts, and is refused
   where it would come to a point first; `ProjectLines` of faces given one by one fails `engine.out-of-range`; the one corner of an outline that is one closed curve
-  isn't rounded, though the same curve in two halves is. Each was so on 0.12.1 too.
+  isn't rounded, though the same curve in two halves is; a bowl leaning out, shelled 35 to 45 mm outside, has a wall that stops
+  short of the rim, closed by a tolerance of half its thickness (`offset.tolerance-grown`, a warning, where it should be
+  refused). Each was so on 0.12.1 too.
 
 ## Taking Kerf 0.12.1
 
