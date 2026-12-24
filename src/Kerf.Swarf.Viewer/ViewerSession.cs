@@ -786,7 +786,22 @@ public sealed partial class ViewerSession
                                        .Aggregate(Bounds.Empty, (b, i) => b.Union(i.Bounds));
 
     /// <summary>Whether the model shown would print on the bed, by its size: none if there's no bed.</summary>
-    public BedFit BedFit => _bed is null ? BedFit.Fits : _fit ??= _bed.Check(ModelBounds);
+    public BedFit BedFit => _bed is null ? BedFit.Fits : _fit ??= JudgeBed is { } judge ? judge(_bed, ModelBounds) : _bed.Check(ModelBounds);
+
+    /// <summary>How the model is judged against the bed, where the host says it in its own words (a document's unit); null for
+    /// the bed's own (<see cref="PrinterBed.Check"/>), in millimetres.</summary>
+    public Func<PrinterBed, Bounds, BedFit>? JudgeBed
+    {
+        get => _judgeBed;
+        set
+        {
+            _judgeBed = value;
+            _fit = null;
+            Request();
+        }
+    }
+
+    private Func<PrinterBed, Bounds, BedFit>? _judgeBed;
 
     /// <summary>The time a still press takes to open the list of everything under the cursor.</summary>
     public static readonly TimeSpan LongPress = TimeSpan.FromMilliseconds(500);
@@ -1244,13 +1259,26 @@ public sealed partial class ViewerSession
     public void FitAll(bool animate = true)
     {
         // The pictures to draw over too (they are never items): a picture brought in to draw over is in view once fitted.
-        var all = _scene.Bounds;
+        var all = ToFit;
         foreach (var corner in _pictures.SelectMany(p => p.Corners))
         {
             all = all.Including(corner);
         }
 
         Fit(all, animate);
+    }
+
+    // What a fit brings into view: the items where they're drawn, and not the marks drawn through them (Ghost.Through). A joint's far
+    // limit is a mark, and with it in view the parts would be a speck; it may run off the view.
+    private Bounds ToFit
+    {
+        get
+        {
+            var marks = _scene.Items.Where(i => _ghosts.GetValueOrDefault(i.Id)?.Through == true).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+            var all = marks.Count == 0 ? _scene.Bounds
+                : _scene.Items.Where(i => !marks.Contains(i.Id)).Aggregate(Bounds.Empty, (b, i) => b.Union(i.Bounds.Moved(_scene.OffsetOf(i.Id))));
+            return all.IsEmpty ? _scene.Bounds : all;
+        }
     }
 
     /// <summary>Looks at a box (for instance the selection's) from the current direction.</summary>
@@ -1644,7 +1672,7 @@ public sealed partial class ViewerSession
     private CameraPose Fitting(Vector3 direction)
     {
         var (yaw, pitch) = Camera.Looking(direction);
-        return Camera.Fitting(_scene.Bounds, yaw, pitch, Aspect);
+        return Camera.Fitting(ToFit, yaw, pitch, Aspect);
     }
 
     // ----- From the head
@@ -1750,12 +1778,13 @@ public sealed partial class ViewerSession
             var handles = points.Select((h, i) => rects[i] is { } rect ? new HandleFrame(rect, h.Centre, h.Tip, _handleDown ? _handleIndex == i : _handleHover == i) : null)
                                 .OfType<HandleFrame>().ToList();
             var orbiting = _dragging && _drag == DragAction.Orbit && !_handleDown;
+            var (notes, leaders) = DrawnNotes();
             _renderer.Draw(new FrameState(_scene, Camera, Width, Height, Scale, _highlighted, Hover.Top?.Element, _hidden,
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
                 Toolbar = toolbar, Stack = stack, Box = Boxing ? new BoxFrame(BoxRect(), _boxX >= _downX) : KeyBoxFrame(), Handles = handles,
                 Pointer = _keyPointer && PointerAt is { } pointer ? new PointerFrame((float)pointer.X, (float)pointer.Y) : null,
-                Ghosts = _ghosts, Underlay = _underlay, Surfaces = _surfaces, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = _grips.Count == 0 ? _notes : [.. _notes, .. GripNotes()],
+                Ghosts = _ghosts, Underlay = _underlay, Surfaces = _surfaces, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = leaders.Count == 0 ? _marks : [.. _marks, .. leaders], Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = notes,
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),

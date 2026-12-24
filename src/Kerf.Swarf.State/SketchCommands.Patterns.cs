@@ -160,7 +160,7 @@ public static partial class SketchCommands
 
         var count = made.Shapes.Length;
         var said = m.Tool == SketchTool.Offset
-            ? $"Offset {string.Join(", ", rule.Of)} as {rule.Id}: {count} curve{(count == 1 ? "" : "s")}, held {N(((SketchDerived.Offset)rule).Distance)} mm from {(rule.Of.Length == 1 ? "it" : "them")}. Change its distance in the inspector, and it follows."
+            ? $"Offset {string.Join(", ", rule.Of)} as {rule.Id}: {count} curve{(count == 1 ? "" : "s")}, held {Core.Values.InWords.In($"{Core.Values.InWords.Figure(((SketchDerived.Offset)rule).Distance, N(((SketchDerived.Offset)rule).Distance))} mm", s.Graph.Settings)} from {(rule.Of.Length == 1 ? "it" : "them")}. Change its distance in the inspector, and it follows."
             : $"Patterned {string.Join(", ", rule.Of)} as {rule.Id}: {m.Count} in all. Its count, spacing and angle are values to change in the inspector; the copies follow what they copy.";
         return done with { Sketching = after with { Tool = SketchTool.Select, Chosen = [], Clicks = [], Said = new SketchSaid(said, Problem: false) } };
     }

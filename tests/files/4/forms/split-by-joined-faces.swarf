@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -140,10 +140,14 @@
             "types": [
               "plane"
             ],
-            "shape": {"centre": [0, 0, 0], "size": [100, 100, 50], "mean": [0, 0, 0]},
+            "shape": 1,
             "elements": [
               {"type": "plane", "at": [25, 0, 0], "size": [50, 100, 0], "measure": 5000, "facing": [[0, 0, 1]]},
               {"type": "plane", "at": [0, 0, 12.5], "size": [0, 100, 25], "measure": 2500, "facing": [[1, 0, 0]]}
+            ],
+            "others": [
+              {"like": 0, "at": [[-25, 0, 25, 5000]]},
+              {"like": 1, "at": [[50, 0, -12.5, 2500]]}
             ]
           }
         },
@@ -151,6 +155,27 @@
           "choice": "both"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 0],
+      "size": [100, 100, 50],
+      "mean": [0, 0, 0],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-50, -50, -25], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-50, -50, 25], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-50, 50, 25], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-50, 50, -25], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [50, -50, -25], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [50, -50, 0], "look": [-1, 1, -1], "made": [1, -1, 1]},
+        {"kind": "corner", "outline": true, "at": [0, -50, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [0, -50, 25], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [0, 50, 25], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [50, 50, -25], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [50, 50, 0], "look": [-1, -1, -1], "made": [1, -1, 1]},
+        {"kind": "corner", "outline": true, "at": [0, 50, 0], "look": [1, -1, 1], "made": [1, 1, 1]}
+      ]
     }
   ]
 }

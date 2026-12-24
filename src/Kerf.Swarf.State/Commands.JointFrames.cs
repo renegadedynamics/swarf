@@ -29,50 +29,78 @@ public static partial class Commands
             return s with { Refusal = "Nothing was added: a joint frame at a corner is at the end of an edge. Pick the edge that ends there, and set Where to that end." };
         }
 
-        if ((picks is [var on] ? PartPicks.PartAt(s, on.Item) : s.Selected is { } id && PartPicks.IsPart(s, id) ? id : null) is not { } part)
+        if ((picks is [var on] ? TopOf(s, on.Item) : s.Selected is { } id && PartPicks.IsPart(s, id) ? id : null) is not { } part)
         {
             return s with { Refusal = NoFramePart };
         }
 
-        if (picks is [var inside] && inside.Item != part.Value)
+        if (picks is [var inside] && PartPicks.Direct(s, inside.Item) is null)
         {
             return s with { Refusal = $"Nothing was added: the assembly {Telling.Name(s.Graph, part)} is in is given by a loop or a function. Pick on the part where the assembly itself is." };
         }
 
-        if (s.Graph.Find(part) is not { Owners: [.., var (assembly, block)] } place || assembly.Operation != Flow.Assembly)
+        if (s.Graph.Find(part) is not { Owners: [.., var (assembly, _)] } || assembly.Operation != Flow.Assembly)
         {
             return s with { Refusal = NoFramePart };
         }
 
-        var arguments = new List<(string, Argument)>();
+        var graph = s.Graph;
+        var node = Node.Create(op.Id, op.Version);
         if (picks is [var picked])
         {
-            if (s.Stale || s.ResultOf(part) is not PlacedValue placed || Shown.ShapeOf(placed.Shape) is not { } drawn)
+            var (taken, refused) = FrameFrom(s, ref graph, op, picked, search);
+            if (taken is null)
             {
-                return s with { Refusal = PartPicks.Refusal(PartPicks.Problem(s, part)) };
+                return s with { Refusal = refused };
             }
 
-            // The numbers are the same on the shape as it was drawn, and the rule is found there (PartPicks).
-            var selects = picked.Kind == ElementKind.Edge ? Selects.Edges : Selects.Faces;
-            var rule = (search ?? Choose.Suggest)(drawn, selects, [picked.Index]) is [var simplest, ..] ? simplest : SelectorSteps.Numbered([picked.Index]);
-            var of = new NodeReference(part);
-            arguments.Add(("pick", Selectors.Make(selects, rule.Bound(of), of, Selectors.Picked(drawn, selects, rule))));
-            object one = selects == Selects.Edges ? new ShapeList<Kerf.Topology.Edge>([drawn.Edges()[picked.Index]]) : new ShapeList<Kerf.Topology.Face>([drawn.Faces()[picked.Index]]);
-            var (points, zero) = FrameWays(one, drawn);
-            arguments.Add(("points", new Literal(new ChoiceValue(points))));
-            arguments.Add(("zero", new Literal(new ChoiceValue(zero))));
+            node = taken;
         }
 
-        var node = Node.Create(op.Id, op.Version, [.. arguments]);
-        // After its part, and after every frame that follows that already: the order they were made in.
-        var beside = assembly.Block(block)!.Nodes;
+        return Added(s with { Picked = new HashSet<ElementRef>() }, registry, InsertFrame(graph, part, node), node, settle, stem);
+    }
+
+    // The part beside the frame that an item is, or is in.
+    private static NodeId? TopOf(AppState s, string item) => PartPicks.WayOf(s, item) is { Count: > 0 } way ? way[0] : null;
+
+    // A frame on a part from a pick on it, its ways written in from what is picked; or why it can't be taken. A part inside an assembly another
+    // places is reached by names from the one beside the frame ("left hinge.pin", C7 and C36), so one with none is given one in the graph.
+    private static (Node? Node, string? Refusal) FrameFrom(AppState s, ref Graph graph, Operation op, ElementRef picked, Choose.Search? search = null)
+    {
+        var way = PartPicks.WayOf(s, picked.Item);
+        if (s.Stale || Drawn(s, picked) is not { } drawn)
+        {
+            return (null, PartPicks.Refusal(PartPicks.Problem(s, way[^1])));
+        }
+
+        foreach (var inner in way.Skip(1))
+        {
+            graph = graph.EnsureNamed(inner, "part");
+        }
+
+        var named = graph;
+
+        // The numbers are the same on the shape as it was drawn, and the rule is found there (PartPicks).
+        var selects = picked.Kind == ElementKind.Edge ? Selects.Edges : Selects.Faces;
+        var rule = (search ?? Choose.Suggest)(drawn, selects, [picked.Index]) is [var simplest, ..] ? simplest : SelectorSteps.Numbered([picked.Index]);
+        Argument of = way.Count == 1 ? new NodeReference(way[0]) : new PathReference(new NodeReference(way[0]), [.. way.Skip(1).Select(p => (PathStep)new NameStep(named[p].Name!))]);
+        object one = selects == Selects.Edges ? new ShapeList<Kerf.Topology.Edge>([drawn.Edges()[picked.Index]]) : new ShapeList<Kerf.Topology.Face>([drawn.Faces()[picked.Index]]);
+        var (points, zero) = FrameWays(one, drawn);
+        return (Node.Create(op.Id, op.Version, ("pick", Selectors.Make(selects, rule.Bound(of), of, Selectors.Picked(drawn, selects, rule))),
+            ("points", new Literal(new ChoiceValue(points))), ("zero", new Literal(new ChoiceValue(zero)))), null);
+    }
+
+    // A frame put after its part, and after every frame that follows that already: the order they were made in.
+    private static Graph InsertFrame(Graph graph, NodeId part, Node frame)
+    {
+        var place = graph.Find(part)!;
         var at = place.Index;
-        while (at + 1 < beside.Count && beside[at + 1].Operation == Flow.JointFrame)
+        while (at + 1 < place.Nodes.Count && place.Nodes[at + 1].Operation == Flow.JointFrame)
         {
             at++;
         }
 
-        return Added(s with { Picked = new HashSet<ElementRef>() }, registry, s.Graph.InsertAfter(beside[at].Id, node), node, settle, stem);
+        return graph.InsertAfter(place.Nodes[at].Id, frame);
     }
 
     /// <summary>The ways a new frame is given for what it is taken from: out of the solid where that is told, else towards the plus side of

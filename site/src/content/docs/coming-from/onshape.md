@@ -79,8 +79,8 @@ and nut traps ([holes for screws](/swarf/how-to/make-holes-for-screws/)). Onshap
 
 Swarf is for designing things you'll 3D print, cut or machine. Several things Onshape does, it doesn't:
 
-- **Mates.** Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/), each by an offset and a turn,
-  and checked for overlaps (**Check fit**), but there are no mates and no motion. Joints are planned.
+- **Mates that close a loop.** A [Joint](/swarf/how-to/join-parts-so-they-move/) is Onshape's mate, and a Joint frame its mate
+  connector, but joints that close a loop, such as a four-bar linkage, are refused until Kerf has a solver for them.
 - **Drawings**, with views and dimensions for a workshop. Swarf exports outlines for a laser as SVG or DXF, not
   drawings.
 - **Configurations** of one part. For now, change its numbers, or make a

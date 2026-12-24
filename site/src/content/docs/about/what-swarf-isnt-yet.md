@@ -25,20 +25,19 @@ dashed, and [measuring](/swarf/start/the-window/#measuring) gives sizes.
 
 **When:** after 1.0.
 
-## Joints and motion
+## Linkages and motion
 
-**What's missing:** parts of an assembly joined so that they move against each other (a hinge, a slider), and an assembly
-inside another.
+**What's missing:** parts joined in a closed loop, such as a four-bar linkage; dragging a part itself about, as its joints allow;
+motion played as a film; and an assembly inside another that still moves there (it goes in as [one rigid thing](/swarf/how-to/put-parts-together/#one-assembly-inside-another)).
 
-**Why not yet:** placing the parts came first. Joints are planned next, each linking two parts and leaving them a set
-freedom (turning, sliding and so on). Parts joined in a closed loop, such as a four-bar linkage, will also need a solver
-for those joints from Kerf, the kernel Swarf is built on.
+**Why not yet:** a loop needs a solver for joints from Kerf, the kernel Swarf is built on.
 
-**What there is instead:** an **Assembly** [puts parts together](/swarf/how-to/put-parts-together/), each in its place by
-an offset and a turn, which can be expressions, so one number can open a lid. **Place against** puts one shape on a face
-of another, flush with it or with their axes in line, and keeps it there when the other changes; an assembly warns of parts that overlap, and
-**Check fit** shows where, and which are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view
-pulls the parts away from the grounded one to look at.
+**What there is instead:** an **Assembly** [puts parts together](/swarf/how-to/put-parts-together/), and
+[joints](/swarf/how-to/join-parts-so-they-move/) let them turn and slide, as long as they run out from a fixed part without closing a loop. A
+joint's value can be an expression, so one number can open a lid. **Place against** puts one shape on a face
+of another, flush with it or with their axes in line, and keeps it there when the other changes; an assembly warns of parts that
+overlap, and **Check fit** shows where, and which are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view
+pulls the parts out along their joints to look at.
 
 **When:** before 1.0.
 

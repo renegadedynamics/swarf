@@ -586,8 +586,8 @@ public sealed partial class ModelView
             // of the shape it draws.
             Session.Entry = new EntryBox(pointer, size.Text, false)
             {
-                Label = SketchCommands.SizeLabel(sizing), Suffix = SketchCommands.SizeUnit(s, sizing), Problem = size.Problem,
-                Warning = size.Problem is null ? SketchCommands.SizeWarning(s, sizing, _surroundings.Bed ? Math.Max(_surroundings.Printer.Width, _surroundings.Printer.Depth) : null) : null,
+                Label = SketchCommands.SizeLabel(sizing), Suffix = SketchCommands.SizeUnit(s, sizing), Problem = LengthsSaid(size.Problem),
+                Warning = size.Problem is null ? LengthsSaid(SketchCommands.SizeWarning(s, sizing, _surroundings.Bed ? Math.Max(_surroundings.Printer.Width, _surroundings.Printer.Depth) : null)) : null,
                 Offset = new System.Numerics.Vector2(18, 22), Caret = caret, Selection = selection,
             };
             return;
@@ -611,7 +611,7 @@ public sealed partial class ModelView
         Session.Entry = new EntryBox(World(note.At), edit.Text, whole)
         {
             Suffix = SketchCommands.EditUnit(s, edit.Text),
-            Problem = edit.Problem,
+            Problem = LengthsSaid(edit.Problem),
             Label = SketchCommands.EditLabel(s, m),
             Caret = caret,
             Selection = whole ? null : selection,

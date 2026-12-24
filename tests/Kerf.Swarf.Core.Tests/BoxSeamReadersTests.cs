@@ -22,6 +22,14 @@ public sealed class BoxSeamReadersTests
     private static Part Bowl() => new(DamagedShapes.UnboundedBowl().Solids().Select(s => (Shape)s));
 
     [Fact]
+    public void Kerfs_reason_for_an_unknown_box_says_its_lengths_are_in_millimetres()
+    {
+        var said = Boxed.Fallen(Diagnostic.Warning(new DiagnosticCode("measurement.box-fallback"), "Face 3 is held only by a box 0.5 larger."), coarse: true).Said;
+        Assert.EndsWith("Kerf: " + InWords.InMillimetres + "Face 3 is held only by a box 0.5 larger.", InWords.In(said, NumberUnit.Inch), StringComparison.Ordinal);
+        Assert.EndsWith("Kerf: Face 3 is held only by a box 0.5 larger.", InWords.Plain(said), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_seam_gives_a_damaged_parts_box_as_unknown_and_its_figure_refuses()
     {
         var bowl = Bowl();

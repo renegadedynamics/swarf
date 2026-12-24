@@ -90,8 +90,8 @@ gives a **triad** of arrows, squares and rings to drag.
 
 Swarf is for designing things you'll 3D print, cut or machine. Several things SOLIDWORKS does, it doesn't:
 
-- **Mates.** Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/), each by an offset and a turn,
-  and checked for overlaps (**Check fit**), but there are no mates and no motion. Joints are planned.
+- **Mates.** One [Joint](/swarf/how-to/join-parts-so-they-move/) holds two parts and says what is left to move, where SolidWorks takes
+  several mates. Joints that close a loop, such as a four-bar linkage, are refused until Kerf has a solver for them.
 - **Drawings**, with views, dimensions and tolerances for a workshop. Swarf exports outlines for a laser as SVG or DXF,
   not drawings.
 - **Configurations and design tables.** For now, change the part's numbers, or make a

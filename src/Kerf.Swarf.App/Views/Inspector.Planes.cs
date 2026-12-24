@@ -32,7 +32,9 @@ public sealed partial class Inspector
         var (start, distance) = PlaneArguments.Split(argument ?? p.DefaultArgument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
 
-        var isSelector = start is Selector;
+        // An axis taken from an edge or a face: what it is taken from is what is chosen here, and which way it points its own line.
+        var from = plane ? start : AxisWays.Taken(start)?.From ?? start;
+        var isSelector = from is Selector;
         var waiting = _picking.TryGetValue((node.Id, p.Name), out var had) && Literals.Same(had, argument) && !isSelector;
         if (!waiting)
         {
@@ -78,7 +80,7 @@ public sealed partial class Inspector
         var picking = new Source(plane ? "A face, picked in the view" : "An edge or a face, picked in the view", null, null);
         sources.Add(picking);
         sources.AddRange(Sources(node, p.Kind, [.. plane ? [ValueKind.Faces] : new[] { ValueKind.Edges, ValueKind.Faces }, .. p.AlsoAccepts]));
-        var current = start switch
+        var current = from switch
         {
             _ when isSelector || waiting => picking,
             Literal l => sources.FirstOrDefault(x => Equals(x.Is, l)),
@@ -121,9 +123,14 @@ public sealed partial class Inspector
         panel.Children.Add(combo);
 
         // A face's or an edge's selector, edited as any selector written into an input is: its shape, its steps, what it selects.
-        if (start is Selector selector)
+        if (from is Selector selector)
         {
             panel.Children.Add(SelectorEditor(node, p.Name, selector));
+        }
+
+        if (!plane && !waiting && AxisWays.Offered(S, node, p.Name) is var (way, turns))
+        {
+            panel.Children.Add(WayButton(node, p, way, turns));
         }
 
         if (plane && !(distance is null && Surface(S, start)))
@@ -161,7 +168,7 @@ public sealed partial class Inspector
         // it; it is said here too, under the input it is about.
         var refused = Editors.Problem($"Refused.{p.Name}");
         if (S.ResultOf(node.Id) is ErrorValue error &&
-            (error.Code is "swarf.not-a-plane" or "swarf.not-an-axis" && error.Input == p.Name ||
+            (error.Code is "swarf.not-a-plane" or "swarf.not-an-axis" or KeptWays.BadAxis && error.Input == p.Name ||
              error.Code == BuiltIn.NoSketchPlane && p.SketchAxesOf is not null))
         {
             Say(refused, error.Message + (error.Try is { } tryThis ? $" {tryThis}" : ""));
@@ -169,6 +176,21 @@ public sealed partial class Inspector
 
         panel.Children.Add(refused);
         return panel;
+    }
+
+    // Turns round an axis taken from an edge or a face, or, where nothing says which way it points or that can't be told any more,
+    // points it the way it would be if it were picked now.
+    private Button WayButton(Node node, Parameter p, string way, bool turns)
+    {
+        var button = new Button
+        {
+            Name = $"Way.{p.Name}", Padding = new Avalonia.Thickness(8, 4), CornerRadius = new Avalonia.CornerRadius(Tokens.RadiusS), HorizontalAlignment = HorizontalAlignment.Left,
+            Content = Ui.Text(turns ? "Turn it round" : $"Point it towards {KeptWays.Named(way)}"),
+        };
+        ToolTip.SetTip(button, $"Points the axis towards {KeptWays.Named(way)}. It keeps that way when the model changes.");
+        Named(button, $"{p.DisplayName}: point it towards {KeptWays.Named(way)}");
+        button.Click += (_, _) => Ui.Run(() => _store.Dispatch(s => AxisWays.Point(s, node.Id, p.Name, way)));
+        return button;
     }
 
     // A plane or an axis input as a state holds it: what it starts from, and the distance a plane is moved by.

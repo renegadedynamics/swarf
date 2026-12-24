@@ -138,8 +138,12 @@ public static partial class Commands
         // with what it took away, in this undo step (Cases.Kept: one pass, for every edit, present and to come).
         // The instances the maker sees, as last worked out (while a choice is made the results are a click behind, but the
         // instance seen is the same; each way is checked against the graph as it now stands).
+        // Before any of that, an edge or a face the edit gives where an axis goes is written in with the way it runs (AxisWays), so
+        // its selector is where it will stay.
+        (graph, var owed) = AxisWays.Edited(s, graph, Registry.Default);
+        var gave = Takings.Gave(s);
         // First, what each node remembers of its own rule (Takings): there, and afresh where its own inputs were chosen anew.
-        graph = Takings.Kept(s.Graph, graph, Registry.Default, Takings.Gave(s));
+        graph = Takings.Kept(s.Graph, graph, Registry.Default, gave);
         graph = Cases.Kept(graph, shown: s.ShownInstances);
         told = Accounted(told, graph);
 
@@ -170,10 +174,15 @@ public static partial class Commands
         // picks), and ends with any other, keeping the rule shown (Choose.AfterEdit); the choice's own puts it back
         // (Choose.Rule).
         var choosing = Choose.AfterEdit(s, graph);
+        // Last, what each selector remembers brought up to the graph before this edit (C14, Followings): it is no part of what the edit
+        // did, so nothing above is told of it. An account names each selector as it then is, or its change couldn't be put back.
+        graph = Followings.Kept(s, graph, gave, out var held);
+        told = Accounted(told, graph);
         return s with
         {
             Graph = graph,
-            History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
+            WaysOwed = owed,
+            History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told) { True = held }), SchematiqList.Empty<Step>()),
             // The selection kept, what is gone dropped (Selecting.Kept); a command that selects another node selects it alone.
             Selection = select is null || select == s.Selected ? Kept(graph, s.Selection, editing) : NodeSelection.Of(Keep(graph, select, editing)),
             Picked = choosing is null ? new HashSet<ElementRef>() : s.Picked,
@@ -322,7 +331,8 @@ public static partial class Commands
 
     /// <summary>
     /// The shape a new part places: the nearest above the assembly that no part of it places yet and no step works on (a box a
-    /// fillet rounds is not the finished box); with none, the last part's own again, as the next of several alike. Null where
+    /// fillet rounds is not the finished box), a solid or a mesh before another assembly (C36), which is as likely to have nothing to do with this one;
+    /// with none, the last part's own again, as the next of several alike. Null where
     /// neither is there, and the nearest stands.
     /// </summary>
     private static Argument? PartsShape(Graph graph, Registry registry, Operation part, Spot spot)
@@ -330,8 +340,8 @@ public static partial class Commands
         var placed = spot.Nodes.Where(n => n.Operation == Flow.Part).Select(n => n.Arguments.GetValueOrDefault("shape")).OfType<Argument>().ToList();
         var used = new HashSet<NodeId>(graph.EveryNode().Where(n => n.Operation != Flow.Part).SelectMany(n => Core.Graphs.Apart.Uses(n.Arguments.Values)));
         used.UnionWith(Core.Graphs.Apart.Uses(placed));
-        return Chains.Above(graph, registry, spot).FirstOrDefault(c => c.Gives is ValueKind.Part or ValueKind.Mesh && c.Node is { } node && !used.Contains(node))?.Reference
-               ?? placed.LastOrDefault();
+        var free = Chains.Above(graph, registry, spot).Where(c => c.Gives is ValueKind.Part or ValueKind.Mesh or ValueKind.Assembly && c.Node is { } node && !used.Contains(node)).ToList();
+        return (free.Find(c => c.Gives != ValueKind.Assembly) ?? free.FirstOrDefault())?.Reference ?? placed.LastOrDefault();
     }
 
     // Whether a node gives a sketch of faces and no open curves: read from a Sketch's own nodes (where its curves join, as
@@ -441,6 +451,11 @@ public static partial class Commands
         if (op.Id == Flow.JointFrame)
         {
             return AddFrame(s, registry, op, settle, stem);
+        }
+
+        if (op.Id == Flow.Joint)
+        {
+            return AddJointNode(s, registry, op, settle, stem);
         }
 
         // What it works on, where a part or an assembly has a say in it.
@@ -876,7 +891,9 @@ public static partial class Commands
             graph = KeptAsCopies(graph, registry, new Dictionary<NodeId, NodeId> { [copy.Id] = id });
         }
 
+        (graph, var unheld) = Unheld(graph, registry, [copy]);
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
+        told = unheld is null ? told : (told ?? new Told { Node = copy.Id, Copy = true }) with { Said = unheld };
         return ExpandNew(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copy);
     }
 
@@ -1003,7 +1020,7 @@ public static partial class Commands
         // Beside an assembly, as anything added: parts go in the one selected, with the numbers copied with them, and shapes just above it, where its parts can place them.
         var assembly = WorksOn.Beside(s, registry);
         var held = assembly?.Node.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes;
-        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.JointFrame) &&
+        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.JointFrame or Flow.Joint) &&
                    clip.Nodes.All(n => OperationOf(clip.From, registry, n.Operation) is { } op && Flow.Misplaced(op, Flow.Assembly) is null);
         var neighbour = into ? held!.Count > 0 ? held[^1].Id : null : after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
         var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
@@ -1019,7 +1036,7 @@ public static partial class Commands
         }
 
         graph = into ? copies.Aggregate(graph, (g, c) => g.InsertInto(assembly!.Node.Id, Flow.BlocksOf(Flow.Assembly)[0], g[assembly!.Node.Id].Blocks[0].Nodes.Count, c))
-            : assembly is not null && (after is null || after.Node.Id == assembly.Node.Id) && !clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.JointFrame or Flow.Assembly)
+            : assembly is not null && (after is null || after.Node.Id == assembly.Node.Id) && !clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.JointFrame or Flow.Joint or Flow.Assembly)
                 ? copies.Aggregate(graph, (g, c) => g.InsertBefore(assembly.Node.Id, c))
             : after is not null ? graph.InsertAllAfter(after.Node.Id, copies)
             : s.Editing is { } f ? copies.Aggregate(graph, (g, c) => g.InsertIntoFunction(f, g.Function(f)!.Body.Count, c)) : copies.Aggregate(graph, (g, c) => g.Append(c));
@@ -1113,8 +1130,11 @@ public static partial class Commands
                     return Seen(item) ? item : new Missing(NodeText.Argument(clip.From, registry, original.Id, before), What(before), Missing.NotWherePasted);
                 }).ToSchematiqList());
 
+                // The edge or the face an axis is taken from is kept as one written straight in is, with its way.
                 Argument? now = argument is Selector selector
                     ? Keep(selector, was)
+                    : AxisWays.Taken(argument) is (Selector picked, _) && argument is Call axis
+                    ? axis with { Arguments = axis.Arguments.SetItem(BuiltIn.AxisFrom(axis.Operation)!, Keep(picked, AxisWays.Taken(was)?.From)) }
                     : argument is ArgumentList written
                     ? Items(written)
                     : Deleting.Keeps(node, parameter)
@@ -1163,7 +1183,7 @@ public static partial class Commands
             told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid, Rows = differ };
         }
 
-        return (Selected(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copies), null);
+        return (Selected(Edit(s, Followings.Pasted(s.Graph, Names.OnDemand(settled, registry), ids), copy.Id, told), copies), null);
 
         // What a call of a function in the clip's graph calls here: the same function, brought if this graph hasn't it,
         // or brought under a free name if this graph's of that name is another; null if the clip's graph hasn't it either.
@@ -1338,7 +1358,9 @@ public static partial class Commands
     /// <summary>Sets one of a node's arguments (null removes it, so the parameter's default or a "missing" error shows).
     /// Given the registry, choosing to join, cut or intersect fills in a missing target as a new node would, in the same
     /// step.</summary>
-    public static AppState SetArgument(AppState s, NodeId id, string parameter, Argument? argument, Registry? registry = null)
+    /// <param name="pickedAnew">Whether this gives an edge or a face afresh, as a pick does: the way kept beside it
+    /// (<see cref="BuiltIn.WayBeside"/>) was the old one's, and is said anew of what is given now.</param>
+    public static AppState SetArgument(AppState s, NodeId id, string parameter, Argument? argument, Registry? registry = null, bool pickedAnew = false)
     {
         if (s.Graph.Find(id) is not { } place)
         {
@@ -1386,11 +1408,16 @@ public static partial class Commands
 
         var changed = argument is null
             ? node with { Arguments = node.Arguments.Remove(parameter) }
-            : node.WithArgument(parameter, argument);
+            : Given(node, parameter, argument, pickedAnew);
         var graph = s.Graph.Replace(changed);
         // A node the new input refers to is named if the row must name it (D1 of docs/format-4.md), in this step.
         return Edit(s, Names.OnDemand(registry is null ? graph : WithTarget(graph, registry, id, keepResult: true), registry ?? Registry.Default));
     }
+
+    // A node given an argument; the way kept beside an edge or a face let go where another is given in its place.
+    private static Node Given(Node node, string parameter, Argument argument, bool pickedAnew) =>
+        (pickedAnew && BuiltIn.WayBeside(node.Operation, parameter) is not null && !Selectors.SameButRemembered(argument, node.Arguments.GetValueOrDefault(parameter))
+            ? AxisWays.PickedAnew(node, parameter) : node).WithArgument(parameter, argument);
 
     // ----- Joining, cutting or intersecting (Extrude and Revolve: owner, 16 November 2026)
 
@@ -1566,7 +1593,7 @@ public static partial class Commands
 
     /// <summary>Points an argument at another node it can see, naming that node first if it has no name (C7: a reference
     /// shows the name), in one undo step.</summary>
-    public static AppState Reference(AppState s, Registry registry, NodeId id, string parameter, NodeId target, IReadOnlyList<PathStep>? path = null)
+    public static AppState Reference(AppState s, Registry registry, NodeId id, string parameter, NodeId target, IReadOnlyList<PathStep>? path = null, bool pickedAnew = false)
     {
         if (s.Graph.Find(id) is null || s.Graph.Find(target) is null || !Tree.Visible(s.Graph, id).Any(v => v.Node.Id == target))
         {
@@ -1576,7 +1603,7 @@ public static partial class Commands
         // The target is named if the node's row will have to name it (Names.OnDemand): always for a path into it, and
         // for a plain reference unless it is the node before, in an input the rail shows.
         Argument reference = path is { Count: > 0 } ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target);
-        var node = s.Graph[id].WithArgument(parameter, reference);
+        var node = Given(s.Graph[id], parameter, reference, pickedAnew);
         return Edit(s, Names.OnDemand(s.Graph.Replace(node), registry));
     }
 
@@ -1862,7 +1889,7 @@ public static partial class Commands
                     // which no file can hold where a selector goes.
                     now = Kept(selector);
                 }
-                else if (a is Call call && Literals.IsVector(call))
+                else if (a is Call call && HandingOn.HandsInto(call))
                 {
                     now = call with { Arguments = Without(node, Registry.Default.Find(call.Operation), call.Arguments, top: false) };
                 }
@@ -2276,9 +2303,11 @@ public static partial class Commands
         }
 
 
-        // A plane moved along its normal keeps its distance when its face is picked again (D10).
+        // A plane moved along its normal keeps its distance when its face is picked again (D10). An axis doesn't keep its way: it is
+        // said anew of what is picked now.
         var selector = Selectors.Make(of, steps.Bound(shape), shape, expect);
-        var changed = graph[node].WithArgument(parameter, PlaneArguments.WithSelector(graph[node].Arguments.GetValueOrDefault(parameter), selector));
+        var picking = AxisWays.PickedAnew(graph[node], parameter);
+        var changed = picking.WithArgument(parameter, PlaneArguments.WithSelector(picking.Arguments.GetValueOrDefault(parameter), selector));
         return Edit(s, Names.OnDemand(graph.Replace(changed), registry));
     }
 
@@ -2379,7 +2408,8 @@ public static partial class Commands
     /// <summary>
     /// "Remember this selection": a selector (see <see cref="SetSteps"/> for which) is given what it selects now as what
     /// it selected when made, so it warns only if that changes again. A deliberate act, the maker's or an assistant's,
-    /// and an edit like any other; nothing else ever replaces what a selector remembers. What it selects now is what
+    /// and an edit like any other; nothing else ever accepts a selection that changed (one that didn't is brought along by each edit,
+    /// <see cref="Followings"/>). What it selects now is what
     /// the graph's own evaluation said it gave (<see cref="Selectors.Selection"/>): in a loop's body, the last pass's.
     /// Nothing changes where that isn't known or isn't a selection (<see cref="CanRemember"/> says which, and why).
     /// </summary>
@@ -2520,7 +2550,7 @@ public static partial class Commands
             ? s.Selections.Where(k => k.Key.Way is { } way && Ways.Through(way, instance)).ToList()
             : [];
         var changed = under.Where(k => k.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && !w.IsCarried))
-            .Select(k => (k.Key.Way!, k.Value.Warnings.First(w => w.Code == BuiltIn.SelectionChanged).Message))
+            .Select(k => (k.Key.Way!, InWords.In(k.Value, s.Graph.Settings.Length).Warnings.First(w => w.Code == BuiltIn.SelectionChanged).Message))
             .OrderBy(c => c.Item1, CaseMap.WayOrder.Instance).ToList();
         return new RememberingAll(under.Count, changed);
     }
@@ -2746,7 +2776,7 @@ public sealed record Clip(Node Node, Graph From)
     /// <summary>A node of a graph, copied; null if it isn't there.</summary>
     public static Clip? Of(Graph graph, NodeId id) => graph.Find(id) is { } place ? new Clip(place.Node, graph) : null;
 
-    /// <summary>Several nodes of the graph a state shows, copied together, their frames remembering what they do now
+    /// <summary>Several nodes of the graph a state shows, copied together, their frames and selectors remembering what they do now
     /// (<see cref="Takings.Followed"/>): the part may be changed before they are pasted.</summary>
     public static Clip? Of(AppState s, IReadOnlyList<NodeId> ids) => Of(Takings.Followed(s, Registry.Default), ids);
 

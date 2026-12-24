@@ -301,7 +301,7 @@ public sealed class EditSweepTests
         var raised = N("op.extrude", ("profile", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(bored)));
         var mirrored = N("op.mirror", ("shape", Ref(raised)), ("plane", Faces(Ref(raised), ".GroupBy(Axis.X).First()")),
             ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(raised))).WithName("doubled");
-        var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)"))).WithName("bore");
+        var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)")), ("points", AxisWays.Way("plus-z"))).WithName("bore");
         var turned = N("op.rotate", ("shape", Ref(mirrored)), ("axis", Ref(axis)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
         return Graph.Of(plate, drill, placed, bored, work, boss, onTop, raised, mirrored, axis, turned);
     }
@@ -645,8 +645,9 @@ public sealed class EditSweepTests
         Assert.Equal(3, Selectors.All(graph).Count());
         // Each remembers: outside every block its expect, inside a loop or a function a case for each pass and call (C14).
         Assert.All(Selectors.All(graph), found => Assert.True(found.Selector.Expect is not null || !found.Selector.Cases.IsEmpty, $"{found.Place} remembers nothing"));
-        // The loop's last pass's case: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
-        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Cases.Entries.Last().Value.Expect.Around.Centre);
+        // The loop's last pass's case: the top after one pass has raised it a millimetre, at 11, not the plate's 10. (Where along it is the
+        // middle of its outline, which its rounded corners put a little off the plate's.)
+        Assert.Equal(11, Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Cases.Entries.Last().Value.Expect.Around.Centre[2]);
     }
 
     [Fact]

@@ -875,7 +875,7 @@ public sealed class AppStore
         {
             // The shown graph has settled and nothing it holds is waited for any longer: its results, held back while
             // the answer was on its way, are shown as they are, warning where nothing is remembered.
-            Dispatch(s => Commands.WithResults(s, settled.Graph, Said(settled.Results), evaluating: false, settled.Selections), results: true);
+            Dispatch(s => AxisWays.Known(Commands.WithResults(s, settled.Graph, Said(settled.Results), evaluating: false, settled.Selections), Registry), results: true);
         }
 
         Idled();
@@ -1191,7 +1191,7 @@ public sealed class AppStore
                     Warnings = [.. value.Warnings, new Notice(EvaluatorFailed, "Swarf couldn't work out what this selected in the graph it was made in, so nothing is remembered.")
                     {
                         Try = "This is a fault in Swarf: please report it, with the file. Then check the selection, and remember it.",
-                        Detail = failure.Message,
+                        Detail = InWords.NotKerfs(failure.Message),
                     }],
                 };
             }
@@ -1207,7 +1207,7 @@ public sealed class AppStore
                     Warnings = [.. value.Warnings, new Notice(EvaluatorFailed, "Swarf couldn't work this sketch out in the graph it was owed by, so where its model edges are isn't remembered.")
                     {
                         Try = "This is a fault in Swarf: please report it, with the file. Then open the sketch and draw, add or delete something, which stores where its model edges are.",
-                        Detail = failure.Message,
+                        Detail = InWords.NotKerfs(failure.Message),
                     }],
                 };
             }
@@ -1381,8 +1381,9 @@ public sealed class AppStore
                 // While the shown graph waits to be paid, or owes anything and is still being worked out, it hasn't
                 // settled: what would warn that nothing is remembered is held back.
                 var waiting = Waiting || paying || (!finished && Owes);
-                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected, stale: stale && !finished,
-                                                   shown: shownNow, passes: counted), results: true);
+                // The way of an edge given for an axis before it was known, written in as soon as it is: the graph is then worked out again.
+                Dispatch(s => AxisWays.Known(Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected, stale: stale && !finished,
+                                                                  shown: shownNow, passes: counted), Registry), results: true);
                 if (finished)
                 {
                     Pump(); // what was paid, given; the wait for what is owed, timed from now; and idle, if so
@@ -1549,7 +1550,7 @@ public sealed class AppStore
                         results[node.Id] = new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")
                         {
                             Try = "This is a fault in Swarf: please report it, with the file.",
-                            Detail = e.Message,
+                            Detail = InWords.NotKerfs(e.Message),
                         };
                     }
                 }

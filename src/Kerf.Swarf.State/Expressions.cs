@@ -902,7 +902,7 @@ public static partial class Expressions
                 case "math.negate" or "math.abs":
                     return ma;
                 case "math.round" or "math.floor" or "math.ceil":
-                    return ma is { Is: Told.Known, Dimension: Dimension.Length } ? Measure.Wrong(BuiltIn.RoundingALength(c.Operation[5..])) : ma;
+                    return ma is { Is: Told.Known, Dimension: Dimension.Length } ? Measure.Wrong(InWords.Plain(BuiltIn.RoundingALength(c.Operation[5..]))) : ma;
                 case "math.sqrt" or "math.asin" or "math.acos" or "math.atan" or "math.sin" or "math.cos" or "math.tan":
                 {
                     var takes = c.Operation is "math.sin" or "math.cos" or "math.tan" ? Dimension.Angle : Dimension.None;
@@ -970,7 +970,7 @@ public static partial class Expressions
                     return Unknown(argument); // an item of a list: no node stands behind it
                 }
 
-                var inner = node.Blocks.SelectMany(b => b.Nodes).FirstOrDefault(n => n.Name == name.Name);
+                var inner = node.Operation == Flow.Assembly ? AssemblyShapes.Step(node, name.Name).Node : node.Blocks.SelectMany(b => b.Nodes).FirstOrDefault(n => n.Name == name.Name);
                 if (inner is null)
                 {
                     return Unknown(argument);
@@ -1019,10 +1019,11 @@ public static partial class Expressions
                 var value = s.ResultOf(root.Node);
                 foreach (var step in p.Steps)
                 {
-                    value = (step, value) switch
+                    // A part that places an assembly is stepped into as that is, as the evaluator walks it (C36).
+                    value = (step, value is PlacedValue { Inner: { } inner } ? inner : value) switch
                     {
                         (NameStep name, GroupValue o) => o.Named.GetValueOrDefault(name.Name),
-                        (NameStep name, AssemblyValue a) => a.Named.GetValueOrDefault(name.Name),
+                        (NameStep name, AssemblyValue a) => AssemblyShapes.Step(s.Graph, a, name.Name) is var one and not ErrorValue ? one : null,
                         (NameStep name, SketchValue k) => k.Parts.GetValueOrDefault(name.Name),
                         (IndexStep index, ListValue l) when index.Position >= 0 && index.Position < l.Items.Count => l.Items[index.Position],
                         _ => null,

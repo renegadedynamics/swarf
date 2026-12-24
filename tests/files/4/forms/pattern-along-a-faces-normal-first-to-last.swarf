@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -47,41 +47,50 @@
           "number": 3
         },
         "direction": {
-          "select": "faces",
-          "of": {
-            "node": "tf5dz453dv"
-          },
-          "steps": [
-            {
-              "step": "group",
-              "along": {
-                "axis": "Z"
+          "call": "axis.of-face",
+          "arguments": {
+            "face": {
+              "select": "faces",
+              "of": {
+                "node": "tf5dz453dv"
               },
-              "take": {
-                "number": -1
-              }
-            }
-          ],
-          "expect": {
-            "count": 1,
-            "types": [
-              "plane"
-            ],
-            "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
-            "elements": [
-              {"type": "plane", "at": [0, 0, 10], "size": [10, 10, 0], "measure": 100, "facing": [[0, 0, 1]]}
-            ],
-            "frame": {
-              "x": [
-                1,
-                0,
-                0
+              "steps": [
+                {
+                  "step": "group",
+                  "along": {
+                    "axis": "Z"
+                  },
+                  "take": {
+                    "number": -1
+                  }
+                }
               ],
-              "normal": [
-                0,
-                0,
-                1
-              ]
+              "expect": {
+                "count": 1,
+                "types": [
+                  "plane"
+                ],
+                "shape": 1,
+                "elements": [
+                  {"type": "plane", "at": [0, 0, 10], "size": [10, 10, 0], "measure": 100, "facing": [[0, 0, 1]]}
+                ],
+                "others": [],
+                "frame": {
+                  "x": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "normal": [
+                    0,
+                    0,
+                    1
+                  ]
+                }
+              }
+            },
+            "points": {
+              "choice": "plus-z"
             }
           }
         },
@@ -93,6 +102,23 @@
           "choice": "whole"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 5],
+      "size": [10, 10, 10],
+      "mean": [0, 0, 5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-5, -5, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-5, -5, 10], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-5, 5, 10], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-5, 5, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [5, -5, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [5, -5, 10], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [5, 5, 10], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [5, 5, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
     }
   ]
 }

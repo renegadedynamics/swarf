@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -96,10 +96,11 @@
                     "types": [
                       "circle"
                     ],
-                    "shape": {"centre": [5, 3, 10], "size": [12, 12, 20], "mean": [11, 3, 10]},
+                    "shape": 1,
                     "elements": [
-                      {"type": "circle", "at": [-1, 3, 20], "size": [12, 12, 0], "measure": 37.6991, "facing": [[-1, 0, 0], [0, 0, 1]]}
-                    ]
+                      {"type": "circle", "at": [-1, 3, 20], "size": [12, 12, 0], "measure": 37.6991, "facing": [[-1, 0, 0], [0, 0, 1]], "middle": [5, 3, 20]}
+                    ],
+                    "others": []
                   }
                 },
                 "center": {
@@ -172,6 +173,17 @@
           "unit": "mm"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [5, 3, 10],
+      "size": [12, 12, 20],
+      "mean": [11, 3, 10],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [5, 3, 20], "size": 6, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [5, 3, 0], "size": 6, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
     }
   ]
 }

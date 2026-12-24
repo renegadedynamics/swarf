@@ -17,7 +17,7 @@ public static class GraveWarnings
     {
         var found = new List<Notice>();
         Gather(s.ResultOf(node), found);
-        return [.. found.Distinct().Select(w => w with { Message = $"On {Named(s, w.RaisedAt ?? node)}: {w.Message}" })];
+        return [.. found.Distinct().Select(w => w with { Message = $"On {Named(s, w.RaisedAt ?? node)}: {w.Carrying.Message}" })];
     }
 
     private static void Gather(Value? value, List<Notice> found)

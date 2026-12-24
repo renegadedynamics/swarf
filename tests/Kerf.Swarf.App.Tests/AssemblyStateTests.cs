@@ -108,7 +108,7 @@ public sealed class AssemblyStateTests
         Assert.Contains("goes only in an assembly", after.Refusal);
         var box = Assembled.Assembly("box");
         after = Commands.AddInto(Of(box.Id, lid, box), Assembled.Registry, "part.box", box.Id, "nodes");
-        Assert.Contains("only parts and numbers", after.Refusal);
+        Assert.Contains("only parts, their joints and frames, and numbers", after.Refusal);
         Assert.Empty(after.Graph[box.Id].Blocks[0].Nodes);
     }
 
@@ -123,7 +123,7 @@ public sealed class AssemblyStateTests
         var s = Of(part.Id, lid, loose, box);
 
         Assert.Contains("is a part of an assembly", Moves.Into(s, part.Id, new Slot(null, null, 3), MoveMode.Carry).Refused);
-        Assert.Contains("only parts and numbers go in an assembly", Moves.Into(s, loose.Id, new Slot(box.Id, "nodes", 0), MoveMode.Carry).Refused);
+        Assert.Contains("only parts, their joints and frames, and numbers go in an assembly", Moves.Into(s, loose.Id, new Slot(box.Id, "nodes", 0), MoveMode.Carry).Refused);
         var swapped = Moves.Into(s, second.Id, new Slot(box.Id, "nodes", 0), MoveMode.Carry);
         Assert.Null(swapped.Refused);
         Assert.Equal([second.Id, part.Id], swapped.State.Graph[box.Id].Blocks[0].Nodes.Select(n => n.Id));

@@ -1,0 +1,46 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 400,
+    "bounds": [
+      -10,
+      -10,
+      0,
+      10,
+      10,
+      0
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "curve",
+    "count": 1,
+    "warnings": []
+  },
+  "3": {
+    "kind": "list",
+    "count": 2,
+    "warnings": []
+  },
+  "4": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 10,
+    "volume": 4349.649953714477,
+    "area": 1708.2601592380752,
+    "bounds": [
+      -10.0000001,
+      -10.0000001,
+      -1.0000000177635683E-07,
+      10.017581720039537,
+      10.0000001,
+      30.00000010000001
+    ],
+    "warnings": [
+      "modeling.loft-rail-strained"
+    ]
+  }
+}

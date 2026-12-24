@@ -21,17 +21,18 @@ public static partial class BuiltIn
     /// <summary>What the operation said, of a part by name.</summary>
     internal static ErrorValue InPart(ErrorValue error, string part) => error with
     {
-        Message = error.Message.Replace(ThisPart, part, StringComparison.Ordinal), Try = error.Try?.Replace(ThisPart, part, StringComparison.Ordinal),
+        Message = error.Carrying.Message.Replace(ThisPart, part, StringComparison.Ordinal), Try = error.Carrying.Try?.Replace(ThisPart, part, StringComparison.Ordinal),
     };
 
-    private static ChoiceOption[] KeptWays =>
+    // Which way along a line is meant (KeptWays): a frame's, and an axis's taken from an edge or a face.
+    private static ChoiceOption[] WayChoices =>
     [
         new("plus-x", "Towards +X"), new("minus-x", "Towards −X"), new("plus-y", "Towards +Y"), new("minus-y", "Towards −Y"), new("plus-z", "Towards +Z"), new("minus-z", "Towards −Z"),
     ];
 
     private static Operation JointFrame() => new()
     {
-        Id = Flow.JointFrame, DisplayName = "Joint frame", Category = AssembliesCategory, Icon = "axis-3d", NameStem = "frame", NotOffered = true,
+        Id = Flow.JointFrame, DisplayName = "Joint frame", Category = AssembliesCategory, Icon = "move-3d", NameStem = "frame",
         Documentation = "Where on a part a joint holds it: a place, the way it points (its Z), and where a turn about that is counted from (its X). " +
                         "It is taken from a face or an edge of the part as that is drawn, so it goes wherever the part is put. " +
                         "It remembers some of the part's corners and round edges, and says when the part seems to have been turned where it is drawn, or when it has gone to another hole or edge. " +
@@ -49,7 +50,7 @@ public static partial class BuiltIn
                 Documentation = "What it is taken from. A flat face: the middle of the box round it. A circle's edge: its centre. A round face: half way along its axis. " +
                                 "A ball: its centre. A straight edge: its middle, or an end.",
             },
-            ChoiceOf("points", "Points", [new(JointFrames.Out, "Out of the solid"), .. KeptWays], JointFrames.Out) with
+            ChoiceOf("points", "Points", [new(JointFrames.Out, "Out of the solid"), .. WayChoices], JointFrames.Out) with
             {
                 Documentation = "Which way it points. A flat face, and a circle on the edge of one, has a way out of the solid. Anything else is a line with two ways " +
                                 "along it, and this says which: the one nearer the part's own X, Y or Z, as the part is drawn.",
@@ -68,7 +69,7 @@ public static partial class BuiltIn
                 WhenMissing = "Pick a straight edge or a flat face on the part, or set Zero from to X, Y or Z.",
                 Documentation = "The straight edge a turn is counted from the way of, or the flat face it is counted from the way it looks.",
             },
-            ChoiceOf("zero-points", "Zero points", [new(JointFrames.Out, "Out of the solid"), .. KeptWays], JointFrames.Out) with
+            ChoiceOf("zero-points", "Zero points", [new(JointFrames.Out, "Out of the solid"), .. WayChoices], JointFrames.Out) with
             {
                 OnlyWhen = new UsedWhen("zero", [JointFrames.Picked]),
                 Documentation = "Which way that points: a flat face has a way out of the solid; an edge runs two ways, and this says which.",
@@ -124,6 +125,6 @@ public static partial class BuiltIn
     {
         FacesValue f => f.Faces,
         EdgesValue e => e.Edges,
-        _ => throw new ArgumentException($"A frame is taken from faces or edges, not {value.Summary}."),
+        _ => throw new ArgumentException($"A frame is taken from faces or edges, not {value.Worded}."),
     };
 }

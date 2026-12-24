@@ -190,7 +190,7 @@ public sealed class SketchesOfSolidsTests
     [MemberData(nameof(Cuttable))]
     public async Task Where_in_its_plane_the_origin_is_makes_no_difference_to_a_section(string of, double area)
     {
-        // Kerf's own section stops short, or is empty, from an origin off to one side (Kerf 0.12.1): 5.957 of the rod's 40 from 20 mm.
+        // Kerf 0.12.1's own section stopped short, or was empty, from an origin off to one side: 5.957 of the rod's 40 from 20 mm.
         var lean = Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1));
         var (node, plane) = of switch
         {

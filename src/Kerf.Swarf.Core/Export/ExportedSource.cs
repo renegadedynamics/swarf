@@ -5,11 +5,22 @@ namespace Kerf.Swarf.Core.Export;
 /// never two copies that could drift apart: a file compiled into Swarf and embedded in it, whose text between the lines
 /// <c>// &lt;exported&gt;</c> and <c>// &lt;/exported&gt;</c> is written into the exported class, less any lines between
 /// <c>// &lt;not-exported&gt;</c> and <c>// &lt;/not-exported&gt;</c> (what a test alone counts or switches, which a
-/// maker's program has no use for). Between the markers only Kerf, System and LINQ are used, and every type is written as
+/// maker's program has no use for), and less what lies between <c>/*&lt;*/</c> and <c>/*&gt;*/</c> within a line (how the
+/// app carries a message's lengths, <see cref="Values.InWords"/>, which a program always says in millimetres), with what is
+/// written in its place, where what is left wouldn't do (a figure with a format), between <c>/*=</c> and <c>=*/</c>. Between the markers only Kerf, System and LINQ are used, and every type is written as
 /// the exported file's usings find it.
 /// </summary>
-public static class ExportedSource
+public static partial class ExportedSource
 {
+    // What lies between /*<*/ and /*>*/ within a line: the app's own, left out of the exported text as the marked lines are.
+    [System.Text.RegularExpressions.GeneratedRegex(@"/\*<\*/.*?/\*>\*/")]
+    private static partial System.Text.RegularExpressions.Regex Hooked();
+
+    // What lies between /*= and =*/ within a line: a comment in the app, written in the exported text. No comment can stand
+    // in a format ("{x:0.###}"), so a figure with one can't have its carrying taken from round it.
+    [System.Text.RegularExpressions.GeneratedRegex(@"/\*=(.*?)=\*/")]
+    private static partial System.Text.RegularExpressions.Regex Instead();
+
     /// <summary>The marked lines of an embedded source, by its resource's name, with <c>\n</c> line endings, indented
     /// <paramref name="indent"/> spaces more than in the file; where <paramref name="uses"/> is given (the program's code),
     /// only the members it uses, and those they use, in the file's order (<see cref="Used"/>).</summary>
@@ -29,8 +40,9 @@ public static class ExportedSource
 
         var kept = new List<string>();
         var hooked = false;
-        foreach (var line in lines[(from + 1)..to])
+        foreach (var whole in lines[(from + 1)..to])
         {
+            var line = whole;
             switch (line.Trim())
             {
                 case "// <not-exported>":
@@ -42,6 +54,7 @@ public static class ExportedSource
                 default:
                     if (!hooked)
                     {
+                        line = Instead().Replace(Hooked().Replace(whole, ""), "$1");
                         kept.Add(line.Length == 0 ? line : new string(' ', indent) + line);
                     }
 
@@ -67,9 +80,10 @@ public static class ExportedSource
         [.. Members([.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')]).Select(m => m.Name).OfType<string>().Distinct(StringComparer.Ordinal)];
 
     /// <summary>The marked lines of an embedded source as a nested class of the exported class, named
-    /// <paramref name="name"/>, under its summary; only what <paramref name="uses"/> uses, where given.</summary>
-    public static string Nested(string resource, string name, string summary, string? uses = null) =>
-        $"\n    /// <summary>{summary}</summary>\n    private static class {name}\n    {{\n{Members(resource, 4, uses)}\n    }}\n";
+    /// <paramref name="name"/>, under its summary; only what <paramref name="uses"/> uses, where given. One that others are built on, or
+    /// that is built on another (<paramref name="on"/>), isn't static: a static class can't be either.</summary>
+    public static string Nested(string resource, string name, string summary, string? uses = null, bool builtOn = false, string? on = null) =>
+        $"\n    /// <summary>{summary}</summary>\n    private {(builtOn || on is not null ? "abstract" : "static")} class {name}{(on is null ? "" : $" : {on}")}\n    {{\n{Members(resource, 4, uses)}\n    }}\n";
 
     /// <summary>
     /// The members of a class's lines that a program uses (C9: a program carries only what it uses): a member is kept where

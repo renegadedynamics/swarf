@@ -153,9 +153,9 @@ public static class Importing
     /// the import worked out alone, <see cref="Read"/>) said in every unit offered, so no reading hides behind the guess;
     /// then the guess, from that and the last unit chosen, with why. A file chosen again for a node that has a unit
     /// (<paramref name="own"/>) offers that unit first, saying so. Null where the file isn't an STL, or didn't read as a mesh
-    /// (its error is said instead).
+    /// (its error is said instead). Its lengths are in the document's unit, <paramref name="unit"/>.
     /// </summary>
-    public static (string Question, MeshImport.UnitGuess Guess)? UnitsQuestion(FileValue file, Value read, string? last, string? own = null)
+    public static (string Question, MeshImport.UnitGuess Guess)? UnitsQuestion(FileValue file, Value read, string? last, string? own = null, NumberUnit? unit = null)
     {
         if (!AsksUnits(file.Name) || read is not MeshValue mesh)
         {
@@ -167,7 +167,7 @@ public static class Importing
         var guess = own is not null && MeshImport.Units.Any(u => u.Key == own)
             ? new MeshImport.UnitGuess(own, $"The node it replaces the file of is in {MeshImport.NameOf(own)}.")
             : MeshImport.Guess(across, last);
-        return ($"What unit is {file.Name} in? STL says none. Its largest side is {MeshImport.SizesSaid(across)}. {guess.Why}", guess);
+        return ($"What unit is {file.Name} in? STL says none. Its largest side is {MeshImport.SizesSaid(across, unit ?? NumberUnit.Millimetre)}. {InWords.In(guess.Why, unit ?? NumberUnit.Millimetre)}", guess);
     }
 
     /// <summary>Why a unit given for a file's import is refused, in words with the code; null where it is taken: a unit
@@ -262,7 +262,7 @@ public static class Importing
         }
         catch (ImportException e)
         {
-            return s with { Refusal = $"{e.Said} ({e.Code})" };
+            return s with { Refusal = $"{e.Carrying.Words} ({e.Code})" };
         }
     }
 

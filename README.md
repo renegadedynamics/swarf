@@ -12,7 +12,7 @@ on the node before it unless it names another, so a model reads top to bottom li
 it to. Because Kerf's values never change, every node's result is kept: you can look at the model as it was at any node,
 and editing a node recalculates only what depends on it. A graph can be exported as readable C# using Kerf.Modeling.
 
-**Status:** heading for 0.12.0, the first release; Swarf's version follows Kerf's, so 0.12 is built on Kerf 0.12
+**Status:** heading for 0.13.0; Swarf's version follows Kerf's, so 0.13 is built on Kerf 0.13
 (no earlier version was released). Release candidates are on the
 [releases page](https://github.com/renegadedynamics/swarf/releases), and [CHANGELOG.md](CHANGELOG.md) says what's in
 them. The [user guide](https://renegadedynamics.github.io/swarf/) is for
@@ -153,16 +153,16 @@ Either way, a changed Kerf goes in by building Swarf from source against it. Abo
 commit it was built from and to Kerf's source at the version it uses. To run Swarf with a Kerf you have changed:
 
 1. **Get the source.** Swarf at the commit About shows, and [Kerf](https://github.com/renegadedynamics/kerf) at the tag
-   for the version in [Directory.Packages.props](Directory.Packages.props) (`v0.12.1` for `Kerf.Modeling` 0.12.1), then
+   for the version in [Directory.Packages.props](Directory.Packages.props) (`v0.13.0` for `Kerf.Modeling` 0.13.0), then
    make your change to Kerf.
 2. **Pack your Kerf as NuGet packages, with a version of its own.** You need the .NET SDK and PowerShell (`pwsh`, on any
    platform). In Kerf's repository, after committing your change (the script packs the committed `HEAD`):
    `kernel/tools/pack-nuget.ps1 -Suffix local.1 -SketchingSuffix local.1 -Out <folder>`. This gives
-   `Kerf.Modeling` and `Kerf.Sketching` version `0.12.1-local.1`, and the kernel's four packages beside them. Outside
+   `Kerf.Modeling` and `Kerf.Sketching` version `0.13.0-local.1`, and the kernel's four packages beside them. Outside
    Windows add `-SkipVerify`: the script's own checks run Windows programs. The packages are checked either way.
 3. **Point Swarf at them.** In Swarf's folder, `dotnet nuget add source <folder> --name local-kerf` (or a
    `nuget.config`). Then set both `Kerf.Modeling`'s and `Kerf.Sketching`'s versions in `Directory.Packages.props` to
-   yours (`0.12.1-local.1`).
+   yours (`0.13.0-local.1`).
 4. **Build.** The desktop app as above. The browser build as it is published, compiled ahead of time, needs the
    `wasm-tools` workload (`dotnet workload install wasm-tools`) and takes 5 to 12 minutes:
 

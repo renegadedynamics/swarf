@@ -423,7 +423,8 @@ internal static partial class ExportSweep
         MeshValue m => Meshed(m.Shape),
         SketchValue k => Flat(k.Sketch),
         SurfaceValue f => Sheet(f.Shown),
-        AssemblyValue a => ["assembly", a.Parts.Count, .. a.Parts.SelectMany(p => (IEnumerable<object>)[p.Name, p.Colour, .. p.Placed.Placed is MeshValue m ? Meshed(m.Shape) : Solid((Part)p.Placed.Shown)])],
+        // Every shape in it, by its whole name, so one inside another is compared where it comes to stand; and how many parts it has itself.
+        AssemblyValue a => ["assembly", a.Parts.Count, .. a.Every.Select(l => l.Part).SelectMany(p => (IEnumerable<object>)[p.Name, p.Colour, .. p.Placed.Placed is MeshValue m ? Meshed(m.Shape) : Solid((Part)p.Placed.Shown)])],
         NumberValue n => ["number", n.Number],
         BooleanValue b => ["yes or no", b.Boolean],
         TextValue t => ["text", t.Text],
@@ -462,8 +463,8 @@ internal static partial class ExportSweep
         _ when built.GetType().Name == "SwarfMesh" => Meshed((Face)built.GetType().GetProperty("Face")!.GetValue(built)!),
         Sketch k => Flat(k),
         // Kerf's assembly is an assembly's parts, a surface, or a mesh among an assembly's parts (a face with nothing else).
-        Kerf.Modeling.Assembly a when a.Children.Count > 0 || a.Faces().Count == 0 => ["assembly", a.Children.Count, .. a.Children.SelectMany(c => (IEnumerable<object>)
-            [c.Label, c.Color is { } k ? $"#{(int)Math.Round(k.R * 255):x2}{(int)Math.Round(k.G * 255):x2}{(int)Math.Round(k.B * 255):x2}" : "none", .. c is Part p ? Solid(p) : Meshed(c.Faces()[0])])],
+        Kerf.Modeling.Assembly a when a.Children.Count > 0 || a.Faces().Count == 0 => ["assembly", a.Children.Count, .. Leaves(a, "").SelectMany(l => (IEnumerable<object>)
+            [l.Name, l.Shape.Color is { } k ? $"#{(int)Math.Round(k.R * 255):x2}{(int)Math.Round(k.G * 255):x2}{(int)Math.Round(k.B * 255):x2}" : "none", .. l.Shape is Part p ? Solid(p) : Meshed(l.Shape.Faces()[0])])],
         Kerf.Modeling.Assembly f => Sheet(f),
         double d => ["number", d],
         bool b => ["yes or no", b],
@@ -490,6 +491,10 @@ internal static partial class ExportSweep
         return ["solid", part.Volume, part.Solids().Count, part.Faces().Count, .. Box(box),
             .. solids.SelectMany(s => (IEnumerable<object>)[s.Volume, .. Point(s.Centre)]), .. Faces(part.Faces())];
     }
+
+    // What is in Kerf's assembly, each where it is: a child is placed in what holds it.
+    private static IEnumerable<(string Name, ModelShape Shape)> Leaves(Kerf.Modeling.Assembly assembly, string way) => assembly.Children.Cast<ModelShape>().SelectMany(c =>
+        c is Kerf.Modeling.Assembly inner && (inner.Children.Count > 0 || inner.Faces().Count == 0) ? Leaves(inner, $"{way}{c.Label}.").Select(l => (l.Name, assembly.Placement * l.Shape)) : [($"{way}{c.Label}", assembly.Placement * c)]);
 
     private static List<object> Meshed(Face mesh) => ["mesh", mesh.Area, .. Box(mesh.AsShape().Bounds().Value)];
 

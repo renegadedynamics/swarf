@@ -163,9 +163,13 @@ public sealed partial class ModelView
     private double PerPixelAt(Handle handle)
     {
         var at = handle.Grip.At(handle.Value);
-        var perPixel = Session.WorldPerPixel(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z)) * Session.Scale;
+        var perPixel = Session.WorldPerPixel(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z) + HandlesMoved) * Session.Scale;
         return handle.Angle ? perPixel / Math.Max(handle.Grip.Radius, 1e-6) * 180 / Math.PI : perPixel * handle.Grip.Per;
     }
+
+    // How far the shape the handles are of is drawn from where it is (focused on, in an exploded view): they go with it. A drag is read
+    // from where its handle starts, so its figure is the model's all the same.
+    private System.Numerics.Vector3 HandlesMoved => _shown is { IsWhole: false } shown ? Session.Scene.OffsetOf(shown.Node.Value) : System.Numerics.Vector3.Zero;
 
     private void GripDragged(string id, double along, Viewer.Modifiers keys)
     {
@@ -274,7 +278,7 @@ public sealed partial class ModelView
 
                 if (own.Task.IsCompleted && own.Task.Result is ErrorValue refused)
                 {
-                    drag.Refused = refused.Message;
+                    drag.Refused = refused.In(_store.State.Graph.Settings.Length).Message;
                     ShowHandles();
                     ShowStatus();
                 }
@@ -481,6 +485,12 @@ public sealed partial class ModelView
             var g = h.Grip;
             static System.Numerics.Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
             var shown = h.Twofold ? h.Shown(value, second) : h.Shown(value);
+            // A ball's three rings each say which they are.
+            if (h.Parameter.Name.StartsWith("turn-", StringComparison.Ordinal) && _handles.Count > 1)
+            {
+                shown = $"{h.Parameter.DisplayName.Replace(" shown at", "", StringComparison.Ordinal)} {shown}";
+            }
+
             var label = h.Id == Session.GripHover && !held ? $"{shown} · {h.Does(_store.State.Graph)}" : shown;
             if (held && drag!.Named is { } name)
             {
@@ -488,7 +498,7 @@ public sealed partial class ModelView
             }
 
             var shape = h.Twofold ? GripShape.Square : h.Angle ? GripShape.Ring : GripShape.Arrow;
-            marks.Add(new GripMark(h.Id, shape, V(g.From.X, g.From.Y, g.From.Z), V(g.Way.X, g.Way.Y, g.Way.Z), (float)Handles.AlongAt(h, value))
+            marks.Add(new GripMark(h.Id, shape, V(g.From.X, g.From.Y, g.From.Z) + HandlesMoved, V(g.Way.X, g.Way.Y, g.Way.Z), (float)Handles.AlongAt(h, value))
             {
                 Zero = V(g.Zero.X, g.Zero.Y, g.Zero.Z), Radius = (float)g.Radius, Label = label, Across = (float)second,
                 Refused = held && drag!.Refused is not null, Active = h.Id == _activeHandle,
@@ -715,7 +725,7 @@ public sealed partial class ModelView
         var text = box.Text ?? "";
         Session.Entry = new EntryBox(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z), text, IsAll(selection, text))
         {
-            Label = EntryName(handle), Suffix = SketchCommands.EditUnit(_store.State, text), Problem = _handleEntryProblem,
+            Label = EntryName(handle), Suffix = SketchCommands.EditUnit(_store.State, text), Problem = LengthsSaid(_handleEntryProblem),
             Offset = new System.Numerics.Vector2(18, 22), Caret = box.CaretIndex, Selection = IsAll(selection, text) ? null : selection,
         };
         return true;
@@ -783,6 +793,17 @@ public sealed partial class ModelView
             }
 
             var typed = Handles.Unsnapped(handle, handle.Value) + more;
+            // At a limit it stops, and says so: past it the node would fail, and the handle with it.
+            if (Handles.Past(handle, Handles.ValueOf(handle, typed)) is { } limit)
+            {
+                typed = (decimal)handle.Unit.FromValue(limit.Value);
+                Announcer.Say(this, $"{handle.Name} is at {limit.Name}, {handle.Shown(limit.Value)}.");
+                if (Handles.ValueOf(handle, typed) == handle.Value)
+                {
+                    return true;
+                }
+            }
+
             CommitHandle(handle, Handles.Written(handle, typed));
             return true;
         }

@@ -66,7 +66,7 @@ public sealed class OneCopyOfAStepTests
                 }
 
                 return Kind(tag) == 2 && token.IsCancellationRequested ? new ErrorValue("test.half-done", "Stopped half way.")
-                    : hurried ? ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20))
+                    : hurried ? ErrorValue.Of(new Refused(Lofts.OutOfTime, "The time ran out.") { RanOutOfTime = true })
                     : Right(tag);
             }
             finally

@@ -7,6 +7,7 @@ using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Graphs;
+using InWords = Kerf.Swarf.Core.Values.InWords;
 using ExportSettings = Kerf.Swarf.Core.Values.ExportSettings;
 using PrintSettings = Kerf.Swarf.Core.Values.PrintSettings;
 
@@ -103,7 +104,10 @@ public sealed partial class MainView
             var fits = sketch ? Core.Sketching.SketchNodes.Allowed(op.Id) : !Core.Sketching.SketchNodes.InSketchOnly(op.Id);
             // An assembly takes parts and numbers, and a part nothing else. With one of its parts selected everything else is offered
             // too, as it goes just before the assembly (Commands.AddNode); not where the palette was opened for the assembly's own block.
-            fits &= op.Id == Core.Operations.Flow.Part ? Commands.AssemblyHere(state) is not null || owner?.Operation == Core.Operations.Flow.Assembly
+            // A joint and its frames go in one too, or on its parts where they are picked.
+            fits &= op.Id is Core.Operations.Flow.Part or Core.Operations.Flow.JointFrame or Core.Operations.Flow.Joint
+                    ? Commands.AssemblyHere(state) is not null || owner?.Operation == Core.Operations.Flow.Assembly ||
+                      op.Id != Core.Operations.Flow.Part && state.Picked.Any(p => PartPicks.PartAt(state, p.Item) is not null)
                 : _into is null || Core.Operations.Flow.Misplaced(op, owner?.Operation) is null;
             if (fits)
             {
@@ -843,10 +847,10 @@ public sealed partial class MainView
     /// </summary>
     private PaletteItem[] ExportSettingCommands() =>
     [
-        new("Export tolerance: fine, 0.01 mm", "File", Icons.SlidersHorizontal, () => SetTolerance(ExportSettings.Default),
-            Description: "Facets no more than a hundredth of a millimetre off the true surface, and 15° between them (a small hole 48 sides): finer than any printer shows. New documents start here.", Command: "export.tolerance-fine"),
-        new("Export tolerance: coarse, 0.05 mm, for a large model", "File", Icons.SlidersHorizontal, () => SetTolerance(ExportSettings.Coarse),
-            Description: "0.05 mm and 30° (a small hole 24 sides): about half the triangles of fine, still under a quarter of an FDM printer's layer; facets may show on a resin print.", Command: "export.tolerance-coarse"),
+        new(InUnit(InWords.Fixed("Export tolerance: fine, 0.01 mm")), "File", Icons.SlidersHorizontal, () => SetTolerance(ExportSettings.Default),
+            Description: InUnit(InWords.Fixed("Facets no more than 0.01 mm off the true surface, and 15° between them (a small hole 48 sides): finer than any printer shows. New documents start here.")), Command: "export.tolerance-fine"),
+        new(InUnit(InWords.Fixed("Export tolerance: coarse, 0.05 mm, for a large model")), "File", Icons.SlidersHorizontal, () => SetTolerance(ExportSettings.Coarse),
+            Description: InUnit(InWords.Fixed("0.05 mm and 30° (a small hole 24 sides): about half the triangles of fine, still under a quarter of an FDM printer's layer; facets may show on a resin print.")), Command: "export.tolerance-coarse"),
         new("How large an export would be", "File", Icons.Search, () => Ui.Observe(SayExportSizeAsync()),
             Description: "Meshes the model at the document's tolerance and says its triangles and the size of the STL and the 3MF, writing nothing.", Command: "export.size"),
     ];
@@ -892,6 +896,9 @@ public sealed partial class MainView
         ];
     }
 
+    // Words with their lengths carried, as this document says them.
+    private string InUnit(string words) => InWords.In(words, LengthUnit);
+
     /// <summary>The palette's Check fit, as the menu names it.</summary>
     internal const string CheckFitTitle = "Check fit: do the parts overlap or touch?";
 
@@ -905,8 +912,8 @@ public sealed partial class MainView
                 Description: "Whether the part fits your printer's bed, what faces down steeply enough to droop or need supports (past 45° from vertical, or a flat ceiling too long to bridge), " +
                              "and what is thinner than your nozzle can lay (two of its lines), drawn on the model and listed. Advice from the geometry, not faults in the model.", Command: "print.checks"),
             new(CheckFitTitle, "Check", Icons.Layers, () => Ui.Observe(Model.Fit.OpenAndRunAsync()),
-                Description: "Whether the parts overlap (and by how much), touch, or come closer than the least gap you want between parts printed together (0.2 mm to start), " +
-                             "from the exact solids: a list's items, or a part's several solids. With faces picked on two parts, those two only. Drawn on the model and listed.", Command: "print.check-fit"),
+                Description: InUnit(InWords.Fixed("Whether the parts overlap (and by how much), touch, or come closer than the least gap you want between parts printed together (0.2 mm to start), " +
+                                                 "from the exact solids: a list's items, or a part's several solids. With faces picked on two parts, those two only. Drawn on the model and listed.")), Command: "print.check-fit"),
             new("Print as drawn, Z up", "Check", Icons.ArrowUp, () => Store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { Face = null })),
                 Description: "Puts the model's own −Z back on the bed: the print checks and exports take the part as it is drawn.", Command: "print.as-drawn") { Unavailable = AsDrawn() },
             new(print.TurnExports ? "Export as drawn, not turned for printing" : "Turn exports for printing", "Check", Icons.SlidersHorizontal,
@@ -923,7 +930,7 @@ public sealed partial class MainView
     {
         Store.Dispatch(s => Commands.SetExport(s, choice));
         var now = Store.State.Graph.Settings.Export;
-        ShowMessage($"Exports of this document are made to a tolerance of {BodyMeshes.Tolerance(now)} and an angle of {Core.Values.NumberValue.Format(now.Degrees)}° now (undo with Ctrl+Z).", error: false);
+        ShowMessage($"Exports of this document are made to a tolerance of {InWords.In(BodyMeshes.Tolerance(now), Store.State.Graph.Settings)} and an angle of {Core.Values.NumberValue.Format(now.Degrees)}° now (undo with Ctrl+Z).", error: false);
     }
 
     /// <summary>What an export of the model would come to, worked out as an export is (off the UI thread, cancellable),
@@ -937,7 +944,7 @@ public sealed partial class MainView
 
         var stl = 84 + 50L * file.Triangles;
         var label = Tree.Label(s.Graph, file.Node);
-        ShowMessage($"Exported now, {label}'s result would be {Size(file, ShapeFormat.ThreeMf, s.Graph.Settings.Export)} as 3MF, " +
+        ShowMessage($"Exported now, {label}'s result would be {Size(file, ShapeFormat.ThreeMf, s.Graph.Settings.Export, s.Graph.Settings.Length)} as 3MF, " +
                     $"{(stl >= 1_000_000 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stl / 1e6:0.0} MB") : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stl / 1e3:0} KB"))} as STL. " +
                     "A coarser tolerance makes fewer triangles (\"Export tolerance: coarse\").", error: false,
                     warning: file.Warnings.Count > 0);

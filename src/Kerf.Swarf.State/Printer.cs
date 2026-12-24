@@ -19,7 +19,15 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
     public static Printer Default { get; } = new(PrinterBed.Common[0], PrintLimits.Default);
 
     /// <summary>What couldn't be used from the preferences, said plainly, and what is used instead; null if everything could.</summary>
-    public string? Problem { get; init; }
+    public string? Problem { get => InWords.Plain(_problem); init => _problem = value; }
+
+    /// <summary>The same with its lengths carried (<see cref="InWords"/>), for words it is said within.</summary>
+    public string? ProblemCarrying => _problem;
+
+    private readonly string? _problem;
+
+    /// <summary><see cref="Problem"/> in a document's unit.</summary>
+    public string? ProblemIn(NumberUnit unit) => InWords.In(_problem, unit);
 
     /// <summary>Whether the maker has given any of these figures; if not, they are Swarf's, and the checks say so.</summary>
     public bool Chosen { get; init; }
@@ -35,9 +43,16 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
     /// <summary>The least gap to start with, in millimetres.</summary>
     public const double DefaultGap = 0.2;
 
+    /// <summary>The largest least gap, in millimetres.</summary>
+    public const double MostGap = 5;
+
+    /// <summary>The largest least gap as a limit said: cut down, so typed it is taken, and to the places a gap of it is said
+    /// to (<see cref="FitChecks.Line"/>), so that a gap at the limit never reads over it.</summary>
+    public static string MostGapSaid => InWords.Figure(MostGap, "5", 4, up: false);
+
     /// <summary>Why a least gap can't be used, or null: from 0 to 5 mm.</summary>
     public static string? GapProblem(double v) =>
-        v is >= 0 and <= 5 ? null : $"the least gap must be from 0 mm to 5 mm; it is {NumberValue.Format(v)} mm";
+        v is >= 0 and <= MostGap ? null : $"the least gap must be from {InWords.Figure(0, "0", up: true)} mm to {MostGapSaid} mm; it is {InWords.Figure(v, NumberValue.Format(v), 4)} mm";
 
     // The preferences' keys: the bed's, as the view has always kept them, and the checks'.
     private const string PrinterKey = "bed.printer", SizeKey = "bed.size", PlacedKey = "bed.origin";
@@ -124,7 +139,7 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
             }
             else
             {
-                problems.Add($"Your saved least gap \"{gapText}\" doesn't read as one; checking with Swarf's, {NumberValue.Format(DefaultGap)} mm.");
+                problems.Add($"Your saved least gap \"{gapText}\" doesn't read as one; checking with Swarf's, {InWords.Figure(DefaultGap, NumberValue.Format(DefaultGap))} mm.");
             }
         }
 
@@ -207,8 +222,13 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
 
     /// <summary>The figures the checks use, as the panel and the tools say them: "Prusa MK4 or MK4S, 250 × 210 × 220 mm;
     /// a 0.4 mm nozzle, walls from 0.8 mm, overhangs to 45°, bridges to 10 mm, a first layer of 0.2 mm".</summary>
-    public string Describe() =>
-        $"{Bed.Describe()}; a {NumberValue.Format(Limits.Nozzle)} mm nozzle, walls from {NumberValue.Format(Limits.WallLimit)} mm" +
-        $"{(Limits.Wall is null ? " (two of its lines)" : "")}, overhangs to {NumberValue.Format(Limits.Overhang)}° from vertical, bridges to {NumberValue.Format(Limits.Bridge)} mm, " +
-        $"a first layer of {NumberValue.Format(Limits.FirstLayer)} mm, layers of {NumberValue.Format(Limits.Layer)} mm";
+    public string Describe() => InWords.Plain(Described);
+
+    /// <summary>The same in a document's unit.</summary>
+    public string Describe(NumberUnit unit) => InWords.In(Described, unit);
+
+    private string Described =>
+        $"{Bed.Describe(InWords.Of)}; a {InWords.Figure(Limits.Nozzle, NumberValue.Format(Limits.Nozzle), 4)} mm nozzle, walls from {InWords.Figure(Limits.WallLimit, NumberValue.Format(Limits.WallLimit), 4)} mm" +
+        $"{(Limits.Wall is null ? " (two of its lines)" : "")}, overhangs to {NumberValue.Format(Limits.Overhang)}° from vertical, bridges to {InWords.Figure(Limits.Bridge, NumberValue.Format(Limits.Bridge), 4)} mm, " +
+        $"a first layer of {InWords.Figure(Limits.FirstLayer, NumberValue.Format(Limits.FirstLayer), 4)} mm, layers of {InWords.Figure(Limits.Layer, NumberValue.Format(Limits.Layer), 4)} mm";
 }

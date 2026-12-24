@@ -161,7 +161,18 @@ public sealed class BrepImportTests
 
     private static Shape Shell(Shape box) => (Shape)box.Shells()[0];
 
-    private static Placement Mirror => Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
+    // Where a mirror is to be stored in a file: a move no shape here has, which <see cref="Mirroring"/> makes the mirror. Kerf 0.13 makes a
+    // mirror part of the shape as it moves it, so none it writes holds one; other programs' files do.
+    internal static Placement Mirror => Placement.Translation(new Vector3D(1234.5, 0, 0));
+
+    // A shape written as text, its places by <see cref="Mirror"/> made mirrors across x = 0.
+    internal static byte[] Mirroring(Shape shape)
+    {
+        var text = Encoding.ASCII.GetString(Written(shape));
+        var mirrored = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^(\s*)1\s+0\s+0\s+1234\.5\s*$", "$1-1 0 0 0");
+        Assert.NotEqual(text, mirrored);
+        return Encoding.ASCII.GetBytes(mirrored);
+    }
 
     // A solid that is no mirror image of itself, so one shown mirrored is told: a box with a smaller one at a corner of it.
     private static Shape Handed => Core.Operations.Booleans.Join(new Part(Box(30, 4, 4)), new Part(Box(4, 20, 9))).Shape;
@@ -181,7 +192,7 @@ public sealed class BrepImportTests
         var solid = Solid(inner ? shell.Moved(Mirror) : shell);
         solid = outer ? solid.Moved(Mirror) : solid;
         solid = reversed ? solid.Reversed() : solid;
-        var (value, built, _) = await Both(Written(solid));
+        var (value, built, _) = await Both(Mirroring(solid));
         var part = Assert.IsType<PartValue>(value).Part;
         Assert.Equal(Handed.Volume, part.Volume, 6);
         Assert.Equal(Handed.Volume, built!.Volume, 6);
@@ -194,7 +205,7 @@ public sealed class BrepImportTests
     [Fact]
     public async Task Some_faces_mirrored_and_not_the_rest_is_refused()
     {
-        Assert.Equal("swarf.import-brep-mirrored", await Refused(Written(Solid(Shell(Box(10, 10, 10)), Shell(Box(20, 20, 20, 40)).Moved(Mirror)))));
+        Assert.Equal("swarf.import-brep-mirrored", await Refused(Mirroring(Solid(Shell(Box(10, 10, 10)), Shell(Box(20, 20, 20, 40)).Moved(Mirror)))));
     }
 
     // Two shells apart, the larger facing in: Kerf finds it invalid as stored and valid once turned round, though the smaller

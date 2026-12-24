@@ -79,6 +79,16 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
     /// </summary>
     public IReadOnlyList<GripSnap> Snaps { get; init; } = [];
 
+    /// <summary>The least and the most its value may be, where the node says (a joint's limits): a drag or an arrow key stops there. Typing a figure past one is the node's to refuse.</summary>
+    public double? Least { get; init; }
+
+    /// <inheritdoc cref="Least"/>
+    public double? Most { get; init; }
+
+    /// <summary>Where it stands while its parameter is left out, for one that means something then (where a joint's free value
+    /// is shown): a drag writes the figure in. Null for most, which have no handle until they have a figure.</summary>
+    public double? Stands { get; init; }
+
     /// <summary>The point the value puts an arrow's tip at, or a turn's knob.</summary>
     public Point3D At(double value)
     {
@@ -162,13 +172,15 @@ public static class GripsOf
             SurfaceValue s => Boxes.Of((Shape)s.Shell),
             _ => Boxes.Of((Shape)((MeshValue)v).Shape),
         }).TryGet(out var box) ? box : null)).Box,
+        AssemblyValue a => a.Box.TryGet(out var round) ? round : null, // one part of another assembly, placed whole
         _ => null,
     };
 
     /// <summary>The middle of a shape's box: where a handle about the shape as a whole sits.</summary>
     public static Point3D? CentreOf(Value? shape) => BoundsOf(shape) is { } box ? Middle(box) : null;
 
-    private static double SizeOf(Value? shape) => BoundsOf(shape) is { } box ? Diagonal(box) : 0;
+    /// <summary>A shape's size: its box, corner to corner; 0 where that can't be told.</summary>
+    public static double SizeOf(Value? shape) => BoundsOf(shape) is { } box ? Diagonal(box) : 0;
 
     // A grip worked out where every input it reads is known, and none where Kerf refuses an answer (a face with no normal,
     // a box it won't give): a picture of an input, which the node itself judges. A bug in Kerf is said as Kerf's, never
@@ -406,6 +418,69 @@ public static class GripsOf
     public static IReadOnlyList<Grip> PartTurn(GripInputs i) => Safely(() =>
         i["offset"] is not VectorValue by ? [] : [.. TurnAbout(i, "shape").Select(g => g with { From = Plus(g.From, by.ToVector()) })]);
 
+    /// <summary>What a joint's grips are given its size by: half that of the smaller of its two parts, as they stand. No input of the
+    /// node's, but the view's to say, and not given while either part isn't placed, when there is nowhere true to draw one.</summary>
+    public const string JointSize = " size";
+
+    /// <summary>Which way round the axis the part that moves lies, of the four its frame's X and Y give, in degrees from its X: a turn's nought and
+    /// value are drawn there, as a pointer on the other side of a hinge reads as the lid's place and isn't. The view's to say, as the size is.</summary>
+    public const string JointSide = " side";
+
+    /// <summary>
+    /// One of a joint's values (C35), measured in the frame it is held to, where that part is: an arrow for one that slides, a ring for one
+    /// that turns, from where its figure is nought. <paramref name="shown"/> for the figure a free one is shown at.
+    /// </summary>
+    public static IReadOnlyList<Grip> JointFigure(GripInputs i, string input, bool turns, bool shown) => Safely(() =>
+    {
+        if (i["against"] is not JointFrameValue { Shown: var frame } || i[JointSize] is not NumberValue { Number: var size } || i["offset"] is not VectorValue offset ||
+            i["turn"] is not NumberValue { Number: var turn } || i["type"] is not ChoiceValue { Choice: var type } || (i[input] is null) != shown)
+        {
+            return [];
+        }
+
+        double? Given(string name) => (i[name] as NumberValue)?.Number;
+        double Figure(string name) => !BuiltIn.FiguresOf(type).Any(f => f.Input == name) ? 0
+            : Given(name) ?? Given($"{name}-shown") ?? Math.Min(Math.Max(0, Given($"{name}-least") ?? double.NegativeInfinity), Given($"{name}-most") ?? double.PositiveInfinity);
+        static Vector3D About(Vector3D v, Vector3D axis, double degrees)
+        {
+            var (x, y, z) = RigidTransform.Rotation((0, 0, 0), (axis.X, axis.Y, axis.Z), degrees).Apply((v.X, v.Y, v.Z));
+            return new(x, y, z);
+        }
+
+        var (ox, oy, oz) = (V(frame.XDirection), V(frame.YDirection), V(frame.ZDirection));
+        Point3D In(double x, double y, double z) => Plus(Plus(Plus(frame.Origin, Times(ox, x + offset.X)), Times(oy, y + offset.Y)), Times(oz, z + offset.Z));
+        var (across, up, along) = (Figure("across-x"), Figure("across-y"), Figure("along"));
+        // A ball's X turns first, so where its axis is now is where the other two have carried it.
+        var grip = input switch
+        {
+            "along" => new Grip(GripKind.Along, In(0, 0, 0), oz),
+            "across-x" => new Grip(GripKind.Along, In(0, up, 0), ox),
+            "across-y" => new Grip(GripKind.Along, In(across, 0, 0), oy),
+            "turn-x" => new Grip(GripKind.Turn, In(0, 0, 0), About(About(ox, oy, Figure("turn-y")), oz, Figure("turn-z"))) { Zero = About(About(oy, oy, Figure("turn-y")), oz, Figure("turn-z")) },
+            "turn-y" => new Grip(GripKind.Turn, In(0, 0, 0), About(oy, oz, Figure("turn-z"))) { Zero = About(oz, oz, Figure("turn-z")) },
+            _ => new Grip(GripKind.Turn, In(across, up, along), oz) { Zero = About(ox, oz, type == Joints.Ball ? 0 : turn + (Given(JointSide) ?? 0)) },
+        };
+        var (least, most) = (Given($"{input}-least"), Given($"{input}-most"));
+        if (input is "turn-x" or "turn-y" && Given("tilt-most") is { } tilt)
+        {
+            // What the other of the two leaves of how far it may tip, cut down to a figure that is within it: cos X cos Y is the cosine of the tip.
+            var other = Math.Cos(Figure(input == "turn-x" ? "turn-y" : "turn-x") * Math.PI / 180);
+            var part = Math.Cos(tilt * Math.PI / 180) / other;
+            most = other <= 0 || part < -1 ? null : part > 1 ? 0 : Math.Floor(Math.Acos(part) * 180 / Math.PI * 100 + 1e-6) / 100;
+            least = -most;
+        }
+
+        return
+        [
+            grip with
+            {
+                Least = least, Most = most,
+                Radius = turns ? size : 0, Stands = shown ? Figure(input) : null,
+                Snaps = [.. new[] { (least, "its least"), (most, "its most") }.Where(l => l.Item1 is not null).Select(l => new GripSnap(l.Item1!.Value, l.Item2))],
+            },
+        ];
+    });
+
     private static Point3D? TurnedCentre(GripInputs i)
     {
         if (CentreOf(i["shape"]) is not { } centre || i["axis"] is not AxisValue { Axis: var axis } || i["angle"] is not NumberValue { Number: var angle })
@@ -496,7 +571,8 @@ public static class GripsOf
 
         double Number(string name) => i[name] is NumberValue n ? n.Number : 0;
         var flip = i["flip"] is BooleanValue { Boolean: true };
-        var landing = Placing.Land(face.Faces, against.Faces, how, Number("turn"), Number("slide-x"), Number("slide-y"), Number("along"), Number("gap"), flip);
+        var landing = Placing.Land(face.Faces, against.Faces, how, Number("turn"), Number("slide-x"), Number("slide-y"), Number("along"), Number("gap"), flip,
+            (i["face-points"] as ChoiceValue)?.Choice, (i["against-points"] as ChoiceValue)?.Choice);
         var at = landing.At;
         static IReadOnlyList<GripSnap> Named(IEnumerable<(double Value, string Name)> named) => [.. named.Select(n => new GripSnap(n.Value, n.Name))];
         Grip Arrow(Vector3D way, double value, IReadOnlyList<GripSnap> snaps) => new(GripKind.Along, Plus(at, Times(way, -value)), way) { Snaps = snaps };

@@ -22,12 +22,16 @@
     <Compile Include="..\..\tools\Kerf.Swarf.Docs\OperationPictures.cs" Link="OperationPictures.cs" />
     <!-- What the export sweeps share: compiling and running exported C#, and measuring a value against what it gave. -->
     <Compile Include="..\Kerf.Swarf.Core.Tests\ExportSweep.cs" Link="ExportSweep.cs" />
+    <!-- The parts that the walk over a moved selection edits, shared with the sweep of its comparison. -->
+    <Compile Include="..\Kerf.Swarf.Core.Tests\MovedParts.cs" Link="MovedParts.cs" />
     <!-- Kerf's own code stood in for, by namespace: a bug thrown "inside Kerf" (Report a problem's measure tests). -->
     <Compile Include="..\Kerf.Swarf.Core.Tests\KerfInside.cs" Link="KerfInside.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Fails a test whose node's work began inside a scope it would inherit (InheritedScopeGuard.cs). -->
     <Compile Include="../InheritedScopeGuard.cs" Link="InheritedScopeGuard.cs" />
+    <!-- Fails a test in which a message is made with a length no document's unit could change (LengthsCarried.cs). -->
+    <Compile Include="../LengthsCarried.cs" Link="LengthsCarried.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Kerf's own switch that makes every confirmation fail, shared (KerfConfirmsNothing.cs). -->

@@ -37,7 +37,13 @@ public static class KerfWarnings
 
     /// <summary>Whether a node says this diagnostic of Kerf's: a warning, or an info (Kerf 0.12.0, its decision 3371), which
     /// is said as a note (<see cref="Notice.Note"/>).</summary>
-    public static bool Said(Kerf.Diagnostic d) => d.Severity is Kerf.Severity.Warning or Kerf.Severity.Info;
+    /// <remarks>
+    /// Not two of its infos, from Kerf 0.13.0, which say how it worked and nothing of the part: the tolerance it took where it was
+    /// given none, which nearly every fillet, shell and thicken would say, and a loft's round side left in several faces. A
+    /// tolerance large enough to lose detail is a warning of its own (<c>modeling.tolerance-large</c>).
+    /// </remarks>
+    public static bool Said(Kerf.Diagnostic d) => d.Severity is Kerf.Severity.Warning ||
+        d.Severity is Kerf.Severity.Info && d.Code.Value is not ("modeling.tolerance-applied" or "modeling.loft-faces-split");
 
     // Swarf's code gives the warnings of the Kerf results it goes on with to Warned.Kept, which passes them here: set
     // before the first scope is opened, as nothing is kept outside one.
@@ -320,7 +326,7 @@ public static class KerfWarnings
     public static IReadOnlyList<Notice> Said(IEnumerable<(Kerf.Diagnostic Warning, string? At)> warnings, string operation, string? noun = null,
                                              IEnumerable<Notice>? already = null)
     {
-        var said = (already ?? []).Select(n => n.Detail).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var said = (already ?? []).Select(n => InWords.OfKerf(n.Detail)).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var fresh = warnings.Where(w => Said(w.Warning) && ErrorValue.Words(w.Warning.Message) is { } words && !said.Contains(words))
                             .GroupBy(w => (w.Warning.Code.Value, w.Warning.Message))
                             .Select(g => Notice.From(g.First().Warning) with
@@ -395,6 +401,13 @@ public static class KerfWarnings
     /// </summary>
     public static Value With(Value value, IReadOnlyList<Kerf.Diagnostic> raised)
     {
+        // Where Swarf's own warning says what one of Kerf's does, Kerf's isn't said beside it.
+        if (value.Warnings.Count > 0 && value.Warnings.SelectMany(w => Warned.Instead(w.Code)).ToHashSet(StringComparer.Ordinal) is { Count: > 0 } better)
+        {
+            value = value.Warnings.Any(w => better.Contains(w.Code)) ? value with { Warnings = [.. value.Warnings.Where(w => !better.Contains(w.Code))] } : value;
+            raised = [.. raised.Where(w => !better.Contains(w.Code.Value))];
+        }
+
         if (raised.Count == 0)
         {
             return value;

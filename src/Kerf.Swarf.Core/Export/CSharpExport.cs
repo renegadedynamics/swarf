@@ -12,8 +12,11 @@ namespace Kerf.Swarf.Core.Export;
 /// fails there too (a missing input is <c>swarf.missing-argument</c>, as in the app), or the export's own where the graph
 /// is fine and C# can't say it (<see cref="Unwritten"/>), or there is nothing to export (<see cref="Nothing"/>).
 /// </summary>
-public sealed class ExportException(string code, string message) : Exception(message)
+public sealed class ExportException(string code, string message) : Exception(Values.InWords.Plain(message))
 {
+    /// <summary>The message in a document's unit.</summary>
+    public string In(Values.NumberUnit unit) => Values.InWords.In(message, unit);
+
     /// <summary>The C# export can't write this part of a graph that Swarf works out.</summary>
     public const string Unwritten = "swarf.export-csharp-unwritten";
 
@@ -89,6 +92,11 @@ public static class CSharpExport
                             $"{(suppressed.Count == 1 ? "it" : "them")}: {Said(string.Join(", ", suppressed))}.");
         }
 
+        if (Uncoloured(graph, results) is { Count: > 0 } uncoloured)
+        {
+            code.AppendLine($"// Exported before the model was worked out: the shapes in {Said(AssemblyValue.Listed(uncoloured))} have the colours of their own assemblies here, which may not be those the model shows.");
+        }
+
         code.AppendLine("using System;");
         code.AppendLine("using System.Collections.Immutable;");
         code.AppendLine("using System.Linq;");
@@ -126,12 +134,33 @@ public static class CSharpExport
 
         // "\n" alone on every platform, so a model's code is the same wherever it is exported: on Windows AppendLine writes
         // "\r\n", and text built in from a checkout there may hold it. A "\r" in the document's own text is escaped, so none is lost.
-        static string Lf(string code) => code.Replace("\r", "", StringComparison.Ordinal);
+        static string Lf(string code) => InWords.Shown(code).Replace("\r", "", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The parts that place an assembly, or may, whose shapes' colours the program can't have, by name: one shape has one colour through the whole model
+    /// (C36), which only its result tells. None where the assembly they are in is worked out.
+    /// </summary>
+    public static IReadOnlyList<string> Uncoloured(Graph graph, IReadOnlyDictionary<NodeId, Value>? results)
+    {
+        var found = new List<string>();
+        foreach (var assembly in graph.EveryNode().Where(n => n.Operation == Operations.Flow.Assembly && results?.ContainsKey(n.Id) != true))
+        {
+            var block = assembly.Block(Operations.Flow.BlocksOf(Operations.Flow.Assembly)[0])?.Nodes ?? [];
+            found.AddRange(Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && MayPlaceOne(block[i])).Select(i => AssemblyShapes.Called(block, i)));
+        }
+
+        return found;
+
+        // A function, a loop or a choice gives what only running it tells.
+        bool MayPlaceOne(Node part) => AssemblyShapes.Inner(graph, part) is not null ||
+            part.Arguments.GetValueOrDefault("shape") is { } shape && (HandingOn.Resolve(graph, shape) is not { Left.Count: 0 } reached || graph.Find(reached.Target)?.Node is not { } made ||
+                Operations.Flow.TakesFrom(made.Operation) || made.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal));
     }
 
     /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact. Its lines end in
     /// \n, as every helper's text here does, which <c>Add</c> in <see cref="Helpers"/> turns into the file's own line ending.</summary>
-    private static string Remembering(Expectation e, string indent = "        ")
+    private static string Remembering(Expectation e, IDictionary<PartPlaces.Whole, int> shapes, string indent = "        ")
     {
         static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
         static string A(IEnumerable<double> xs) => $"[{string.Join(", ", xs.Select(N))}]";
@@ -140,11 +169,21 @@ public static class CSharpExport
         {
             return $"new({A(frame.Origin)}, {A(frame.X)}, {A(frame.Z)}, {A(frame.Of)}, {A(frame.Centre)}, {A(frame.Size)}, [{string.Join(", ", frame.How.Select(StringLiteral))}],\n{indent}[\n" +
                    string.Concat(frame.Marks.Select(m => $"{indent}    new({StringLiteral(m.Kind)}, {(m.Outline ? "true" : "false")}, {(m.Picked ? "true" : "false")}, {A(m.At)}, {N(m.Size)}, {A(m.Look)}, {A(m.Made)}, {A(m.Run)}),\n")) + $"{indent}])" +
-                   (new[] { frame.FirstX is { } fx ? $"FirstX = {A(fx)}" : "", frame.FirstZ is { } fz ? $"FirstZ = {A(fz)}" : "", frame.Doubt is { } doubt ? $"Doubt = {StringLiteral(doubt)}" : "" }
+                   (new[] { frame.FirstX is { } fx ? $"FirstX = {A(fx)}" : "", frame.FirstZ is { } fz ? $"FirstZ = {A(fz)}" : "", frame.Doubt is { } doubt ? $"Doubt = {StringLiteral(InWords.Plain(doubt))}" : "" }
                        .Where(p => p.Length > 0).ToArray() is { Length: > 0 } more ? $" {{ {string.Join(", ", more)} }}" : "");
         }
 
         var parts = new List<string>();
+        if (e.Doubt is { } said)
+        {
+            parts.Add($"Doubt = {StringLiteral(InWords.Plain(said))}");
+        }
+
+        if (e.Missed)
+        {
+            parts.Add("Missed = true");
+        }
+
         if (e.Shape is { } shape)
         {
             parts.Add($"Shape = {X(shape)}");
@@ -155,10 +194,26 @@ public static class CSharpExport
             parts.Add($"Mean = {A(mean)}");
         }
 
+        // The places of its shape, written once for every selection of that shape.
+        if (e.Part is { } part)
+        {
+            if (!shapes.TryGetValue(part, out var number))
+            {
+                shapes[part] = number = shapes.Count + 1;
+            }
+
+            parts.Add($"Part = Shape{number.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (e.Others is { } others)
+        {
+            parts.Add($"Others = new([{string.Join(", ", others.Like.Select(o => $"({o.Of.ToString(CultureInfo.InvariantCulture)}, [{string.Join(", ", o.At.Select(A))}])"))}], {others.More.ToString(CultureInfo.InvariantCulture)})");
+        }
+
         if (e.Elements is { } elements)
         {
             parts.Add($"Elements =\n{indent}    [\n" + string.Concat(elements.Select(el =>
-                $"{indent}        new({StringLiteral(el.Type)}, {A(el.At)}, {A(el.Size)}, {N(el.Measure)}, [{string.Join(", ", el.Facing.Select(f => A(f)))}]),\n")) + $"{indent}    ]");
+                $"{indent}        new({StringLiteral(el.Type)}, {A(el.At)}, {A(el.Size)}, {N(el.Measure)}, [{string.Join(", ", el.Facing.Select(f => A(f)))}]){(el.Middle is { } middle ? $" {{ Middle = {A(middle)} }}" : "")},\n")) + $"{indent}    ]");
         }
 
         if (e.Box is { } box)
@@ -181,7 +236,21 @@ public static class CSharpExport
             parts.Add($"FrameNormal = {A(frameNormal)}");
         }
 
+        if (e.Line is { } line)
+        {
+            parts.Add($"Line = {A(line)}");
+        }
+
         return $"new({e.Count}, [{string.Join(", ", e.Types.Select(StringLiteral))}])\n{indent}{{\n" + string.Concat(parts.Select(x => $"{indent}    {x},\n")) + $"{indent}}}";
+    }
+
+    // A shape's places as C#, one to a line.
+    private static string Placed(PartPlaces.Whole shape)
+    {
+        static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
+        static string A(IEnumerable<double> xs) => $"[{string.Join(", ", xs.Select(N))}]";
+        return "new(\n        [\n" + string.Concat(shape.Marks.Select(m =>
+            $"            PartPlaces.Whole.Mark({StringLiteral(m.Kind)}, {(m.Outline ? "true" : "false")}, {A(m.At)}, {N(m.Size)}, {A(m.Look)}, {A(m.Made)}),\n")) + "        ])";
     }
 
     /// <summary>The heading over everything Swarf adds to the maker's program, at its end (C9).</summary>
@@ -198,7 +267,7 @@ public static class CSharpExport
         string Uses() => program + added;
         bool Calls(params string[] names) => names.Any(n => Uses().Contains(n, StringComparison.Ordinal));
         void Add(string text) => added.Append(text.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
-        void Nested(string resource, string name, string summary) => Add(ExportedSource.Nested(resource, name, summary, Uses()));
+        void Nested(string resource, string name, string summary, bool builtOn = false, string? on = null) => Add(ExportedSource.Nested(resource, name, summary, Uses(), builtOn, on));
         // Swarf's helpers written as text, each in a nested class of its own (never a bare member of the model's class,
         // where its name could hide a type the model names: Kerf's Unit), its calls in the model then qualified.
         var groups = new List<(string Name, IReadOnlyList<string> Members)>();
@@ -241,10 +310,10 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
-        // Round corners and Chamfer corners: Swarf's own check of them.
-        if (Calls("Cornering."))
+        // What a fillet, a chamfer or an offset took away unasked.
+        if (Calls("Losses."))
         {
-            Nested("Kerf.Swarf.Core.Operations.Cornering.cs", "Cornering", "Swarf's check of a sketch's corners, rounded or cut (C9).");
+            Nested("Kerf.Swarf.Core.Operations.Losses.cs", "Losses", "What a round or an offset took away unasked, said (C9).");
         }
 
         // Superellipse, Hull, Full round and Line to shape: Swarf's own code.
@@ -282,6 +351,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Assemblies.cs", "Assemblies", "Swarf's checks of an assembly: where one goes, and which part of it stays still (C9).");
         }
 
+        // What an assembly placed in another has in it, only where the program holds or paints one by its parts.
+        if (Calls("InnerParts."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.InnerParts.cs", "InnerParts", "An assembly placed in another: its parts by name, and their colours (C9).");
+        }
+
         // Where a joint holds a part, by Swarf's own rules, only where the program has one.
         if (Calls("JointFrames."))
         {
@@ -302,6 +377,12 @@ public static class CSharpExport
         if (Calls("MeshMeeting."))
         {
             Nested("Kerf.Swarf.Core.Operations.FitGeometry.cs", "MeshMeeting", "Bodies compared on their triangles (C9): Swarf's own code, as Swarf runs it.");
+        }
+
+        // Where a tree of joints puts an assembly's parts.
+        if (Calls("Joints."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Joints.cs", "Joints", "Swarf's rules for joints (C9): where one puts a part against another, and a tree of them every part of an assembly.");
         }
 
         // The plane each sketch is on, where the code must ask as it runs.
@@ -507,12 +588,14 @@ public static class CSharpExport
         if (writer.Remembered.Count > 0)
         {
             var remembered = new StringBuilder("\n    /// <summary>What each selection selected when it was made (D6), as Swarf remembers it.</summary>\n    private static class Remembered\n    {\n");
+            // Its shapes are made before the selections of them, as a class's fields are in the order they are written.
+            var (head, shapes) = (remembered.Length, new Dictionary<PartPlaces.Whole, int>());
             for (var i = 0; i < writer.Remembered.Count; i++)
             {
                 var (where, expect, body) = writer.Remembered[i];
                 if (body is null)
                 {
-                    remembered.Append($"        // {Said(where)}\n        public static readonly {(expect!.Framed is null ? "Selections.Expectation" : "FrameMemory.Held")} Selection{i + 1} = {Remembering(expect)};\n");
+                    remembered.Append($"        // {Said(where)}\n        public static readonly {(expect!.Framed is null ? "Selections.Expectation" : "FrameMemory.Held")} Selection{i + 1} = {Remembering(expect, shapes)};\n");
                     continue;
                 }
 
@@ -524,7 +607,7 @@ public static class CSharpExport
                 // that the selector has a rule, always holds here: one with none isn't exported.
                 var full = body.Cases.Count >= CaseMap.Most ? $", {StringLiteral(body.Cases.Last!)}" : "";
                 remembered.Append($"        // {Said(where)}: what it selected for each call and pass, by Swarf's way to it\n");
-                remembered.Append($"        public static readonly Instance.{(frames ? "FrameCases" : "Cases")} Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full})");
+                remembered.Append($"        public static readonly Instance.{(frames ? "FrameCases" : "Cases")} Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full}{(!frames && AxisSources.Has(writer.Graph, body) ? ", axis: true" : "")})");
                 if (cases.Count == 0)
                 {
                     remembered.Append(";\n");
@@ -535,12 +618,14 @@ public static class CSharpExport
                 foreach (var (way, entry) in cases)
                 {
                     remembered.Append($"            // {Said(Ways.Named(writer.Graph, way))}{(entry.AsMade ? "; kept as it was made, which Swarf notes \"Not checked yet\"" : "")}\n");
-                    remembered.Append($"            [{StringLiteral(way)}] = {Remembering(entry.Expect, "            ")},\n");
+                    remembered.Append($"            [{StringLiteral(way)}] = {Remembering(entry.Expect, shapes, "            ")},\n");
                 }
 
                 remembered.Append("        };\n");
             }
 
+            remembered.Insert(head, string.Concat(shapes.OrderBy(p => p.Value).Select(p =>
+                $"        // The places of a shape its selections were made on: its corners and the centres of its round edges\n        private static readonly PartPlaces.Whole Shape{p.Value.ToString(CultureInfo.InvariantCulture)} = {Placed(p.Key)};\n")));
             Add(remembered.Append("    }\n").ToString());
         }
 
@@ -555,13 +640,19 @@ public static class CSharpExport
         // What a Joint frame remembers, and what it says of a change: only where the program has one.
         if (Calls("FrameMemory."))
         {
-            Nested("Kerf.Swarf.Core.Selection.FrameMemory.cs", "FrameMemory", "Swarf's comparison of a joint's frame, and the part it is on, with what they were when it was made (C9, C34).");
+            Nested("Kerf.Swarf.Core.Selection.FrameMemory.cs", "FrameMemory", "Swarf's comparison of a joint's frame, and the part it is on, with what they were when it was made (C9, C34).", on: "PartPlaces");
         }
 
         if (Calls("Selections."))
         {
             Nested("Kerf.Swarf.Core.Selection.Expectation.cs", "Selections",
                 "Swarf's comparison of a selection with what its selector selected when made (C9, D6), as Swarf runs it.");
+        }
+
+        // A part's places, and how it was turned or moved: what both of those go by.
+        if (Calls("FrameMemory.", "PartPlaces."))
+        {
+            Nested("Kerf.Swarf.Core.Selection.PartPlaces.cs", "PartPlaces", "A part's places, and the motion that puts them where the part has them now (C9, C14, C34).", builtOn: true);
         }
 
         // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft):
@@ -576,6 +667,12 @@ public static class CSharpExport
                   "PlaneBetween(", "AxisAlong(", "DirectionOf("))
         {
             Group("Frames", "A face as a plane, an edge or a round face as an axis, and a sketch's own plane carried (D10).", ExportedSource.Only(Planes.ExportedCode, Uses()));
+        }
+
+        // Which way along a line an axis or a frame points, as it was given (C34): after both, which use it.
+        if (Calls("KeptWays."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.KeptWays.cs", "KeptWays", "Swarf's rule for which of the two ways along a line is meant, kept as it was picked (C9, C34).");
         }
 
         // Swarf's box seam (C32), where anything above reads a shape's box: the box, or a refusal where Kerf can't bound it,
@@ -630,7 +727,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "FrameMemory", "Bills", "Clashes", "MeshMeeting", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "InnerParts", "JointFrames", "Joints", "FrameMemory", "PartPlaces", "KeptWays", "Bills", "Clashes", "MeshMeeting", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Losses", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2002,6 +2099,11 @@ public static class CSharpExport
             }
 
             var block = node.Block(Operations.Flow.BlocksOf(Operations.Flow.Assembly)[0])?.Nodes ?? [];
+            if (AssemblyShapes.NameProblem(node) is { } unusable)
+            {
+                throw new ExportException(BuiltIn.PartNames, $"{where}: its parts' names can't be used: {unusable}.");
+            }
+
             var on = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !_offs.ContainsKey(block[i].Id)).ToList();
             var kinds = new List<Node>();
             var shown = _results?.TryGetValue(node.Id, out var result) == true ? OffValue.Shown(result) as AssemblyValue : null;
@@ -2015,13 +2117,36 @@ public static class CSharpExport
                     kinds.Add(block[i]);
                 }
 
-                kind = shown?.Parts.FirstOrDefault(p => p.Node == block[i].Id)?.Kind ?? kind;
-                _inAssembly[block[i].Id] = (AssemblyShapes.Called(block, i), PartColours.Of(kind));
+                var own = shown?.Parts.FirstOrDefault(p => p.Node == block[i].Id);
+                kind = own?.Kind ?? kind;
+                _inAssembly[block[i].Id] = (AssemblyShapes.Called(block, i), PartColours.Of(Math.Max(kind, 0)));
+                if (own?.Placed.Inner is { } inner && shown!.Every.Where(l => l.Top == own.Node).Select(l => l.Part.Colour).ToList() is var colours &&
+                    !colours.SequenceEqual(inner.Every.Select(l => l.Part.Colour)))
+                {
+                    _innerColours[block[i].Id] = colours.Distinct().Count() == 1 ? [colours[0]] : colours;
+                }
             }
 
+            var jointed = on.Any(i => !Fixed(block[i])) || AssemblyShapes.Ties(_graph, block, _offs).Any(t => t.Off is null);
             for (var i = 0; i < block.Count; i++)
             {
-                Node(block, i, context, s, indent);
+                // With joints, the parts come last: where each goes is known once every joint is.
+                if (!jointed || block[i].Operation != Operations.Flow.Part)
+                {
+                    Node(block, i, context, s, indent);
+                }
+            }
+
+            if (jointed)
+            {
+                Placed(block, on, where, context, s, indent);
+                for (var i = 0; i < block.Count; i++)
+                {
+                    if (block[i].Operation == Operations.Flow.Part)
+                    {
+                        Node(block, i, context, s, indent);
+                    }
+                }
             }
 
             var grounded = on.Select(i => (i, Says: block[i].Arguments.GetValueOrDefault("grounded")))
@@ -2040,8 +2165,19 @@ public static class CSharpExport
 
             // What a path reaches by name (C7): its parts and its numbers, as the graph's assembly has them.
             _shapes[node.Id] = new Shape(ValueKind.Assembly, block.Where(n => n.Name is not null && !_absent.Contains(n.Id)).ToDictionary(n => n.Name!, n => ShapeOf(n.Id), StringComparer.Ordinal));
-            s.Append(indent).Append(TypeOf(ValueKind.Assembly)).Append(' ').Append(id).Append(" = new Assembly(new ModelShape[] { ").Append(string.Join(", ", on.Select(i => Use(block[i].Id))))
-             .Append(on.Count == 0 ? "" : " ").Append("}, ").Append(StringLiteral(node.Name ?? "assembly")).AppendLine(");");
+            var made = $"new Assembly(new ModelShape[] {{ {string.Join(", ", on.Select(i => Use(block[i].Id)))}{(on.Count == 0 ? "" : " ")}}}, {StringLiteral(node.Name ?? "assembly")})";
+            // Where a frame somewhere is on a part inside an assembly, each has what its parts place kept with it, as it was drawn.
+            if (HoldsInside)
+            {
+                var part = _registry.Find(Operations.Flow.Part)!;
+                // By its own name alone, as the graph reaches it (AssemblyShapes.Step): one with none is reached by nothing.
+                var kept = on.Where(i => block[i].Name is not null).Select(i => (Name: block[i].Name!, Given: Argument(part, part.Parameter("shape")!, block[i].Arguments, context, block, i, where),
+                        At: jointed ? _heldAt[block[i].Id] : Standing(block, i, context, where)))
+                    .Where(p => p.Given.Shape.Kind != ValueKind.Mesh).Select(p => $"({StringLiteral(p.Name)}, {p.Given.Expression}, {p.At})").ToList();
+                made = $"InnerParts.Keep({string.Join(", ", kept.Prepend(made))})";
+            }
+
+            s.Append(indent).Append(TypeOf(ValueKind.Assembly)).Append(' ').Append(id).Append(" = ").Append(made).AppendLine(";");
 
             // Which of its parts overlap, as the node says it, but for those meant to.
             var placer = _registry.Find(Operations.Flow.Part)!;
@@ -2073,12 +2209,72 @@ public static class CSharpExport
             }
         }
 
+        // Whether any joint frame is on a part inside an assembly another part places (C36).
+        private bool HoldsInside => _holdsInside ??= _graph.EveryNode().Any(n => n.Operation == Operations.Flow.JointFrame && AssemblyShapes.FramePart(_graph, n) is { Inside.Count: > 0 });
+
+        private bool? _holdsInside;
+
+        // Where a fixed part's own figures put it.
+        private string Standing(IReadOnlyList<Node> block, int i, Context context, string where)
+        {
+            var part = _registry.Find(Operations.Flow.Part)!;
+            string Given(string name) => Argument(part, part.Parameter(name)!, block[i].Arguments, context, block, i, where).Expression;
+            var still = block[i].Arguments.GetValueOrDefault("angle") is null or Graphs.Literal { Value: NumberValue { Number: 0 } } ? "" : $" * Placement.Rotation({Given("axis")}, Angle.FromDegrees({Given("angle")}))";
+            return $"Placement.Translation({Given("offset")}){still}";
+        }
+
+        private static bool Fixed(Node part) => part.Arguments.GetValueOrDefault("placed-by") is null or Graphs.Literal { Value: ChoiceValue { Choice: BuiltIn.FixedPart } };
+
+        // Where every part of an assembly with joints goes, as one statement: the tree the graph's evaluator walks (Joints.Places), run in the code.
+        private void Placed(IReadOnlyList<Node> block, List<int> on, string where, Context context, StringBuilder s, string indent)
+        {
+            var part = _registry.Find(Operations.Flow.Part)!;
+            string Given(int i, string name) => Argument(part, part.Parameter(name)!, block[i].Arguments, context, block, i, where).Expression;
+            var parts = on.Select(i =>
+            {
+                var called = AssemblyShapes.Called(block, i);
+                if (Fixed(block[i]))
+                {
+                    return $"({StringLiteral(called)}, {Standing(block, i, context, where)})";
+                }
+
+                if (!AssemblyShapes.ByJoints(block[i]))
+                {
+                    throw new ExportException(ExportException.Unwritten, $"{where}: \"{called}\"'s Placed by is worked out, and the C# export writes only one written in.");
+                }
+
+                if (block[i].Arguments.GetValueOrDefault("grounded") is not (null or Graphs.Literal { Value: BooleanValue { Boolean: false } }))
+                {
+                    s.Append(indent).AppendLine($"Joints.NotGrounded({StringLiteral(called)}, {Given(i, "grounded")});");
+                }
+
+                return $"({StringLiteral(called)}, null)";
+            }).ToList();
+            var ties = AssemblyShapes.Ties(_graph, block, _offs);
+            string Several(IEnumerable<string> items) => items.ToList() is { Count: > 0 } any ? $"[{string.Join(", ", any)}]" : "[]";
+            var places = Fresh("places", keep: true);
+            s.Append(indent).Append("var ").Append(places).AppendLine(" = Joints.Places(")
+             .Append(indent).Append("    ").Append(Several(parts)).AppendLine(",")
+             .Append(indent).Append("    ").Append(Several(ties.Where(t => t.Off is null).Select(t => $"({StringLiteral(t.Name)}, {on.IndexOf(t.Moves)}, {on.IndexOf(t.Against)}, {Use(block[t.At].Id)})"))).AppendLine(",")
+             .Append(indent).Append("    ").Append(Several(ties.Where(t => t.Off is not null).Select(t => $"({on.IndexOf(t.Moves)}, {on.IndexOf(t.Against)}, {StringLiteral(t.Off!)})"))).AppendLine(");");
+            for (var k = 0; k < on.Count; k++)
+            {
+                _heldAt[block[on[k]].Id] = $"{places}[{k}].Place";
+            }
+        }
+
+        // Where joints put each Part being written.
+        private readonly Dictionary<NodeId, string> _heldAt = [];
+
         private readonly IReadOnlyDictionary<NodeId, Value>? _results;
 
         // What each Part being written is called in its assembly, and the colour that gives it.
         private readonly Dictionary<NodeId, (string Name, string Colour)> _inAssembly = [];
 
         private bool? _billed;
+
+        // And, for one that places an assembly, the colours the shapes in that have here, where they aren't their own.
+        private readonly Dictionary<NodeId, IReadOnlyList<string>> _innerColours = [];
 
         // Whether two parts place one shape: the same node, or two that are written alike all the way up, which the graph gives one result.
         private bool PlacesTheSame(Node a, Node b) => Alike(a.Arguments.GetValueOrDefault("shape"), b.Arguments.GetValueOrDefault("shape"));
@@ -2174,7 +2370,7 @@ public static class CSharpExport
             TextValue t => StringLiteral(t.Text),
             ChoiceValue c => StringLiteral(c.Choice),
             BooleanValue b => b.Boolean ? "true" : "false",
-            _ => throw new ExportException(ExportException.Unwritten, $"A switch can't switch on {value.Summary}."),
+            _ => throw new ExportException(ExportException.Unwritten, $"A switch can't switch on {value.Worded}."),
         };
 
         private static string CaseKeyLiteral(string key) =>
@@ -2302,15 +2498,15 @@ public static class CSharpExport
             }
 
             // A frame of no part, or of two: refused as the node is.
-            if (AssemblyShapes.FrameProblem(_graph, operation, nodes[index]) is { } unheld)
+            if ((AssemblyShapes.FrameProblem(_graph, operation, nodes[index]) ?? AssemblyShapes.JointProblem(_graph, operation, nodes[index])) is { } unheld)
             {
-                throw new ExportException(unheld.Code, $"{where}: {unheld.Message}");
+                throw new ExportException(unheld.Code, $"{where}: {unheld.Carrying.Message}");
             }
 
             // A placement against a part made from the part placed: refused as the node is (Parameter.Apart).
             if (Graphs.Apart.Refusal(_graph, operation, arguments) is { } apart)
             {
-                throw new ExportException(apart.Code, $"{where}: {apart.Message}");
+                throw new ExportException(apart.Code, $"{where}: {apart.Carrying.Message}");
             }
 
             string Asked(string name)
@@ -2320,7 +2516,14 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, operation.Id == Flow.JointFrame, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, InPart = operation.Id == Flow.JointFrame ? AssemblyShapes.FramePart(_graph, nodes[index])?.Name : null, ZeroPicked = operation.Id == Flow.JointFrame ? AssemblyShapes.FrameZero(nodes[index]) : null, Length = _graph.Settings.Length, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, HeldAt = _heldAt.GetValueOrDefault(nodes[index].Id), InnerColours = _innerColours.GetValueOrDefault(nodes[index].Id), MayBeAssembly = operation.Id == Flow.Part && kinds.GetValueOrDefault("shape") == ValueKind.Any && MakesAssemblies, InPart = operation.Id == Flow.JointFrame ? AssemblyShapes.FramePart(_graph, nodes[index])?.Name : null, ZeroPicked = operation.Id == Flow.JointFrame ? AssemblyShapes.FrameZero(nodes[index]) : null, Length = _graph.Settings.Length, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+
+            // A frame on a part inside an assembly is in that assembly's place, which is what a joint moves.
+            if (operation.Id == Flow.JointFrame && AssemblyShapes.FramePart(_graph, nodes[index]) is { Inside.Count: > 0 } inside && nodes.ToList().FindIndex(n => n.Id == inside.Node) is >= 0 and var holds)
+            {
+                var whole = Shaped(Value(nodes[holds].Arguments["shape"], false, context, nodes, holds, where), where).Expression;
+                export = $"InnerParts.On({whole}, {export}, {string.Join(", ", inside.Inside.Select(StringLiteral))})";
+            }
 
             // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
             // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.
@@ -2582,15 +2785,16 @@ public static class CSharpExport
             }
 
             // A face where a plane goes is its frame, an edge or a round face where an axis goes its axis (D10), by the
-            // same rule as the graph's, written into the class (Planes.ExportedCode).
+            // same rule as the graph's, written into the class (Planes.ExportedCode). With no way said an axis is refused, as the
+            // graph refuses it: Axis of an edge and Axis of a face say one (KeptWays).
             var items = Items(value);
             return (value, (parameter.Kind, value.Shape.Kind) switch
             {
                 // Where the faces may be cut along as they are, the operation's own C# tells one flat face from the rest.
                 (ValueKind.Plane, ValueKind.Faces) when parameter.TakesFaces => (items, value.Shape),
                 (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({items})", new Shape(ValueKind.Plane)),
-                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items})", new Shape(ValueKind.Axis)),
-                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),
+                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items}, null)", new Shape(ValueKind.Axis)),
+                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items}, null)", new Shape(ValueKind.Axis)),
                 _ => (items, value.Shape),
             });
         }
@@ -2640,7 +2844,7 @@ public static class CSharpExport
                 return ($"(({TypeOf(ValueKind.Part)}){Wrapped(value.Expression)})", new Shape(ValueKind.Part));
             }
 
-            return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k is ValueKind.Sketch or ValueKind.Mesh or ValueKind.Surface)
+            return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k is ValueKind.Sketch or ValueKind.Mesh or ValueKind.Surface or ValueKind.Assembly)
                 ? ($"((ModelShape){Wrapped(value.Expression)})", value.Shape)
                 : value;
         }
@@ -2669,7 +2873,8 @@ public static class CSharpExport
         private static (string Code, string Said)? NoAssembly(Shape given, Parameter parameter) => given switch
         {
             { Kind: ValueKind.Placed } when !parameter.TakesPlaced => (Parameter.PlacedNotTaken, parameter.NoPlaced("a part of an assembly")),
-            { Kind: ValueKind.JointFrame } when !parameter.TakesPlaced => (Parameter.FrameNotTaken, parameter.NoFrame("a joint's frame")),
+            { Kind: ValueKind.Joint } when !parameter.TakesPlaced => (Parameter.JointNotTaken, parameter.NoJoint("a joint")),
+            { Kind: ValueKind.JointFrame } when !parameter.TakesPlaced && parameter.Kind != ValueKind.JointFrame => (Parameter.FrameNotTaken, parameter.NoFrame("a joint's frame")),
             { Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("an assembly")),
             { Kind: ValueKind.Group, Made.Shape.Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("a group with an assembly in it")),
             _ => null,
@@ -2827,6 +3032,7 @@ public static class CSharpExport
                                 null => ($"Refused.Throw<object>(\"swarf.no-property\", {StringLiteral($"There is nothing named \"{(step as NameStep)?.Name ?? step.ToString()}\" in the assembly.")})", Shape.Unknown),
                                 { Kind: ValueKind.Placed } => ($"Refused.Throw<ModelShape>(\"{Parameter.PlacedNotTaken}\", \"A part goes only in its assembly.\")", inside),
                                 { Kind: ValueKind.JointFrame } => ($"Refused.Throw<Frame3D>(\"{Parameter.FrameNotTaken}\", \"A joint's frame goes only in its part's assembly.\")", inside),
+                                { Kind: ValueKind.Joint } => ($"Refused.Throw<Placement>(\"{Parameter.JointNotTaken}\", \"A joint goes only in its parts' assembly.\")", inside),
                                 _ => throw new ExportException(ExportException.Unwritten, $"{where}: it takes a number written inside an assembly that a function gives ({step.ToString()!.TrimStart('.')}), which the exported code can't reach. Put the number before the assembly."),
                             };
                         }
@@ -2873,13 +3079,21 @@ public static class CSharpExport
                     var what = selector.Selects == Selects.Edges ? "edges" : "faces";
                     // Of a part, in a Joint frame: of the shape it places, as that is drawn (Parameter.OfPart).
                     var (drawn, drawnAt) = (selector.Of, index);
-                    if (nodes[index].Operation == Flow.JointFrame && selector.Of is NodeReference { Node: var held } && nodes.ToList().FindIndex(n => n.Id == held && n.Operation == Flow.Part) is >= 0 and var partAt &&
+                    IReadOnlyList<string> inside = [];
+                    if (nodes[index].Operation == Flow.JointFrame && AssemblyShapes.PartOf(selector.Of) is var (held, way) && nodes.ToList().FindIndex(n => n.Id == held && n.Operation == Flow.Part) is >= 0 and var partAt &&
                         nodes[partAt].Arguments.GetValueOrDefault("shape") is { } places)
                     {
-                        (drawn, drawnAt) = (places, partAt);
+                        (drawn, drawnAt, inside) = (places, partAt, way);
                     }
 
                     var of = Shaped(Value(drawn, false, context, nodes, drawnAt, where), where);
+                    if (inside.Count > 0)
+                    {
+                        // Of a part in the assembly it places: that one's shape, kept with the assembly.
+                        of = ($"InnerParts.Of({of.Expression}, {string.Join(", ", inside.Select(StringLiteral))})", new Shape(ValueKind.Part));
+                        drawn = AssemblyShapes.Through(_graph, (PathReference)selector.Of) is { } parts && parts.Count == inside.Count ? parts[^1].Arguments.GetValueOrDefault("shape") ?? drawn : drawn;
+                    }
+
                     if (selector.Steps is not { } steps)
                     {
                         throw new ExportException("swarf.missing-argument", $"{where}: no {what} are chosen yet: pick them, or choose a rule, before exporting.");
@@ -2938,7 +3152,16 @@ public static class CSharpExport
                     string Taken(Argument argument)
                     {
                         var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
-                        var written = Value(argument, false, context, nodes, index, where).Expression;
+                        var taken = Value(argument, false, context, nodes, index, where);
+                        var written = taken.Expression;
+                        // An edge or a face given for a step's axis is its axis: either way along it for ParallelTo, as parallel
+                        // has no way round; refused, as the graph refuses it, where the step goes along it.
+                        if (name is not ("take" or "faces" or "point" or "count" or "node") && taken.Shape.IsSelection && taken.Shape.Kind is ValueKind.Edges or ValueKind.Faces)
+                        {
+                            var either = steps.Steps.Any(step => step is ParallelStep p && ReferenceEquals(p.To, argument));
+                            written = $"{(taken.Shape.Kind == ValueKind.Edges ? "EdgeAxis" : "FaceAxis")}({Items(taken)}, {(either ? "KeptWays.Either" : "null")})";
+                        }
+
                         // A maker reached by a path (a list's item by its number) is the node it reaches, written in place,
                         // typed, as the graph judges it by that node.
                         if (name == "node" && argument is PathReference && Reached(argument) is { } item && _shapes.ContainsKey(item))
@@ -2979,7 +3202,7 @@ public static class CSharpExport
                     {
                         Remembered.Add((where, expect, null));
                         // The shape as written once for the selector: its own C#, cast to ModelShape where its kind isn't known.
-                        selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\")";
+                        selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\"{(AxisSources.Has(_graph, selector) ? ", axis: true" : "")})";
                     }
                     else if (!inBlock)
                     {
@@ -3002,7 +3225,7 @@ public static class CSharpExport
 
                 case Missing m:
                     // What it used was deleted (D2): there is nothing to write, and a default would be a guess.
-                    throw new ExportException("swarf.missing-input", $"{where}: {m.Deleted} {m.Gone}, and nothing was given in its place (it was {m.Was}).");
+                    throw new ExportException("swarf.missing-input", $"{where}: {m.Deleted} {m.Gone}, and nothing was given in its place (it was {InWords.AsTyped(m.Was)}).");
                 default:
                     throw new ExportException(ExportException.Unwritten, $"{where}: an argument of an unknown kind.");
             }
@@ -3043,7 +3266,7 @@ public static class CSharpExport
     private static string Default(FunctionInput input, string function) =>
         input.Default is Literal l ? Literal(l, function)
         : input.DefaultValue is { } value and not ErrorValue ? Literal(value, function)
-        : throw new ExportException(ExportException.Unwritten, $"{function}: the default of the input \"{input.Name}\" can't be worked out{(input.DefaultValue is ErrorValue e ? $": {e.Message}" : ".")}");
+        : throw new ExportException(ExportException.Unwritten, $"{function}: the default of the input \"{input.Name}\" can't be worked out{(input.DefaultValue is ErrorValue e ? $": {e.Carrying.Message}" : ".")}");
 
     // A literal argument: a number always in millimetres or degrees, as Kerf takes it (D8 of docs/format-4.md), with what
     // the maker typed in a comment where that was another unit, so the C# can be read against the graph: 25.4 /* 1 in */.
@@ -3098,6 +3321,8 @@ public static class CSharpExport
         // Its CSV.
         ValueKind.Bill => "string",
         ValueKind.JointFrame => "Frame3D",
+        // Where it puts the one part in the other's shape.
+        ValueKind.Joint => "Placement",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };

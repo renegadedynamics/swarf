@@ -195,10 +195,10 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.None,
         Evaluate = i => i.Number("tube") * 2 >= i.Number("diameter")
-            ? new ErrorValue("swarf.wrong-argument", $"A tube {NumberValue.Format(i.Number("tube"))} mm across is too thick for a ring " +
-                                                     $"{NumberValue.Format(i.Number("diameter"))} mm across: it would fill the hole in the middle.")
+            ? new ErrorValue("swarf.wrong-argument", $"A tube {InWords.Figure(i.Number("tube"), NumberValue.Format(i.Number("tube")), 4)} mm across is too thick for a ring " +
+                                                     $"{InWords.Figure(i.Number("diameter"), NumberValue.Format(i.Number("diameter")), 4)} mm across: it would fill the hole in the middle.")
             {
-                Try = $"Make the outside diameter more than twice the tube's ({NumberValue.Format(i.Number("tube") * 2)} mm), or the tube thinner. " +
+                Try = $"Make the outside diameter more than twice the tube's ({InWords.Figure(i.Number("tube") * 2, NumberValue.Format(i.Number("tube") * 2), 4)} mm), or the tube thinner. " +
                       "For a ring with no hole, a Sphere or a Cylinder with rounded edges may be what you want.",
             }
             // Kerf's radii: to the middle of the tube, and the tube's own.

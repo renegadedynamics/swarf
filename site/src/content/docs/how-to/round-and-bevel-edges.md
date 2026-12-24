@@ -59,6 +59,9 @@ That's the box's top edges with a 50 mm radius: the box is only 10 mm tall, so 1
 After the 3 mm fillet, a 20 mm chamfer says the most that fits is 3, the radius of the rounded corners. Use the number
 the error gives, or less.
 
+A pin or a small boss standing where the round goes is taken away with it. Swarf warns, and marks where it stood: make the round
+smaller, or add the pin after the fillet.
+
 Nodes that use a failed node show "Not run", naming the node that failed, until you fix it.
 
 ## Other errors

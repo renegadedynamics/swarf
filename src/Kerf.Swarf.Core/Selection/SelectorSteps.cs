@@ -23,10 +23,15 @@ public enum Selects
 }
 
 /// <summary>A selection error: steps that can't be read, or a number past the solid's last edge or face.</summary>
-public sealed class SelectorException(string message) : Exception(message)
+public sealed class SelectorException(string message) : Exception(Values.InWords.Plain(message))
 {
+    private readonly string? _try;
+
     /// <summary>What to do about it, in Swarf's words (D17).</summary>
-    public string? Try { get; init; }
+    public string? Try { get => Values.InWords.Plain(_try); init => _try = value; }
+
+    /// <summary>The message and what to try as given, each length in them carried as a value (<see cref="Values.InWords"/>).</summary>
+    public (string Message, string? Try) Carrying => (message, _try);
 
     /// <summary>Kerf's own words, where Kerf refused the steps: kept as the error's detail, never its message.</summary>
     public string? Detail { get; init; }

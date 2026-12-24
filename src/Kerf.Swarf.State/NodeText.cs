@@ -152,6 +152,11 @@ public static class NodeText
             return $"{op.DisplayName}: {PartText(graph, registry, node)}";
         }
 
+        if (op.Id == Flow.Joint && !nameBefore)
+        {
+            return $"{op.DisplayName}: {JointText(graph, registry, node)}";
+        }
+
         if (op.Id is Flow.Group or Flow.List)
         {
             // A structure reads as what is in it: its nodes are shown beneath it.
@@ -368,7 +373,10 @@ public static class NodeText
             return AssemblyValue.Count(parts); // off itself, which its row shows: its parts aren't why
         }
 
-        var count = AssemblyValue.Count(parts - off) + (off == 0 ? "" : $", {off} suppressed");
+        var joints = nodes.Count(n => n.Operation == Flow.Joint && !offs.ContainsKey(n.Id));
+        // A part that places an assembly is one of these, and said to be, as the view and a file have every shape in it (C36).
+        var inside = nodes.Count(n => n.Operation == Flow.Part && !offs.ContainsKey(n.Id) && AssemblyShapes.Inner(graph, n) is not null);
+        var count = AssemblyValue.Count(parts - off) + (inside == 0 ? "" : inside == 1 ? ", 1 of them an assembly" : $", {inside} of them assemblies") + (off == 0 ? "" : $", {off} suppressed") + (joints == 0 ? "" : joints == 1 ? ", 1 joint" : $", {joints} joints");
         return AssemblyShapes.Grounded(node, offs.ContainsKey) switch
         {
             { Name: { } name, Why: null } => $"{count} · {name} grounded",
@@ -382,6 +390,18 @@ public static class NodeText
     {
         string Said(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, node.Id, a, registry.Find(Flow.Part)!.Parameter(name)) : "";
         bool Default(string name) => !node.Arguments.TryGetValue(name, out var a) || registry.Find(Flow.Part)!.Parameter(name)!.IsDefault(Plain(a));
+        // What its joints place has an Offset and an Angle that are kept, and mean nothing: never read as where it is.
+        if (AssemblyShapes.ByJoints(node))
+        {
+            return $"{(node.Arguments.ContainsKey("shape") ? Said("shape") : "no shape yet")} · {PlacedBy(graph, registry, node)}";
+        }
+
+        // Worked out from something else, which may say joints: whether its Offset is where it is isn't known here.
+        if (node.Arguments.GetValueOrDefault("placed-by") is not (null or Literal))
+        {
+            return $"{(node.Arguments.ContainsKey("shape") ? Said("shape") : "no shape yet")} · placed as {Said("placed-by")} says";
+        }
+
         var place = new List<string>();
         if (!Default("offset"))
         {
@@ -399,14 +419,47 @@ public static class NodeText
         ]);
     }
 
+    // The joints on a part placed by joints: "by hinge"; of several, all, as which of them holds it is only told by the whole tree.
+    private static string PlacedBy(Graph graph, Registry registry, Node part)
+    {
+        var block = graph.Find(part.Id)?.Nodes ?? [];
+        var at = block.ToList().FindIndex(n => n.Id == part.Id);
+        var on = AssemblyShapes.Ties(graph, block, Core.Graphs.HandingOn.Offs(graph, registry)).Where(t => t.Off is null && (t.Moves == at || t.Against == at)).Select(t => t.Name).ToList();
+        return on.Count == 0 ? "by joints, and none holds it" : on.Count == 1 ? $"by {on[0]}" : $"by joints: {AssemblyValue.Listed(on)}";
+    }
+
+    // A joint as it reads: "revolute, lid to base · angle 30°", "slider, drawer to case · along free, 0 to 200 mm".
+    private static string JointText(Graph graph, Registry registry, Node node)
+    {
+        var op = registry.Find(Flow.Joint)!;
+        string Said(string name) => Argument(graph, registry, node.Id, node.Arguments[name], op.Parameter(name));
+        string On(string input) => node.Arguments.GetValueOrDefault(input) is NodeReference { Node: var frame } && graph.Find(frame)?.Node is { } at && AssemblyShapes.FramePart(graph, at) is { } part ? part.Name : "nothing yet";
+        if (node.Arguments.GetValueOrDefault("type") is not (null or Literal))
+        {
+            return $"kind as {Said("type")} says, {On("move")} to {On("against")}";
+        }
+
+        var type = node.Arguments.GetValueOrDefault("type") is Literal { Value: ChoiceValue { Choice: var said } } ? said : Joints.Rigid;
+        var figures = BuiltIn.FiguresOf(type).Select(f => $"{f.Name.ToLowerInvariant()} {(node.Arguments.ContainsKey(f.Input) ? Said(f.Input) : "free")}");
+        return string.Join(" · ", new[] { $"{type}, {On("move")} to {On("against")}" }.Concat(figures));
+    }
+
     // A vector written in as three numbers, as the value it is, to compare with a default.
     private static Argument Plain(Argument argument) => argument is Call c && Literals.IsVector(c) && Literals.Value(c) is { } value ? new Literal(value) : argument;
+
+    // A place in a sketch: bare in millimetres, as a drawing has it, and in any other unit with it, so its figures are never
+    // taken for the drawing's.
+    private static string InSketch(VectorValue v, NumberUnit unit, bool rounded = false)
+    {
+        string N(double mm) => rounded ? Round(unit.FromValue(mm)) : NumberValue.Format(unit.FromValue(mm));
+        return $"({N(v.X)}, {N(v.Y)}){(unit == NumberUnit.Millimetre ? "" : unit.Written)}";
+    }
 
     // A sketch's geometry, constraint or dimension node as it reads: "Line: (0, 0) to (40, 0)", "Coincident: bottom.end,
     // right.start", "Length: bottom = width", "Length: right (driven)".
     private static string SketchPart(Graph graph, Registry registry, Node node, Operation op)
     {
-        static string P(Argument? a) => a is Literal { Value: VectorValue v } ? $"({NumberValue.Format(v.X)}, {NumberValue.Format(v.Y)})" : "?";
+        string P(Argument? a) => a is Literal { Value: VectorValue v } ? InSketch(v, graph.Settings.Length) : "?";
         string A(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, node.Id, a) : "?";
         var kind = Core.Sketching.SketchNodes.KindOf(op.Id);
         var construction = node.Arguments.GetValueOrDefault("construction") is Literal { Value: BooleanValue { Boolean: true } } ? ", construction" : "";
@@ -456,7 +509,7 @@ public static class NodeText
             ("circle", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r => $"radius {L(r.Number)}",
             ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("angle") is NumberValue w =>
                 $"radius {L(r.Number)}, {Round(w.Number)}°",
-            ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => $"({Round(unit.FromValue(v.X))}, {Round(unit.FromValue(v.Y))})",
+            ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => InSketch(v, unit, rounded: true),
             ("ellipse", GroupValue o) when o.Named.GetValueOrDefault("major_radius") is NumberValue a && o.Named.GetValueOrDefault("minor_radius") is NumberValue b =>
                 $"radii {L(a.Number)} and {L(b.Number)}",
             ("spline", GroupValue o) => $"{o.Named.Count(p => p.Value is VectorValue)} control points",
@@ -594,7 +647,8 @@ public static class NodeText
         Literal l => l.Value.Summary,
         Call c when Expressions.Is(c) || Literals.IsVector(c) => Expressions.Write(graph, from, c),
         // A plane moved along its normal, as the tools write it (D19): XY + 5 mm.
-        Call { Operation: PlaneArguments.Offset or PlaneArguments.AxisThrough } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
+        // An axis taken from an edge or a face likewise, and which way it points.
+        Call { Operation: PlaneArguments.Offset or PlaneArguments.AxisThrough or BuiltIn.AxisOfEdgeId or BuiltIn.AxisOfFaceId } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
         // A selector in the tools' text, as they read it back (D19), for every input that takes one: edges and faces, and
         // the face or edge a plane or an axis is taken from.
         Selector s when nameBefore => Selectors.Written(graph, from, s),

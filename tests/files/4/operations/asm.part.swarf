@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -53,6 +53,9 @@
               "arguments": {
                 "shape": {
                   "node": "7q9igxdwku"
+                },
+                "placed-by": {
+                  "choice": "offset"
                 },
                 "offset": {
                   "call": "value.vector",

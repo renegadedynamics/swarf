@@ -70,11 +70,11 @@ public sealed class SelectorTests
     }
 
     private static string File(string nodes) =>
-        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, {{nodes}} ] }""";
+        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, {{nodes}} ]{{(nodes.Contains("\"shape\": 1", StringComparison.Ordinal) ? """, "shapes": [ { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ], "marks": [] } ]""" : "")}} }""";
 
     private static string Fillet(string edges) => $$"""{ "id": "b", "operation": "op.fillet", "arguments": { "edges": {{edges}} } }""";
 
-    private const string Expect = """{ "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] }""";
+    private const string Expect = """{ "count": 1, "types": [ "line" ], "shape": 1, "others": [], "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] }""";
 
     public static TheoryData<string, string> Refused => new()
     {
@@ -149,10 +149,9 @@ public sealed class SelectorTests
         },
         // A selector selects of a reference, never of a value written in; and what it remembers is whole.
         { Fillet("""{ "select": "edges", "of": { "number": 1 }, "steps": [], "expect": "unset" }"""), "the selector's shape: a selector selects of another node's result, by reference" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 0, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [] } }"""), "its count must be 1 or more" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "Line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] } }"""), "its types are geometry types (" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0 ], "size": [ 30, 20, 10 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] } }"""), "\"centre\" is three numbers, [x, y, z]." },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ], "frame": [ 1, 0, 0 ] } }"""), "\"frame\" must be an object, with the frame's x and normal." },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 0, "types": [ "line" ], "shape": 1, "others": [], "elements": [] } }"""), "its count must be 1 or more" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "Line" ], "shape": 1, "others": [], "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] } }"""), "its types are geometry types (" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": 1, "others": [], "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ], "frame": [ 1, 0, 0 ] } }"""), "\"frame\" must be an object, with the frame's x and normal." },
         // The one form: an inline call of a selector node's operation, as earlier drafts wrote one, is refused.
         {
             Fillet("""{ "call": "select.edges", "arguments": { "select": { "select": "edges", "of": { "node": "a" }, "steps": [], "expect": "unset" } } }"""),
@@ -540,12 +539,12 @@ public sealed class SelectorTests
         var code = CSharpExport.Export(Linked(box, inline, top, shell, sides, draft, chamfer));
 
         // Each selection here remembers nothing, so it warns as it runs, as Swarf does (C9): Kerf's call, as before, inside that.
-        Assert.Contains("Part rounded = Warned.Kept(Fillet(plate, Instance.NothingRemembered(plate.Edges().ParallelTo(Axis3D.ZAxis), \"edges\"), 2.0)).Value;", code);
+        Assert.Contains("Part rounded = Losses.Fillet(plate, Instance.NothingRemembered(plate.Edges().ParallelTo(Axis3D.ZAxis), \"edges\"), 2.0);", code);
         Assert.Contains("ShapeList<Face> top = Instance.NothingRemembered(rounded.Faces().GroupBy(Axis3D.ZAxis).Last(), \"faces\");", code);
         Assert.Contains("Part hollow = Warned.Kept(Offset(rounded, -1.0, new ModelOffsetOptions { Openings = [.. top] })).Value;", code);
         Assert.Contains("ShapeList<Face> sides = Instance.NothingRemembered(hollow.Faces().Where((_, i) => i is 1 or 2).ToShapeList(), \"faces\");", code);
         Assert.Contains("Part drafted = Checks.Draft(hollow, sides, Frame3D.XY, 2.0);", code);
-        Assert.Contains("Part eased = Warned.Kept(Chamfer(drafted, Instance.NothingRemembered(drafted.Edges().GroupBy(Axis3D.ZAxis).First(), \"edges\"), 0.5)).Value;", code);
+        Assert.Contains("Part eased = Losses.Chamfer(drafted, Instance.NothingRemembered(drafted.Edges().GroupBy(Axis3D.ZAxis).First(), \"edges\"), 0.5);", code);
         Assert.DoesNotContain("Items", code, StringComparison.Ordinal); // nothing needed carrying
     }
 
@@ -655,14 +654,14 @@ public sealed class SelectorTests
     {
         var code = CSharpExport.Export(Carrying("into a function"));
         Assert.Contains("public static Part Round((ModelShape Of, ShapeList<Edge> Items) edges, double radius)", code);
-        Assert.Contains("Warned.Kept(Fillet((Part)edges.Of, edges.Items, Checks.Number(radius, \"Radius\", moreThan: 0, unit: \" mm\"))).Value", code);
+        Assert.Contains("Losses.Fillet((Part)edges.Of, edges.Items, Checks.Number(radius, \"Radius\", moreThan: 0, unit: \" mm\"))", code);
         Assert.Contains("Round(((ModelShape)plate, Instance.NothingRemembered(plate.Edges().GroupBy(Axis3D.ZAxis).Last(), \"edges\")), 2.0)", code);
 
         var returned = CSharpExport.Export(Carrying("out of a function"));
         Assert.Contains("public static (ModelShape Of, ShapeList<Edge> Items) Tops(Part shape)", returned);
         // Tops' body selects, so its call runs as its own instance (C14), where that selection is checked.
         Assert.Matches(@"\(ModelShape Of, ShapeList<Edge> Items\) chosen = Instance\.Call\(""\w+"", ""chosen"", \(\) => Tops\(plate\)\);", returned);
-        Assert.Contains("Warned.Kept(Fillet((Part)chosen.Of, chosen.Items, 2.0)).Value", returned);
+        Assert.Contains("Losses.Fillet((Part)chosen.Of, chosen.Items, 2.0)", returned);
     }
 
     [Fact]

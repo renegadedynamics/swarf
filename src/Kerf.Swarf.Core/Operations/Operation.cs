@@ -305,17 +305,20 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public bool RefusesAssemblies { get; init; }
 
     /// <summary>Whether an assembly may be given for it, on its own or in a list or a group: only where it asks for one (a
-    /// Bill of materials), or takes any value, to keep it, count it or pass it on. Never by default, so an operation written later refuses one until it is made to work with it.</summary>
-    public bool TakesAssembly => Kind == ValueKind.Assembly || (Kind == ValueKind.Any || KeepsItems) && !RefusesAssemblies;
+    /// Bill of materials), takes any value, to keep it, count it or pass it on, or says it does (a Part's Shape). Never by default, so an operation written later refuses one until it is made to work with it.</summary>
+    public bool TakesAssembly => Kind == ValueKind.Assembly || (Kind == ValueKind.Any || KeepsItems || AlsoAccepts.Contains(ValueKind.Assembly)) && !RefusesAssemblies;
 
     /// <summary>Whether one placed part may be given for it: only where what is asked is whether it failed (Is error).</summary>
     public bool TakesPlaced => Kind == ValueKind.Any && AcceptsErrors && Name != Flow.From;
 
     /// <summary>The errors of an assembly, and of one of its placed parts, given to an input that doesn't take one.</summary>
-    public const string AssemblyNotTaken = "swarf.assembly-not-taken", PlacedNotTaken = "swarf.placed-not-taken", FrameNotTaken = "swarf.frame-not-taken";
+    public const string AssemblyNotTaken = "swarf.assembly-not-taken", PlacedNotTaken = "swarf.placed-not-taken", FrameNotTaken = "swarf.frame-not-taken", JointNotTaken = "swarf.joint-not-taken";
 
     /// <summary>What to do with a joint's frame that an input refuses.</summary>
     public const string InsteadOfFrame = "Use a plane, a point or an axis made on the shape the part places.";
+
+    /// <summary>What to do with a joint that an input refuses.</summary>
+    public const string InsteadOfJoint = "Use the number its value is taken from, or a frame on one of its parts.";
 
     /// <summary>What to do with an assembly that an input refuses.</summary>
     public const string InsteadOfAssembly = "Use the shape one of its parts places, or do this to the shapes before the assembly.";
@@ -332,6 +335,16 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
             GroupValue => $"a group with {what} in it",
             _ => what,
         };
+
+        if (value is JointFrameValue && Kind == ValueKind.JointFrame)
+        {
+            return null;
+        }
+
+        if (!TakesPlaced && value is JointValue)
+        {
+            return new ErrorValue(JointNotTaken, NoJoint(source == "" ? "a joint" : $"{source}, a joint")) { Try = InsteadOfJoint };
+        }
 
         if (!TakesPlaced && value is JointFrameValue)
         {
@@ -359,6 +372,8 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     internal string NoPlaced(string given) => $"{DisplayName} can't take {given}: a part is a shape in its place there, and goes only in its assembly.";
 
     internal string NoFrame(string given) => $"{DisplayName} can't take {given}: it is a place on a part, wherever the part is put, and goes only in that part's assembly.";
+
+    internal string NoJoint(string given) => $"{DisplayName} can't take {given}: it says where one part goes against another, and goes only in their assembly.";
 
     private static string InsteadOfPlaced(Value value) => value is PlacedValue { From: { } from } ? $"Use the shape it places, {from}." : "Use the shape it places.";
 
@@ -443,6 +458,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.Placed => "a part of an assembly",
         ValueKind.Bill => "a bill of materials",
         ValueKind.JointFrame => "a joint's frame",
+        ValueKind.Joint => "a joint",
         _ => "a " + kind.ToString().ToLowerInvariant(),
     };
 
@@ -819,11 +835,21 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
     /// <summary>For a Joint frame whose zero is from an edge or a face, by which rule that is picked (<see cref="Graphs.AssemblyShapes.FrameZero"/>).</summary>
     public string? ZeroPicked { get; init; }
 
+    /// <summary>For a Part of an assembly that joints place, where they put it, as C#.</summary>
+    public string? HeldAt { get; init; }
+
     /// <summary>For a Part of an assembly, what it is called there, and the colour the assembly gives it (<c>#rrggbb</c>) where it has none of its own.</summary>
     public (string Name, string Colour)? InAssembly { get; init; }
 
     /// <summary>The document's unit of length, which a bill of materials writes its figures in.</summary>
     public NumberUnit Length { get; init; } = NumberUnit.Millimetre;
+
+    /// <summary>For a Part that places another assembly, the colours its shapes have in the assembly it goes in, in order, where they aren't those they
+    /// have in their own: one shape has one colour in all of it (C36). Null where they are, or it isn't known.</summary>
+    public IReadOnlyList<string>? InnerColours { get; init; }
+
+    /// <summary>For a Part whose shape only the running code can tell from an assembly.</summary>
+    public bool MayBeAssembly { get; init; }
 
     /// <summary>Whether the solid an input's selection is of is known, as C# (<see cref="Of"/>).</summary>
     public bool HasShape(string name) => shapes?.ContainsKey(name) == true;

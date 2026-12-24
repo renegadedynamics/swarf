@@ -89,13 +89,13 @@ public sealed class AssemblyExportTests
     [Fact]
     public async Task Every_name_in_a_STEP_is_one_things_only_a_parts_bodies_too()
     {
-        // A part of two solids, whose bodies are named after it, and others called as those bodies are, before it and after.
+        // A part of two solids, whose bodies are named after it, and others called as those bodies are but for capitals, before it and after. (Two parts can't be: C36.)
         var other = Assembled.Box("other", 5, 5, 5);
         foreach (var first in new[] { false, true })
         {
-            var (twins, clash) = (Assembled.Part("pair", Pair), Assembled.Part("pair, body 1 of 2", Tray, Assembled.At(0, 90, 0)));
+            var (twins, clash) = (Assembled.Part("pair", Pair), Assembled.Part("PAIR, body 1 of 2", Tray, Assembled.At(0, 90, 0)));
             var s = await Assembled.Evaluated(Graph.Of(Tray, other, Pin, Second, Away, Pair, Assembled.Assembly("box",
-                [.. first ? new[] { clash, twins } : [twins, clash], Assembled.Part("PAIR", other, Assembled.At(0, 0, 90))])));
+                [.. first ? new[] { clash, twins } : [twins, clash], Assembled.Part("other", other, Assembled.At(0, 0, 90))])));
             var file = Write(s, ShapeFormat.Step);
             var back = Read(file);
             var names = back.Children.SelectMany(c => c is Assembly { Children: { Count: > 0 } inside } ? [c.Label, .. inside.Select(i => i.Label)] : new[] { c.Label }).ToList();

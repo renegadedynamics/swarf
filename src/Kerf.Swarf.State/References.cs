@@ -16,6 +16,12 @@ public static class References
     /// (into a value no node stands behind). Null for an argument that isn't a reference.</summary>
     public static (NodeId Target, IReadOnlyList<PathStep> Left)? Resolve(Graph graph, Argument argument) => HandingOn.Resolve(graph, argument);
 
+    /// <summary>The node whose shape a path means whole, where one node makes it: what <see cref="Resolve"/> reaches with nothing left, or the part inside the
+    /// assembly another part places ("left hinge.pin", C36), which that doesn't go into, as a reference moved with a part is still by that part.</summary>
+    public static NodeId? Whole(Graph graph, PathReference path) =>
+        Resolve(graph, path) is { Left.Count: 0 } reached ? reached.Target
+        : AssemblyShapes.Through(graph, path) is { Count: > 0 } through && through.Count == path.Steps.Count ? through[^1].Id : null;
+
     /// <summary>
     /// How a node writes a reference to a target from where it is: plainly if it can see the target, else as a path
     /// from the nearest group or list holding it that it can see. Null if there's no way: the target is inside an if, a
@@ -299,10 +305,13 @@ public static class References
         var current = path.Root is NodeReference r ? graph.Find(r.Node)?.Node : null;
         for (var k = 0; k < path.Steps.Count && current is not null; k++)
         {
+            // Through a part into the assembly it places, by that one's names (C36).
+            current = AssemblyShapes.Inner(graph, current) ?? current;
             Node? next = (current.Operation, path.Steps[k]) switch
             {
                 // A group's value is its named nodes, and a sketch's parts its named geometry and dimensions.
-                (Flow.Group or Flow.Sketch or Flow.Assembly, NameStep p) => current.Block(Core.Sketching.SketchNodes.Nodes)?.Nodes.FirstOrDefault(n => n.Name == p.Name),
+                (Flow.Assembly, NameStep p) => AssemblyShapes.Step(current, p.Name).Node,
+                (Flow.Group or Flow.Sketch, NameStep p) => current.Block(Core.Sketching.SketchNodes.Nodes)?.Nodes.FirstOrDefault(n => n.Name == p.Name),
                 (Flow.List, IndexStep i) when current.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
                 // A pattern's copy by its number is the pattern still (C20); a name after it, or after an offset, is what it
                 // copies by that name, so a rename of what it copies rewrites the step.

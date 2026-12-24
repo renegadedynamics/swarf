@@ -561,6 +561,18 @@ public sealed class FileCompatibilityTests
                 s = s with { Picked = new HashSet<ElementRef> { new(s.Selected!.Value.Value, ElementKind.Face, 0) } };
             }
 
+            if (op.Id == Flow.Joint)
+            {
+                // Between the first faces of two parts of one box, the second moved clear of the first.
+                s = Commands.AddNode(Commands.AddNode(Commands.AddNode(s, registry, "part.box"), registry, Flow.Assembly), registry, Flow.Part);
+                var (fixedPart, box) = (s.Selected!.Value, s.Graph.Nodes[^1].Id);
+                s = Commands.AddNode(Commands.Select(s, box), registry, Flow.Part);
+                var moves = s.Selected!.Value;
+                s = Commands.SetArgument(s, moves, "offset", Literals.Vector(100, 0, 0));
+                s = Commands.Select(Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken), evaluating: false), box);
+                s = s with { Picked = new PickList([new(moves.Value, ElementKind.Face, 0), new(fixedPart.Value, ElementKind.Face, 0)]) };
+            }
+
             s = Commands.AddNode(s, registry, op.Id);
             Assert.True(s.Refusal is null, $"{op.Id}: {s.Refusal}"); // a refused add would keep a file without it
             await Save(folder, held, Path.Combine("operations", op.Id), s.Graph);
@@ -1321,7 +1333,7 @@ public sealed class FileCompatibilityTests
             var leant = N("op.rotate", ("shape", Ref(leaning)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
             var sketch = Circle();
             yield return ("extrude-slanted", Graph.Of(leaning, leant, sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("direction", Choice("slanted")),
-                ("along", Sel.Edges(Ref(leant), ".Near(5.866, 1, 8.16)")))));
+                ("along", Sel.Pointing(Sel.Edges(Ref(leant), ".Near(5.866, 1, 8.16)"), "plus-z")))));
         }
 
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
@@ -1433,7 +1445,7 @@ public sealed class FileCompatibilityTests
             var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(at)));
             var pin = Pin(25, 0, 4, out var box);
             yield return ("pattern-round-a-bores-axis", Graph.Of(plate, bore, at, drilled, box, pin,
-                N("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(4)), ("axis", Faces(drilled, ".Where(GeomType.Cylinder)")),
+                N("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(4)), ("axis", Sel.Pointing(Faces(drilled, ".Where(GeomType.Cylinder)"), "plus-z")),
                     ("result", Choice("join")), ("target", Ref(drilled)))));
         }
 
@@ -1612,6 +1624,12 @@ public sealed class FileCompatibilityTests
             yield return ("loft-along-rails", Graph.Of(square, tower, bow, side, through, N("op.loft", ("sections", Ref(through)), ("follow", Choice("rails")),
                 ("rails", new ArgumentList([Ref(bow), Ref(side)])))));
 
+            // To a point by a rail from the middle of a side, which Kerf left out until 0.13.0 (its draft 4 file was a problem until then).
+            bow = Curve((10, 0, 0), (8, 0, 15), (0, 0, 30));
+            through = Through(At(square, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(30))));
+            yield return ("loft-to-a-point-by-a-rail", Graph.Of(square, bow, through, N("op.loft", ("sections", Ref(through)), ("follow", Choice("rails")),
+                ("rails", new ArgumentList([Ref(bow)])))));
+
             disc = Round(12);
             var bend = Core.Sketching.SketchNodes.Create("arc r (40, 0) (40, 40) (0, 0)\nfix r");
             var path = N("sketch.place", ("sketch", Ref(bend)), ("plane", new Literal(PlaneValue.Named("XZ")!)));
@@ -1641,7 +1659,7 @@ public sealed class FileCompatibilityTests
             // A row up a face's normal, first to last 20 mm; and one along a slanted direction, an Axis along a direction.
             var block = N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
             yield return ("pattern-along-a-faces-normal-first-to-last", Graph.Of(block, N("op.pattern-line", ("shape", Ref(block)), ("count", Plain(3)),
-                ("direction", Faces(block, ".GroupBy(Axis.Z).Last()")), ("spacing", Mm(20)), ("spacing-is", Choice("whole")))));
+                ("direction", Sel.Pointing(Faces(block, ".GroupBy(Axis.Z).Last()"), "plus-z")), ("spacing", Mm(20)), ("spacing-is", Choice("whole")))));
             var pin = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));
             var along = N("axis.along", ("point", By(0, 0, 0)), ("direction", By(3, 4, 0)));
             yield return ("pattern-along-an-axis-along-a-direction", Graph.Of(pin, along, N("op.pattern-line", ("shape", Ref(pin)), ("count", Plain(4)),
@@ -1711,7 +1729,7 @@ public sealed class FileCompatibilityTests
             var peg = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)));
             var far = N("op.move", ("shape", Ref(peg)), ("by", By(100, 0, 0)));
             yield return ("place-a-peg-in-a-hole", Graph.Of(plate, drill, at, holed, peg, far, Place(PlacedFaces(far, ".Where(GeomType.Cylinder)"), PlacedFaces(holed, ".Where(GeomType.Cylinder)"),
-                ("how", Choice("axes")), ("along", Mm(-10)))));
+                ("how", Choice("axes")), ("along", Mm(-10)), (BuiltIn.PlaceFacePoints, Choice("plus-z")), (BuiltIn.PlaceAgainstPoints, Choice("plus-z")))));
 
             // A lid placed in its List's place, as Put lid on box leaves it: the lid as drawn before the List.
             var listed = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
@@ -2443,7 +2461,7 @@ public sealed class FileCompatibilityTests
                 through = Through(At(named, 0), At(plain, 20));
                 yield return ("loft-with-a-name-missing", Graph.Of(named, plain, through, N("op.loft", ("sections", Ref(through)), ("joins", new Literal(new ChoiceValue("named"))))));
 
-                // What a loft follows (step 12b): a rail off its section, one Kerf leaves out, sections askew to a centreline, and a
+                // What a loft follows (step 12b): a rail off its section, sections askew to a centreline, and a
                 // ring of two.
                 sheet = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
                 through = Through(At(sheet, 0), At(sheet, 30));
@@ -2452,9 +2470,6 @@ public sealed class FileCompatibilityTests
                 static Node Railed(Node through, Node rail) => N("op.loft", ("sections", Ref(through)), ("follow", new Literal(new ChoiceValue("rails"))), ("rails", new ArgumentList([Ref(rail)])));
                 var rail = Curve((10.01, 0, 0), (14, 0, 15), (10, 0, 30));
                 yield return ("loft-off-its-rail", Graph.Of(sheet, rail, through, Railed(through, rail)));
-                rail = Curve((10, 0, 0), (8, 0, 15), (0, 0, 30));
-                var pointed = Through(At(sheet, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(30))));
-                yield return ("loft-to-a-point-by-a-rail-off-its-corners", Graph.Of(sheet, rail, pointed, Railed(pointed, rail)));
                 var slanted = N("curve.line", ("start", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)), ("end", Kerf.Swarf.Core.Operations.Literals.Vector(10, 0, 30)));
                 yield return ("loft-askew-to-its-centreline", Graph.Of(sheet, slanted, through, N("op.loft", ("sections", Ref(through)),
                     ("follow", new Literal(new ChoiceValue("centreline"))), ("centreline", Ref(slanted)))));

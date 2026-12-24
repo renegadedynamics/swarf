@@ -105,7 +105,7 @@ public sealed class KerfFaultTests
         Assert.Equal("fillet.failed", kerf.Code);
         Assert.StartsWith(own + " While trying a larger size", kerf.Detail, StringComparison.Ordinal);
         Assert.EndsWith(fault.Message, kerf.Detail, StringComparison.Ordinal);
-        Assert.Equal("a corner at (0, 0, 0)", Assert.Single(kerf.Where).Description);
+        Assert.Equal("a corner at (0, 0, 0) mm", Assert.Single(kerf.Where).Description);
     }
 
     [Fact]
@@ -441,8 +441,8 @@ public sealed class KerfFaultTests
 
         // A row's step found in doubt: one that clears, not the least.
         var row = new Checks.Overlapping("They overlap.", new Checks.Clearing(10, true, (_, _) => true) { InDoubt = true }, [(1, 2)]);
-        Assert.Equal("A Spacing of 10 mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too).", BuiltIn.RowApart(row, 5, 4, false));
-        Assert.Equal("The least Spacing that stands them apart is 10 mm.", BuiltIn.RowApart(row with { Clear = row.Clear! with { InDoubt = false } }, 5, 4, false));
+        Assert.Equal("A Spacing of 10 mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too).", Values.InWords.Plain(BuiltIn.RowApart(row, 5, 4, false)));
+        Assert.Equal("The least Spacing that stands them apart is 10 mm.", Values.InWords.Plain(BuiltIn.RowApart(row with { Clear = row.Clear! with { InDoubt = false } }, 5, 4, false)));
     }
 
     // ----- A thread's and a nut trap's cuts, and a thread's chamfer

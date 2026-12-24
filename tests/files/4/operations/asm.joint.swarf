@@ -1,0 +1,343 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "vgbrj6t3qy",
+      "name": "box1",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "m2v5nuy5vt",
+      "operation": "asm.assembly",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "z6n7xtghem",
+              "operation": "asm.part",
+              "arguments": {
+                "shape": {
+                  "node": "vgbrj6t3qy"
+                },
+                "placed-by": {
+                  "choice": "offset"
+                },
+                "offset": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 0,
+                      "unit": "mm"
+                    }
+                  }
+                },
+                "axis": {
+                  "axis": "Z"
+                },
+                "angle": {
+                  "number": 0,
+                  "unit": "deg"
+                },
+                "grounded": {
+                  "boolean": false
+                },
+                "colour": {
+                  "choice": "automatic"
+                }
+              }
+            },
+            {
+              "id": "3yuajt8sn8",
+              "name": "frame2",
+              "operation": "asm.frame",
+              "arguments": {
+                "pick": {
+                  "select": "faces",
+                  "of": {
+                    "node": "z6n7xtghem"
+                  },
+                  "steps": [
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "number": 0
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "plane"
+                    ],
+                    "shape": 1,
+                    "elements": [
+                      {"type": "plane", "at": [-5, 0, 5], "size": [0, 10, 10], "measure": 100, "facing": [[-1, 0, 0]]}
+                    ],
+                    "others": [],
+                    "frame": {
+                      "x": [
+                        0,
+                        -1,
+                        0
+                      ],
+                      "normal": [
+                        -1,
+                        0,
+                        0
+                      ]
+                    }
+                  }
+                },
+                "points": {
+                  "choice": "out"
+                },
+                "zero": {
+                  "choice": "y"
+                }
+              },
+              "taken": {
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "frame"
+                  ],
+                  "part-frame": {
+                    "origin": [-5, 0, 5],
+                    "x": [0, 1, 0],
+                    "z": [-1, 0, 0],
+                    "of": [10, 10, 0],
+                    "shape": {"centre": [0, 0, 5], "size": [10, 10, 10]},
+                    "how": [
+                      "out",
+                      "middle",
+                      "y"
+                    ],
+                    "marks": [
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, -5, 0], "size": 0, "look": [1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, -5, 10], "size": 0, "look": [1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, 5, 10], "size": 0, "look": [1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, 5, 0], "size": 0, "look": [1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, -5, 0], "size": 0, "look": [-1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, -5, 10], "size": 0, "look": [-1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, 5, 10], "size": 0, "look": [-1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, 5, 0], "size": 0, "look": [-1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "5e3j2rbshk",
+              "name": "box1",
+              "operation": "asm.part",
+              "arguments": {
+                "shape": {
+                  "node": "vgbrj6t3qy"
+                },
+                "placed-by": {
+                  "choice": "joints"
+                },
+                "offset": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 100,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 0,
+                      "unit": "mm"
+                    }
+                  }
+                },
+                "axis": {
+                  "axis": "Z"
+                },
+                "angle": {
+                  "number": 0,
+                  "unit": "deg"
+                },
+                "grounded": {
+                  "boolean": false
+                },
+                "colour": {
+                  "choice": "automatic"
+                }
+              }
+            },
+            {
+              "id": "iucncrepxw",
+              "name": "frame1",
+              "operation": "asm.frame",
+              "arguments": {
+                "pick": {
+                  "select": "faces",
+                  "of": {
+                    "node": "5e3j2rbshk"
+                  },
+                  "steps": [
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "number": 0
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "plane"
+                    ],
+                    "shape": 1,
+                    "elements": [
+                      {"type": "plane", "at": [-5, 0, 5], "size": [0, 10, 10], "measure": 100, "facing": [[-1, 0, 0]]}
+                    ],
+                    "others": [],
+                    "frame": {
+                      "x": [
+                        0,
+                        -1,
+                        0
+                      ],
+                      "normal": [
+                        -1,
+                        0,
+                        0
+                      ]
+                    }
+                  }
+                },
+                "points": {
+                  "choice": "out"
+                },
+                "zero": {
+                  "choice": "y"
+                }
+              },
+              "taken": {
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "frame"
+                  ],
+                  "part-frame": {
+                    "origin": [-5, 0, 5],
+                    "x": [0, 1, 0],
+                    "z": [-1, 0, 0],
+                    "of": [10, 10, 0],
+                    "shape": {"centre": [0, 0, 5], "size": [10, 10, 10]},
+                    "how": [
+                      "out",
+                      "middle",
+                      "y"
+                    ],
+                    "marks": [
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, -5, 0], "size": 0, "look": [1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, -5, 10], "size": 0, "look": [1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, 5, 10], "size": 0, "look": [1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, 5, 0], "size": 0, "look": [1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, -5, 0], "size": 0, "look": [-1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, -5, 10], "size": 0, "look": [-1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, 5, 10], "size": 0, "look": [-1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, 5, 0], "size": 0, "look": [-1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "rbp5zc4ctb",
+              "name": "fix",
+              "operation": "asm.joint",
+              "arguments": {
+                "type": {
+                  "choice": "rigid"
+                },
+                "move": {
+                  "node": "iucncrepxw"
+                },
+                "against": {
+                  "node": "3yuajt8sn8"
+                },
+                "ways": {
+                  "choice": "facing"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 5],
+      "size": [10, 10, 10],
+      "mean": [0, 0, 5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-5, -5, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-5, -5, 10], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-5, 5, 10], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-5, 5, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [5, -5, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [5, -5, 10], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [5, 5, 10], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [5, 5, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
+    }
+  ]
+}

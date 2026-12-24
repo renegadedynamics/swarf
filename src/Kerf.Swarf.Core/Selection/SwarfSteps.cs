@@ -36,7 +36,7 @@ public static class SwarfSteps
         {
             throw new SelectorException($"The step .{step} can't choose the nearest: Kerf couldn't tell whether the point is inside a solid, as it lies too near a curved face.")
             {
-                Try = "Move the step's point a little (0.01 mm will do), off the curved face.",
+                Try = Values.InWords.Fixed("Move the step's point a little (0.01 mm will do), off the curved face."),
                 Detail = e.Error.Message,
             };
         }
@@ -303,7 +303,7 @@ public static class SwarfSteps
         if (count < measured.Count && measured[count].Distance - measured[count - 1].Distance <= Meet)
         {
             throw new SelectorException($"The step .{step.Text} can't choose: {(count == 1 ? $"two {what}" : $"the {Nth(count)} and the {Nth(count + 1)} of the {what}")} " +
-                                        $"nearest the point are as near as each other, {NumberValue.Format(measured[count].Distance)} mm from it.")
+                                        $"nearest the point are as near as each other, {InWords.Figure(measured[count].Distance, NumberValue.Format(measured[count].Distance), 4)} mm from it.")
             {
                 Try = "Give a point nearer the one you mean, or keep more of them.",
             };
@@ -494,6 +494,7 @@ public static class SwarfSteps
                     var inside = node?.Blocks.SelectMany(b => b.Nodes).ToList();
                     node = step switch
                     {
+                        NameStep n when node is { Operation: Operations.Flow.Assembly } => Graphs.AssemblyShapes.Step(node, n.Name).Node,
                         NameStep n => inside?.FirstOrDefault(x => x.Name == n.Name),
                         IndexStep i when inside is not null && i.Position >= 0 && i.Position < inside.Count => inside[i.Position],
                         _ => null,

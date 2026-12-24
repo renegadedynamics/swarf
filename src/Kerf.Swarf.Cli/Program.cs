@@ -4,6 +4,7 @@ using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using ModelContextProtocol.Server;
 
@@ -95,7 +96,8 @@ public static class Program
         Console.OutputEncoding = Encoding.UTF8;
         try
         {
-            Console.WriteLine(await Run(args, DataFolder.ForThisUser()).ConfigureAwait(false));
+            // A length no one wrote in the document's unit reads in millimetres, with it, never as what carries it.
+            Console.WriteLine(InWords.Shown(await Run(args, DataFolder.ForThisUser()).ConfigureAwait(false)));
             return 0;
         }
         catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException
@@ -103,7 +105,7 @@ public static class Program
         {
             // A fault in Swarf's own code says it's Swarf's, that the file wasn't written, and the detail.
             // Kerf's words, where Kerf couldn't write a file, after Swarf's (D17).
-            await Console.Error.WriteLineAsync(e is ShapeExportException { Detail: { } detail } ? $"{e.Message}\nKerf: {detail}" : e.Message).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(InWords.Shown(e is ShapeExportException { Detail: { } detail } ? $"{e.Message}\nKerf: {detail}" : e.Message)).ConfigureAwait(false);
             return 1;
         }
     }
@@ -323,9 +325,20 @@ public static class Program
         {
             await workspace.Settle().ConfigureAwait(false);
             var stem = Path.GetFileNameWithoutExtension(output);
-            await File.WriteAllTextAsync(output, Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
+            string code;
+            try
+            {
+                code = Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry);
+            }
+            catch (ExportException e)
+            {
+                throw new ExportException(e.Code, e.In(workspace.State.Graph.Settings.Length)); // its lengths in the document's unit
+            }
+
+            await File.WriteAllTextAsync(output, code).ConfigureAwait(false);
             return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "") +
-                   (Core.Operations.BuiltIn.FilesNamed(workspace.State.Graph) is { } files ? $"\nWARNING {files} (swarf.export-reads-files)" : "");
+                   (Core.Operations.BuiltIn.FilesNamed(workspace.State.Graph) is { } files ? $"\nWARNING {files} (swarf.export-reads-files)" : "") +
+                   (Suppressing.Uncoloured(workspace.State) is { } colours ? $"\nWARNING {colours} (swarf.export-not-worked-out)" : "");
         }
 
         if (AssistantTools.Format(format) is null)

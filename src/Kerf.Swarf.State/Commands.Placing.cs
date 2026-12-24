@@ -224,7 +224,7 @@ public static partial class Commands
         }
 
         var was = placement.Arguments.GetValueOrDefault("against") is Selector { Of: NodeReference on } ? Handles.Called(s.Graph, on.Node) : "where it was";
-        var arguments = placement.Arguments.Remove("turn").Remove("slide-x").Remove("slide-y").Remove("along").Remove("gap").Remove("flip")
+        var arguments = placement.Arguments.Remove("turn").Remove("slide-x").Remove("slide-y").Remove("along").Remove("gap").Remove("flip").Remove(BuiltIn.PlaceFacePoints).Remove(BuiltIn.PlaceAgainstPoints)
             .SetItem("against", against).SetItem("how", new Literal(new ChoiceValue(how)));
         if (face is not null)
         {

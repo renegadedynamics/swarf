@@ -110,7 +110,7 @@ public static partial class BuiltIn
         }
         catch (ImportException e)
         {
-            return new ErrorValue(e.Code, e.Words) { Try = e.Try };
+            return new ErrorValue(e.Code, e.Carrying.Words) { Try = e.Carrying.Try };
         }
 
         // Its size, and its points, as it is shown upright (its EXIF orientation applied): what a paint program shows.
@@ -153,7 +153,7 @@ public static partial class BuiltIn
                     // The points picked, the distance not yet given: not scaled, said, never a distance nobody typed.
                     perPixel = UnscaledWidth / width;
                     warnings.Add(new Notice("swarf.image-unscaled",
-                        $"{file.Name} isn't scaled yet: its two points are picked, and the true distance between them is wanted. It is shown {UnscaledWidth:0} mm wide meanwhile, a size Swarf gave it.")
+                        $"{file.Name} isn't scaled yet: its two points are picked, and the true distance between them is wanted. It is shown {InWords.Figure(UnscaledWidth, $"{UnscaledWidth:0}")} mm wide meanwhile, a size Swarf gave it.")
                     {
                         Try = "Type the true distance between the two points in Distance.",
                     });
@@ -168,7 +168,7 @@ public static partial class BuiltIn
             default:
                 perPixel = UnscaledWidth / width;
                 warnings.Add(new Notice("swarf.image-unscaled",
-                    $"{file.Name} isn't scaled yet: it is shown {UnscaledWidth:0} mm wide, a size Swarf gave it, not its own.")
+                    $"{file.Name} isn't scaled yet: it is shown {InWords.Figure(UnscaledWidth, $"{UnscaledWidth:0}")} mm wide, a size Swarf gave it, not its own.")
                 {
                     Try = "Scale it by two points (Scale reference image by two points, in the palette or the inspector): pick two points whose true distance you know, and type it. Or choose By its width and type that.",
                 });
@@ -293,7 +293,7 @@ public static partial class BuiltIn
         if (made is not MeshValue mesh)
         {
             var refused = made as ErrorValue;
-            throw new Export.ExportException(refused?.Code ?? Export.ExportException.Unwritten, $"The mesh {file.Name} can't be exported: {refused?.Message ?? "its triangles aren't known."}");
+            throw new Export.ExportException(refused?.Code ?? Export.ExportException.Unwritten, $"The mesh {file.Name} can't be exported: {refused?.Carrying.Message ?? "its triangles aren't known."}");
         }
 
         // The bodies as read, before their points are made one: the program does that itself, by the same code.
@@ -437,7 +437,7 @@ public static partial class BuiltIn
         }
         catch (ImportException e)
         {
-            return (null, new ErrorValue(e.Code, $"{file.Name}: {e.Words}") { Try = e.Try });
+            return (null, new ErrorValue(e.Code, $"{file.Name}: {e.Carrying.Words}") { Try = e.Carrying.Try });
         }
     }
 
@@ -566,7 +566,7 @@ public static partial class BuiltIn
         }
 
         var (drawing, problem) = Drawn(file, bytes, unit, CancellationToken.None);
-        return problem is not null ? throw new Export.ExportException(problem.Code, $"The drawing {file.Name} can't be exported: {problem.Message}") : DrawingSketch.CSharp(drawing!, facesFrom);
+        return problem is not null ? throw new Export.ExportException(problem.Code, $"The drawing {file.Name} can't be exported: {problem.Carrying.Message}") : DrawingSketch.CSharp(drawing!, facesFrom);
     }
 
     /// <summary>

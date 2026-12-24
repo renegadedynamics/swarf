@@ -2,11 +2,16 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Anthropic.Models.Beta.Messages;
 using Kerf.Swarf.Assist;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Chat;
 
 /// <summary>What a tool gave: its text, a picture if it drew one, and whether it failed.</summary>
-public sealed record ToolOutcome(string Text, byte[]? Picture = null, bool IsError = false);
+public sealed record ToolOutcome(string Text, byte[]? Picture = null, bool IsError = false)
+{
+    /// <summary>Its words, a length no one wrote in the document's unit read in millimetres (<see cref="InWords.Shown"/>).</summary>
+    public string Text { get; init; } = InWords.Shown(Text);
+}
 
 /// <summary>
 /// The assistant tools (C21) as Claude's tools in the panel, on the graph open in Swarf: the same tools MCP serves, with
@@ -48,7 +53,7 @@ public static class ChatTools
         new("duplicate", "Duplicates a node, with its blocks: a copy directly below it, with new ids. References inside the copy point inside the copy (a loop's body to its own loop and variable, a sketch's constraints to its own geometry); references to nodes outside are kept. A named node's copy takes the next free number (holes2). Nothing uses the copy until you set an input to it.", [("node", "string", "The node: its name, or its place. Several in one block: their names or places, separated by commas.", true)]),
         new("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). It never changes an input: what the node uses comes up with it, what uses it goes down with it, and the reply says \"No input changed\" and lists what moved with it. A move that would leave a node using something it can't see is refused, saying why. A move that changes what a block gives (an if's branch, a loop's body or a function: its last node; a list's items; a group's shape) says so. To change what a node uses, set its input.",
             [("node", "string", "The node: its name, or its place. Several in one block: their names or places, separated by commas.", true), ("how", "string", "up, down, in or out.", true)]),
-        new("settings", "The document's settings: its length unit, and what STL, 3MF and glTF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a distance in millimetres; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
+        new("settings", "The document's settings: its length unit, and what STL, 3MF and glTF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a length, reported in the document's unit; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
             [("tolerance", "string", "A tolerance, a length with its unit (0.01 mm); leave out to keep it.", false), ("angle", "string", "An angle (15°); leave out to keep it.", false)]),
         new("table", "One of the document's tables: screws by default (M3, #8-32: clearance, tap, counterbore, counterbore-depth, countersink, countersink-angle), threads (M5, M5x0.5, 1/4-20: major, pitch), inserts (M3: diameter, depth, wall) or nuts (M3: flats, thickness, thin, clearance); every row it holds, each figure with its unit and where it comes from, and the sizes Swarf's table has that it hasn't. A Hole (and a Thread) reads its size from the document's row only; giving it a size copies Swarf's row in. Give a size and figures to set the document's row: an existing row changed (every hole of that size follows), Swarf's copied in and changed, or a new size with every figure and its source.",
             [("size", "string", "A size, the row's key (M3, 1/4-20); leave out to list the table.", false),

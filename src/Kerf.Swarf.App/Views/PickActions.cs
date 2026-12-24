@@ -193,6 +193,7 @@ public static class PickActions
         "place-on" => "place.on",
         "place-flush" => "place.flush",
         "place-axes" => "place.axes",
+        _ when id.StartsWith("joint-", StringComparison.Ordinal) => Core.Operations.Flow.Joint,
         _ => null,
     };
 
@@ -237,6 +238,37 @@ public static class PickActions
             new("place-on", $"Put {placed} on {against}", "layers", () => Place("on"), why ?? NotFlat(), Toolbar: $"Put {placed} on {against}"),
             new("place-flush", $"Make {placed} flush with {against}", "scan-line", () => Place("flush"), why ?? NotFlat()),
             new("place-axes", $"Align {placed}'s axis with {against}'s", "circle-dot", () => Place("axes"), why ?? NotRound(), Toolbar: $"Align {placed}'s axis"),
+            Clear(store),
+        ]);
+    }
+
+    /// <summary>
+    /// What a pick on each of two parts of an assembly offers (C35): a joint between them, of each kind, and the same leaving the parts where
+    /// they are. Two round things offer a hinge first; anything else, fixing one to the other. Each is one edit and one undo step.
+    /// </summary>
+    public static IReadOnlyList<PickAction> ForJoint(AppStore store, Commands.JointPicks picks)
+    {
+        var (first, said, why, _) = Commands.Mover(store.State, store.Registry, picks);
+        _ = said; // which one moves is in every label
+        var (moves, to) = first ? (Name(store.State, picks.First), Name(store.State, picks.Second)) : (Name(store.State, picks.Second), Name(store.State, picks.First));
+        PickAction Make(string type, string verb, string icon, bool asTheySit = false, bool toolbar = false) =>
+            new($"joint-{type}{(asTheySit ? "-as-it-is" : "")}", asTheySit ? $"{verb}, where they are" : verb, icon,
+                () => store.Dispatch(s => Commands.AddJoint(s, store.Registry, type, asTheySit)), why, Toolbar: toolbar ? verb : null);
+        PickAction[] round =
+        [
+            Make(Core.Operations.Joints.Revolute, $"Hinge {moves} to {to}", "rotate-3d", toolbar: true),
+            Make(Core.Operations.Joints.Rigid, $"Fix {moves} to {to}", "squares-unite", toolbar: true),
+        ];
+        return Remembering(store,
+        [
+            .. picks.Round ? round : round.Reverse(),
+            Make(Core.Operations.Joints.Slider, $"Slide {moves} on {to}", "arrow-right"),
+            Make(Core.Operations.Joints.Cylindrical, "Turn and slide", "rotate-3d"),
+            Make(Core.Operations.Joints.Planar, "Slide flat", "move"),
+            Make(Core.Operations.Joints.Ball, "Ball", "circle-dot"),
+            Make(Core.Operations.Joints.Revolute, "Hinge", "rotate-3d", asTheySit: true),
+            Make(Core.Operations.Joints.Rigid, "Fix", "squares-unite", asTheySit: true),
+            Make(Core.Operations.Joints.Slider, "Slide", "arrow-right", asTheySit: true),
             Clear(store),
         ]);
     }

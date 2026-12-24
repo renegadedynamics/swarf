@@ -74,7 +74,7 @@ public sealed class ExportTests
                 var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up)).Named("bored");
                 var side = Select("select.faces", Up, ".GroupBy(Axis.X).Last()");
                 var mirrored = Node("op.mirror", ("shape", Up), ("plane", side), ("result", Choice("join")), ("target", Ref(bored)));
-                var bore = Select("select.faces", Ref(bored), ".Where(GeomType.Cylinder)");
+                var bore = Pointing(Select("select.faces", Ref(bored), ".Where(GeomType.Cylinder)"), "plus-z");
                 var turned = Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(90)));
                 var work = Node("plane.of-face", ("face", TopOf("select.faces", Ref(bored))), ("origin", Choice("centre"))).Named("work");
                 var lower = Node("plane.offset", ("plane", Ref(work)), ("distance", Mm(-3))).Named("lower");
@@ -99,7 +99,7 @@ public sealed class ExportTests
             {
                 // D10's two knife-edges, as the C# meets them: a slot on a 45° chamfer's face, whose frame is the flat rule's
                 // at every size (3.7 mm fell the other way by rounding once), and a turn about a hole drilled downward,
-                // whose axis is pointed up as the graph's is.
+                // whose axis is kept pointing up as the graph's is.
                 var block = Box(30, 20, 10).Named("block");
                 var edge = Select("select.edges", Up, ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()");
                 var chamfered = Node("op.chamfer", ("edges", edge), ("length", Mm(3.7))).Named("chamfered");
@@ -111,7 +111,7 @@ public sealed class ExportTests
                 var down = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(180)));
                 var off = Node("op.move", ("shape", Up), ("by", Vector(-6, 3, 0)));
                 var bored = Node("op.cut", ("target", Ref(raised)), ("tool", Up)).Named("bored");
-                var bore = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
+                var bore = Pointing(Select("select.faces", Up, ".Where(GeomType.Cylinder)"), "plus-z");
                 return Linked(block, chamfered, slot, placed, raised, drill, down, off, bored, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(30))));
             }
 
@@ -298,7 +298,7 @@ public sealed class ExportTests
         Assert.Contains("Part basePlate = new Box(Checks.Number(width, \"Length\", moreThan: 0, unit: \" mm\"), 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Minimum));", code);
         // It remembers nothing, so it warns as it runs, as Swarf does (C9): Kerf's call is inside that.
         Assert.Contains("ShapeList<Edge> topEdges = Instance.NothingRemembered(basePlate.Edges().GroupBy(Axis3D.ZAxis).Last(), \"edges\");", code);
-        Assert.Contains("Part @class = Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value;", code);
+        Assert.Contains("Part @class = Losses.Fillet(basePlate, topEdges, 2.0);", code);
         Assert.Contains("return @class;", code);
     }
 

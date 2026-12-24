@@ -1,5 +1,5 @@
 // This file is compiled into Swarf, and what lies between the two markers below is also written, as it is, into the C# a
-// graph is exported as (C9), wherever it makes a hull, a full round, a superellipse or a line given a width, so the
+// graph is exported as (C9), wherever it rounds or cuts a sketch's corners, or makes a hull, a full round, a superellipse or a line given a width, so the
 // exported program gives, refuses and warns as the node does.
 using Kerf.Geometry;
 using Kerf.Modeling;
@@ -66,6 +66,31 @@ public static class SketchShapes
             // Straight on, to within a ten-thousandth of a radian.
             return ways.Count != 2 || 1 + ((ways[0].X * ways[1].X) + (ways[0].Y * ways[1].Y) + (ways[0].Z * ways[1].Z)) > 5e-9;
         }));
+    }
+
+    /// <summary>
+    /// A sketch with every corner rounded. Kerf (0.13.0) refuses the corner of an outline that is one curve, as a drop drawn as one
+    /// closed spline, where that curve meets itself: so it is asked again with such an outline in two halves of the same curve.
+    /// </summary>
+    public static global::Kerf.Result<Sketch> Rounded(Sketch sketch, double radius)
+    {
+        var made = global::Kerf.Modeling.Operations.Fillet(sketch, sketch.Vertices(), radius);
+        if (made.IsSuccess || !sketch.Faces().Any(f => f.Wires().Any(w => w.Edges().Count == 1)))
+        {
+            return made;
+        }
+
+        static Wire Cut(Wire wire) => wire.Edges() is [var edge]
+            ? Warned.Value(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(new[] { edge.Trim(0, 0.5), edge.Trim(0.5, 1) }))
+            : wire;
+        var halved = new Sketch(sketch.Faces().Select(face =>
+        {
+            var again = Warned.Value(global::Kerf.Construction.ShapeFactory.FromWires(Cut(Warned.Value(face.OuterWire())), face.InnerWires().Select(Cut), planarOnly: true, fix: true));
+            var (n, z) = (again.NormalAt(), face.NormalAt());
+            return (Shape)((n.X * z.X) + (n.Y * z.Y) + (n.Z * z.Z) < 0 ? again.Reversed() : again);
+        }));
+        var second = global::Kerf.Modeling.Operations.Fillet(halved, halved.Vertices(), radius);
+        return second.IsSuccess ? second : made;
     }
 
     /// <summary>The corners a chamfer cuts: every one, and refused where there are none.</summary>
@@ -205,7 +230,7 @@ public static class SketchShapes
             bend.Radius <= half * (1 + 1e-6))
         {
             throw new Refused(TooTight, $"A curve bends to a radius of {Fine(bend.Radius)} mm near {Place(bend.At)}, tighter than half the width, and a band there would fold over itself.",
-                (Works(bend.Radius) is > 0 and var most ? $"Make the width {Fine(most)} mm or less, or draw" : "Draw") + " that bend with arcs and lines, which may be as tight as you like.");
+                (Works(bend.Radius) is > 0 and var most ? $"Make the width {/*<*/Values.InWords.CutDown(/*>*/Fine(most)/*<*/)/*>*/} mm or less, or draw" : "Draw") + " that bend with arcs and lines, which may be as tight as you like.");
         }
 
         var warnings = new System.Collections.Generic.List<(string, string, string)>();
@@ -280,7 +305,7 @@ public static class SketchShapes
 
         var made = Covering.Of(pieces, out var touching) ?? throw (touching is { } point ? new Refused(OnlyTouches,
             $"Two parts of the band only just touch, at {Place(point)}, where it would hold together by a single point.",
-            "Make the width a little more or less (0.01 mm will do), so that they clearly join or clearly part.") : new Refused(MadeWrong, "The outline of this band couldn't be worked out so that it closes, so it isn't shown.",
+            /*<*/Values.InWords.Fixed(/*>*/"Make the width a little more or less (0.01 mm will do), so that they clearly join or clearly part."/*<*/)/*>*/) : new Refused(MadeWrong, "The outline of this band couldn't be worked out so that it closes, so it isn't shown.",
             "Try a slightly different width, or give some of the lines a Line to shape of their own; and please report it, with the file."));
         foreach (var (middle, one, other) in pinches)
         {
@@ -505,8 +530,8 @@ public static class SketchShapes
     }
 
     // Four figures, however small.
-    private static string Fine(double x) => x >= 1 ? Figure(x) : double.Parse(x.ToString("G4", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture)
-        .ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Fine(double x) => x >= 1 ? Figure(x) : /*<*/Values.InWords.Figure(x, /*>*/double.Parse(x.ToString("G4", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture)
+        .ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture)/*<*/)/*>*/;
 
     /// <summary>A superellipse, centred, as the exported program makes it: how far it strays is a warning.</summary>
     public static Sketch Superellipse(double width, double height, double order)
@@ -541,10 +566,10 @@ public static class SketchShapes
     /// <summary>How far, in millimetres, a superellipse may stray and nothing be said.</summary>
     public const double SuperellipseOff = 0.01;
 
-    public static string Strays(double off, double order) => $"The curve is up to {Figure(off)} mm from a true superellipse of squareness {Figure(order)}.";
+    public static string Strays(double off, double order) => $"The curve is up to {Figure(off)} mm from a true superellipse of squareness {/*<*/Values.InWords.NoLength(/*>*/Figure(order)/*<*/)/*>*/}.";
 
     public const string StraysTry = "For corners as square as this, a Rounded rectangle is exact.";
 
-    private static string Figure(double x) => (System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Figure(double x) => /*<*/Values.InWords.Figure(x, /*>*/(System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
     // </exported>
 }

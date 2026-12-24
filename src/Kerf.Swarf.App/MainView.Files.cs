@@ -405,7 +405,7 @@ public sealed partial class MainView
         }
         catch (ShapeExportException e)
         {
-            ShowMessage($"{e.Said} ({e.Code})", now: true);
+            ShowMessage($"{e.In(LengthUnit).Said} ({e.Code})", now: true);
             return null;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -428,7 +428,7 @@ public sealed partial class MainView
     private void SayExported(ShapeFile file, AppState s, ShapeFormat format, string where, Action again, Action? asDrawn = null, IReadOnlyList<string>? more = null)
     {
         var label = Tree.Label(s.Graph, file.Node);
-        var message = $"Exported {label}'s result {where}: {Size(file, format, s.Graph.Settings.Export)}.";
+        var message = $"Exported {label}'s result {where}: {Size(file, format, s.Graph.Settings.Export, s.Graph.Settings.Length)}.";
         // Which node was taken as the model, where it isn't the last node: a note, said first, never a warning.
         var noted = string.Concat(file.Noted.Select(n => $" {n.Message} ({n.Code})"));
         var said = string.Concat(file.Warnings.Select(w => $" {(w.Grave ? NodeText.GraveLabel + ". " : "")}{w.Message}{(w.Detail is { } d ? $" Kerf: {d}" : "")} ({w.Code})"));
@@ -447,7 +447,7 @@ public sealed partial class MainView
 
     /// <summary>An export's size as a maker reads it: "2 bodies, 24,812 triangles, 1.2 MB, to 0.01 mm". With a point and
     /// commas between thousands, as Swarf writes every number, whatever the machine's language.</summary>
-    public static string Size(ShapeFile file, ShapeFormat format, Core.Values.ExportSettings settings)
+    public static string Size(ShapeFile file, ShapeFormat format, Core.Values.ExportSettings settings, Core.Values.NumberUnit unit)
     {
         var culture = System.Globalization.CultureInfo.InvariantCulture;
         var bytes = file.Data.Length;
@@ -461,13 +461,29 @@ public sealed partial class MainView
 
         var triangles = file.Triangles.ToString("N0", culture);
         var bodies = file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ";
-        return $"{bodies}{triangles} triangles, {size}, to {BodyMeshes.Tolerance(settings)}";
+        return $"{bodies}{triangles} triangles, {size}, to {InWords.In(BodyMeshes.Tolerance(settings), unit)}";
     }
 
     public async Task ExportAsync()
     {
+        using var cancel = new CancellationTokenSource();
+        const string waiting = "Exporting as C#, once the model is worked out…";
         try
         {
+            // Of the model once its results are in, as every export is: what colours the shapes of an assembly in an assembly have only they tell (C36).
+            if (!Store.Idle.IsCompleted)
+            {
+                ShowMessage(waiting, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel), now: true);
+                try
+                {
+                    await Store.Idle.WaitAsync(cancel.Token);
+                }
+                finally
+                {
+                    WithdrawMessage(waiting);
+                }
+            }
+
             var s = Store.State;
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var className = CSharpExport.Identifier(stem, "Model", pascal: true);
@@ -477,13 +493,17 @@ public sealed partial class MainView
             {
                 var off = Suppressing.Said(s.Graph);
                 var files = Core.Operations.BuiltIn.FilesNamed(s.Graph);
-                var also = string.Join(" ", new[] { off, files }.OfType<string>());
+                var also = string.Join(" ", new[] { off, files, Suppressing.Uncoloured(s) }.OfType<string>());
                 ShowMessage(also.Length == 0 ? $"Exported as {name}." : $"Exported as {name}. {also}", error: false, warning: also.Length > 0, now: true);
             }
         }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            ShowMessage("The export was cancelled; nothing was written.", error: false, now: true);
+        }
         catch (Exception e)
         {
-            ShowMessage($"The graph couldn't be exported as C#: {e.Message}", now: true);
+            ShowMessage($"The graph couldn't be exported as C#: {(e is ExportException x ? x.In(LengthUnit) : e.Message)}", now: true);
         }
     }
 }

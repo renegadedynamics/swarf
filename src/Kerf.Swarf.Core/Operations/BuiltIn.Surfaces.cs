@@ -63,12 +63,7 @@ public static partial class BuiltIn
                 }
             }
 
-            if (TryForSeconds(e) is { } seconds)
-            {
-                set.Add($"TimeLimit = TimeSpan.FromSeconds({seconds})");
-            }
-
-            return $"Surfaces.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{(Chosen(e.Literal("joins")) == NamedJoins ? ", named: true, gone: PointNames.GoneFrom" : "")}{(e.LeftOut("sections") is { } off ? $", sectionsOff: {off}" : "")})";
+            return $"Surfaces.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{(Chosen(e.Literal("joins")) == NamedJoins ? ", named: true, gone: PointNames.GoneFrom" : "")}{(e.LeftOut("sections") is { } off ? $", sectionsOff: {off}" : "")}{(TryForSeconds(e) is { } seconds ? $", seconds: {seconds}" : "")})";
         },
     };
 
@@ -116,7 +111,7 @@ public static partial class BuiltIn
                     sections.Add((e.Of, e.Edges));
                     break;
                 default:
-                    return new ErrorValue("swarf.wrong-argument", $"Sections must all be curves (sketches of them, curve nodes, or edges picked on a solid), or a point first or last; section {n + 1} is {items[n].Summary}.")
+                    return new ErrorValue("swarf.wrong-argument", $"Sections must all be curves (sketches of them, curve nodes, or edges picked on a solid), or a point first or last; section {n + 1} is {items[n].Worded}.")
                     {
                         Try = "Take it out of the list, or draw its curve as a sketch. For a solid through closed shapes, use Loft.",
                     };
@@ -142,8 +137,7 @@ public static partial class BuiltIn
                 },
                 Start = EndOf(i, "start"),
                 End = EndOf(i, "end"),
-                TimeLimit = TimeSpan.FromSeconds(TryForSeconds(i)),
-            }, i.Choice("joins") == NamedJoins);
+            }, i.Choice("joins") == NamedJoins, TryForSeconds(i));
             var made = SurfaceValue.From(shell);
             return made with { Loft = Surfaces.FoundOf(sections), Warnings = [.. made.Warnings, .. LoftSaid(i, "sections")] };
         }

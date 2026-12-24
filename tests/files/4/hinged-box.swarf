@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -455,10 +455,11 @@
                     "types": [
                       "plane"
                     ],
-                    "shape": {"centre": [0, 0, 12.5], "size": [60, 40, 25], "mean": [0, 0, 12.5]},
+                    "shape": 1,
                     "elements": [
                       {"type": "plane", "at": [0, 0, 25], "size": [60, 40, 0], "measure": 2400, "facing": [[0, 0, 1]]}
                     ],
+                    "others": [],
                     "frame": {
                       "x": [
                         1,
@@ -1437,11 +1438,538 @@
             },
             {
               "id": "8v68d2gc6t",
+              "name": "right hole",
+              "operation": "asm.frame",
+              "arguments": {
+                "pick": {
+                  "select": "faces",
+                  "of": {
+                    "node": "zfis4ph9q9"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "cylinder"
+                    },
+                    {
+                      "step": "group",
+                      "by": "radius",
+                      "take": {
+                        "number": 0
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "cylinder"
+                    ],
+                    "shape": 2,
+                    "elements": [
+                      {"type": "cylinder", "at": [22.075, 23.3, 23.3], "size": [7.85, 3.4, 3.4], "measure": 83.8491, "facing": [[0, 0, 1]], "middle": [22.075, 23.3, 25]}
+                    ],
+                    "others": [
+                      {"like": 0, "at": [[-22.075, 23.3, 25, 83.8491]]}
+                    ],
+                    "line": [1, 0, 0]
+                  }
+                },
+                "points": {
+                  "choice": "minus-x"
+                },
+                "zero": {
+                  "choice": "y"
+                }
+              },
+              "taken": {
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "frame"
+                  ],
+                  "part-frame": {
+                    "origin": [22.075, 23.3, 25],
+                    "x": [0, 1, 0],
+                    "z": [-1, 0, 0],
+                    "of": [0, 0, 7.85],
+                    "shape": {"centre": [0, 3.15, 14], "size": [60, 46.3, 28]},
+                    "how": [
+                      "minus-x",
+                      "middle",
+                      "y"
+                    ],
+                    "marks": [
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, -20, 0], "size": 0, "look": [-1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, -20, 25], "size": 0, "look": [-1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, 20, 25], "size": 0, "look": [-1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, 20, 0], "size": 0, "look": [-1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, -20, 0], "size": 0, "look": [1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, -20, 25], "size": 0, "look": [1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, 20, 25], "size": 0, "look": [1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-26, 20, 25], "size": 0, "look": [-1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [26, 20, 25], "size": 0, "look": [1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [26, 20.3, 25], "size": 0, "look": [-1, -1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [18.15, 20.3, 25], "size": 0, "look": [1, -1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [18.15, 20, 25], "size": 0, "look": [-1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-18.15, 20, 25], "size": 0, "look": [1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-18.15, 20.3, 25], "size": 0, "look": [-1, -1, 1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-26, 20.3, 25], "size": 0, "look": [1, -1, 1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [28, -18, 25], "size": 0, "look": [-1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [28, 18, 25], "size": 0, "look": [-1, -1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [-28, -18, 25], "size": 0, "look": [1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [-28, 18, 25], "size": 0, "look": [1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [26, 20, 22], "size": 0, "look": [-1, 1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [18.15, 20, 22], "size": 0, "look": [1, 1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-18.15, 20, 22], "size": 0, "look": [-1, 1, 1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-26, 20, 22], "size": 0, "look": [1, 1, 1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, 20, 0], "size": 0, "look": [1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-18.15, 23.3, 22], "size": 0, "look": [-1, 0, 0], "made": [-1, 2, 0], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-26, 23.3, 22], "size": 0, "look": [1, 0, 0], "made": [-1, 2, 0], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [28, -18, 2], "size": 0, "look": [-1, 1, 1], "made": [1, -1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [28, 18, 2], "size": 0, "look": [-1, -1, 1], "made": [1, -1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [-28, -18, 2], "size": 0, "look": [1, 1, 1], "made": [1, -1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [-28, 18, 2], "size": 0, "look": [1, -1, 1], "made": [1, -1, 1], "run": [0, 0, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [26, 23.3, 25], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": true, "at": [26, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [18.15, 23.3, 25], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": true, "at": [18.15, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [-18.15, 23.3, 25], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": false, "at": [-18.15, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [-26, 23.3, 25], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": false, "at": [-26, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "xv2snfyvu8",
+              "name": "left hole",
+              "operation": "asm.frame",
+              "arguments": {
+                "pick": {
+                  "select": "faces",
+                  "of": {
+                    "node": "zfis4ph9q9"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "cylinder"
+                    },
+                    {
+                      "step": "group",
+                      "by": "radius",
+                      "take": {
+                        "number": 0
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "number": 0
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "cylinder"
+                    ],
+                    "shape": 2,
+                    "elements": [
+                      {"type": "cylinder", "at": [-22.075, 23.3, 23.3], "size": [7.85, 3.4, 3.4], "measure": 83.8491, "facing": [[0, 0, 1]], "middle": [-22.075, 23.3, 25]}
+                    ],
+                    "others": [
+                      {"like": 0, "at": [[22.075, 23.3, 25, 83.8491]]}
+                    ],
+                    "line": [1, 0, 0]
+                  }
+                },
+                "points": {
+                  "choice": "minus-x"
+                },
+                "zero": {
+                  "choice": "y"
+                }
+              },
+              "taken": {
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "frame"
+                  ],
+                  "part-frame": {
+                    "origin": [-22.075, 23.3, 25],
+                    "x": [0, 1, 0],
+                    "z": [-1, 0, 0],
+                    "of": [0, 0, 7.85],
+                    "shape": {"centre": [0, 3.15, 14], "size": [60, 46.3, 28]},
+                    "how": [
+                      "minus-x",
+                      "middle",
+                      "y"
+                    ],
+                    "marks": [
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, -20, 0], "size": 0, "look": [-1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, -20, 25], "size": 0, "look": [-1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, 20, 25], "size": 0, "look": [-1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, 20, 0], "size": 0, "look": [-1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, -20, 0], "size": 0, "look": [1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, -20, 25], "size": 0, "look": [1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, 20, 25], "size": 0, "look": [1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-26, 20, 25], "size": 0, "look": [-1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [26, 20, 25], "size": 0, "look": [1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [26, 20.3, 25], "size": 0, "look": [-1, -1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [18.15, 20.3, 25], "size": 0, "look": [1, -1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [18.15, 20, 25], "size": 0, "look": [-1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-18.15, 20, 25], "size": 0, "look": [1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-18.15, 20.3, 25], "size": 0, "look": [-1, -1, 1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-26, 20.3, 25], "size": 0, "look": [1, -1, 1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [28, -18, 25], "size": 0, "look": [-1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [28, 18, 25], "size": 0, "look": [-1, -1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [-28, -18, 25], "size": 0, "look": [1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [-28, 18, 25], "size": 0, "look": [1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [26, 20, 22], "size": 0, "look": [-1, 1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [18.15, 20, 22], "size": 0, "look": [1, 1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-18.15, 20, 22], "size": 0, "look": [-1, 1, 1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-26, 20, 22], "size": 0, "look": [1, 1, 1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, 20, 0], "size": 0, "look": [1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-18.15, 23.3, 22], "size": 0, "look": [-1, 0, 0], "made": [-1, 2, 0], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-26, 23.3, 22], "size": 0, "look": [1, 0, 0], "made": [-1, 2, 0], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [28, -18, 2], "size": 0, "look": [-1, 1, 1], "made": [1, -1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [28, 18, 2], "size": 0, "look": [-1, -1, 1], "made": [1, -1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [-28, -18, 2], "size": 0, "look": [1, 1, 1], "made": [1, -1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": false, "picked": false, "at": [-28, 18, 2], "size": 0, "look": [1, -1, 1], "made": [1, -1, 1], "run": [0, 0, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [26, 23.3, 25], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": false, "at": [26, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [18.15, 23.3, 25], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": false, "at": [18.15, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [-18.15, 23.3, 25], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": true, "at": [-18.15, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [-26, 23.3, 25], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": true, "at": [-26, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "u2t7fmhfxc",
               "name": "lid",
               "operation": "asm.part",
               "arguments": {
                 "shape": {
                   "node": "c34s4wbsf3"
+                },
+                "placed-by": {
+                  "choice": "joints"
+                }
+              }
+            },
+            {
+              "id": "sdwcm78jbv",
+              "name": "lid hole",
+              "operation": "asm.frame",
+              "arguments": {
+                "pick": {
+                  "select": "faces",
+                  "of": {
+                    "node": "u2t7fmhfxc"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "cylinder"
+                    },
+                    {
+                      "step": "group",
+                      "by": "radius",
+                      "take": {
+                        "number": 0
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "cylinder"
+                    ],
+                    "shape": 3,
+                    "elements": [
+                      {"type": "cylinder", "at": [13.925, 0, -1.7], "size": [7.85, 3.4, 3.4], "measure": 83.8491, "facing": [[0, 0, 1]], "middle": [13.925, 0, 0]}
+                    ],
+                    "others": [
+                      {"like": 0, "at": [[-13.925, -0.1309, 0.1309, 110.9768], [-13.925, 0, 0, 83.8491], [13.925, -0.1309, 0.1309, 110.9768]]}
+                    ],
+                    "line": [1, 0, 0]
+                  }
+                },
+                "points": {
+                  "choice": "minus-x"
+                },
+                "zero": {
+                  "choice": "y"
+                }
+              },
+              "taken": {
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "frame"
+                  ],
+                  "part-frame": {
+                    "origin": [13.925, 0, 0],
+                    "x": [0, 1, 0],
+                    "z": [-1, 0, 0],
+                    "of": [0, 0, 7.85],
+                    "shape": {"centre": [0, -20.15, 0], "size": [60, 46.3, 6]},
+                    "how": [
+                      "minus-x",
+                      "middle",
+                      "y"
+                    ],
+                    "marks": [
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, -43.3, 0], "size": 0, "look": [1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, -43.3, 3], "size": 0, "look": [1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, -3.3, 3], "size": 0, "look": [1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-30, -3.3, 0], "size": 0, "look": [1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, -43.3, 0], "size": 0, "look": [-1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, -43.3, 3], "size": 0, "look": [-1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-17.85, -3.3, 3], "size": 0, "look": [-1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, -3.3, 3], "size": 0, "look": [-1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [17.85, -3.3, 3], "size": 0, "look": [1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [17.85, 0, 3], "size": 0, "look": [-1, 0, 0], "made": [1, 2, 0], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [10, 0, 3], "size": 0, "look": [1, 0, 0], "made": [1, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [10, -3.3, 3], "size": 0, "look": [-1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-10, -3.3, 3], "size": 0, "look": [1, 1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-10, 0, 3], "size": 0, "look": [-1, 0, 0], "made": [-1, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-17.85, 0, 3], "size": 0, "look": [1, 0, 0], "made": [-1, 2, 0], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-17.85, -3.3, 0], "size": 0, "look": [-1, 1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [30, -3.3, 0], "size": 0, "look": [-1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [17.85, -3.3, 0], "size": 0, "look": [1, 1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [17.85, -3, 0], "size": 0, "look": [-1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [10, -3, 0], "size": 0, "look": [1, -1, -1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [10, -3.3, 0], "size": 0, "look": [-1, 1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-10, -3.3, 0], "size": 0, "look": [1, 1, 1], "made": [1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-10, -3, 0], "size": 0, "look": [-1, -1, -1], "made": [-1, 1, -1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [-17.85, -3, 0], "size": 0, "look": [1, -1, -1], "made": [-1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [17.85, 0, 0], "size": 3, "look": [-1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": true, "at": [17.85, 0, 0], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [10, 0, 0], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": true, "at": [10, 0, 0], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [-10, 0, 0], "size": 3, "look": [1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": false, "at": [-10, 0, 0], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]},
+                      {"kind": "arc", "outline": true, "picked": false, "at": [-17.85, 0, 0], "size": 3, "look": [-1, 0, 0], "made": [0, 0, 0], "run": [0, 0, 0]},
+                      {"kind": "ring", "outline": false, "picked": false, "at": [-17.85, 0, 0], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1], "run": [0, 1, 0]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "kvjse5f5e8",
+              "name": "pin 1",
+              "operation": "asm.part",
+              "arguments": {
+                "shape": {
+                  "node": "7er7ypuevy"
+                },
+                "placed-by": {
+                  "choice": "joints"
+                }
+              }
+            },
+            {
+              "id": "fsc8kfagp8",
+              "name": "pin 1 side",
+              "operation": "asm.frame",
+              "arguments": {
+                "pick": {
+                  "select": "faces",
+                  "of": {
+                    "node": "kvjse5f5e8"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "cylinder"
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "cylinder"
+                    ],
+                    "shape": 4,
+                    "elements": [
+                      {"type": "cylinder", "at": [1.5, 0, 8], "size": [3, 3, 16], "measure": 150.7964, "facing": [[1, 0, 0]], "middle": [0, 0, 8]}
+                    ],
+                    "others": [],
+                    "line": [0, 0, 1]
+                  }
+                },
+                "points": {
+                  "choice": "plus-z"
+                },
+                "zero": {
+                  "choice": "x"
+                }
+              },
+              "taken": {
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "frame"
+                  ],
+                  "part-frame": {
+                    "origin": [0, 0, 8],
+                    "x": [1, 0, 0],
+                    "z": [0, 0, 1],
+                    "of": [0, 0, 16],
+                    "shape": {"centre": [0, 0, 8], "size": [3, 3, 16]},
+                    "how": [
+                      "plus-z",
+                      "middle",
+                      "x"
+                    ],
+                    "marks": [
+                      {"kind": "ring", "outline": true, "picked": true, "at": [0, 0, 16], "size": 1.5, "look": [0, 0, 1], "made": [1, 0, 0], "run": [0, 1, 0]},
+                      {"kind": "ring", "outline": true, "picked": true, "at": [0, 0, 0], "size": 1.5, "look": [0, 0, 1], "made": [1, 0, 0], "run": [0, 1, 0]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "t9r7pzxydv",
+              "name": "pin 2",
+              "operation": "asm.part",
+              "arguments": {
+                "shape": {
+                  "node": "7er7ypuevy"
+                },
+                "placed-by": {
+                  "choice": "joints"
+                }
+              }
+            },
+            {
+              "id": "wrq3nrkrqy",
+              "name": "pin 2 side",
+              "operation": "asm.frame",
+              "arguments": {
+                "pick": {
+                  "select": "faces",
+                  "of": {
+                    "node": "t9r7pzxydv"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "cylinder"
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "cylinder"
+                    ],
+                    "shape": 4,
+                    "elements": [
+                      {"type": "cylinder", "at": [1.5, 0, 8], "size": [3, 3, 16], "measure": 150.7964, "facing": [[1, 0, 0]], "middle": [0, 0, 8]}
+                    ],
+                    "others": [],
+                    "line": [0, 0, 1]
+                  }
+                },
+                "points": {
+                  "choice": "plus-z"
+                },
+                "zero": {
+                  "choice": "x"
+                }
+              },
+              "taken": {
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "frame"
+                  ],
+                  "part-frame": {
+                    "origin": [0, 0, 8],
+                    "x": [1, 0, 0],
+                    "z": [0, 0, 1],
+                    "of": [0, 0, 16],
+                    "shape": {"centre": [0, 0, 8], "size": [3, 3, 16]},
+                    "how": [
+                      "plus-z",
+                      "middle",
+                      "x"
+                    ],
+                    "marks": [
+                      {"kind": "ring", "outline": true, "picked": true, "at": [0, 0, 16], "size": 1.5, "look": [0, 0, 1], "made": [1, 0, 0], "run": [0, 1, 0]},
+                      {"kind": "ring", "outline": true, "picked": true, "at": [0, 0, 0], "size": 1.5, "look": [0, 0, 1], "made": [1, 0, 0], "run": [0, 1, 0]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "f64y2hsagr",
+              "name": "hinge",
+              "operation": "asm.joint",
+              "arguments": {
+                "type": {
+                  "choice": "revolute"
+                },
+                "move": {
+                  "node": "sdwcm78jbv"
+                },
+                "against": {
+                  "node": "8v68d2gc6t"
+                },
+                "ways": {
+                  "choice": "same"
+                },
+                "angle": {
+                  "path": {
+                    "root": {
+                      "node": "v7gmh37nrf"
+                    },
+                    "steps": [
+                      "lid_angle"
+                    ]
+                  }
+                },
+                "angle-least": {
+                  "number": 0,
+                  "unit": "deg"
+                },
+                "angle-most": {
+                  "number": 180,
+                  "unit": "deg"
                 },
                 "offset": {
                   "call": "value.vector",
@@ -1451,135 +1979,81 @@
                       "unit": "mm"
                     },
                     "y": {
-                      "path": {
-                        "root": {
-                          "node": "gjh4ypgbw7"
-                        },
-                        "steps": [
-                          "hinge_y"
-                        ]
-                      }
+                      "number": 0,
+                      "unit": "mm"
                     },
                     "z": {
-                      "path": {
-                        "root": {
-                          "node": "v7gmh37nrf"
-                        },
-                        "steps": [
-                          "height"
-                        ]
-                      }
-                    }
-                  }
-                },
-                "axis": {
-                  "axis": "X"
-                },
-                "angle": {
-                  "call": "math.negate",
-                  "arguments": {
-                    "a": {
-                      "path": {
-                        "root": {
-                          "node": "v7gmh37nrf"
-                        },
-                        "steps": [
-                          "lid_angle"
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "id": "xv2snfyvu8",
-              "name": "pin 1",
-              "operation": "asm.part",
-              "arguments": {
-                "shape": {
-                  "node": "7er7ypuevy"
-                },
-                "offset": {
-                  "call": "value.vector",
-                  "arguments": {
-                    "x": {
-                      "path": {
-                        "root": {
-                          "node": "gjh4ypgbw7"
-                        },
-                        "steps": [
-                          "hinge_x"
-                        ]
-                      }
-                    },
-                    "y": {
-                      "path": {
-                        "root": {
-                          "node": "gjh4ypgbw7"
-                        },
-                        "steps": [
-                          "hinge_y"
-                        ]
-                      }
-                    },
-                    "z": {
-                      "path": {
-                        "root": {
-                          "node": "v7gmh37nrf"
-                        },
-                        "steps": [
-                          "height"
-                        ]
-                      }
-                    }
-                  }
-                },
-                "axis": {
-                  "axis": "Y"
-                },
-                "angle": {
-                  "number": 90,
-                  "unit": "deg"
-                }
-              }
-            },
-            {
-              "id": "u2t7fmhfxc",
-              "name": "pin 2",
-              "operation": "asm.part",
-              "arguments": {
-                "shape": {
-                  "node": "7er7ypuevy"
-                },
-                "offset": {
-                  "call": "value.vector",
-                  "arguments": {
-                    "x": {
-                      "call": "math.subtract",
+                      "call": "math.add",
                       "arguments": {
                         "a": {
-                          "call": "math.negate",
+                          "path": {
+                            "root": {
+                              "node": "v7gmh37nrf"
+                            },
+                            "steps": [
+                              "knuckle_length"
+                            ]
+                          }
+                        },
+                        "b": {
+                          "call": "math.divide",
                           "arguments": {
                             "a": {
                               "path": {
                                 "root": {
-                                  "node": "gjh4ypgbw7"
+                                  "node": "v7gmh37nrf"
                                 },
                                 "steps": [
-                                  "hinge_x"
+                                  "clearance"
                                 ]
                               }
-                            }
-                          }
-                        },
-                        "b": {
-                          "call": "math.multiply",
-                          "arguments": {
-                            "a": {
-                              "number": 2
                             },
                             "b": {
+                              "number": 2
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "9y26vx95tb",
+              "name": "pin 1 in",
+              "operation": "asm.joint",
+              "arguments": {
+                "type": {
+                  "choice": "rigid"
+                },
+                "move": {
+                  "node": "fsc8kfagp8"
+                },
+                "against": {
+                  "node": "8v68d2gc6t"
+                },
+                "ways": {
+                  "choice": "same"
+                },
+                "offset": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "call": "math.add",
+                      "arguments": {
+                        "a": {
+                          "call": "math.divide",
+                          "arguments": {
+                            "a": {
                               "path": {
                                 "root": {
                                   "node": "v7gmh37nrf"
@@ -1588,44 +2062,226 @@
                                   "knuckle_length"
                                 ]
                               }
+                            },
+                            "b": {
+                              "number": 2
+                            }
+                          }
+                        },
+                        "b": {
+                          "call": "math.divide",
+                          "arguments": {
+                            "a": {
+                              "path": {
+                                "root": {
+                                  "node": "v7gmh37nrf"
+                                },
+                                "steps": [
+                                  "clearance"
+                                ]
+                              }
+                            },
+                            "b": {
+                              "number": 4
                             }
                           }
                         }
                       }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "ev22n242e7",
+              "name": "pin 2 in",
+              "operation": "asm.joint",
+              "arguments": {
+                "type": {
+                  "choice": "rigid"
+                },
+                "move": {
+                  "node": "wrq3nrkrqy"
+                },
+                "against": {
+                  "node": "xv2snfyvu8"
+                },
+                "ways": {
+                  "choice": "same"
+                },
+                "offset": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 0,
+                      "unit": "mm"
                     },
                     "y": {
-                      "path": {
-                        "root": {
-                          "node": "gjh4ypgbw7"
-                        },
-                        "steps": [
-                          "hinge_y"
-                        ]
-                      }
+                      "number": 0,
+                      "unit": "mm"
                     },
                     "z": {
-                      "path": {
-                        "root": {
-                          "node": "v7gmh37nrf"
+                      "call": "math.subtract",
+                      "arguments": {
+                        "a": {
+                          "call": "math.divide",
+                          "arguments": {
+                            "a": {
+                              "call": "math.negate",
+                              "arguments": {
+                                "a": {
+                                  "path": {
+                                    "root": {
+                                      "node": "v7gmh37nrf"
+                                    },
+                                    "steps": [
+                                      "knuckle_length"
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "b": {
+                              "number": 2
+                            }
+                          }
                         },
-                        "steps": [
-                          "height"
-                        ]
+                        "b": {
+                          "call": "math.divide",
+                          "arguments": {
+                            "a": {
+                              "path": {
+                                "root": {
+                                  "node": "v7gmh37nrf"
+                                },
+                                "steps": [
+                                  "clearance"
+                                ]
+                              }
+                            },
+                            "b": {
+                              "number": 4
+                            }
+                          }
+                        }
                       }
                     }
                   }
-                },
-                "axis": {
-                  "axis": "Y"
-                },
-                "angle": {
-                  "number": 90,
-                  "unit": "deg"
                 }
               }
             }
           ]
         }
+      ]
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 12.5],
+      "size": [60, 40, 25],
+      "mean": [0, 0, 12.5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-30, -20, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, -20, 25], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, 20, 25], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, 20, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -20, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -20, 25], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, 20, 25], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, 20, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
+    },
+    {
+      "centre": [0, 3.15, 14],
+      "size": [60, 46.3, 28],
+      "mean": [0, 11.8778, 18.8111],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [30, -20, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -20, 25], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, 20, 25], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, 20, 0], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, -20, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, -20, 25], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, 20, 25], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-26, 20, 25], "look": [-1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [26, 20, 25], "look": [1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [26, 20.3, 25], "look": [-1, -1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [18.15, 20.3, 25], "look": [1, -1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [18.15, 20, 25], "look": [-1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-18.15, 20, 25], "look": [1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-18.15, 20.3, 25], "look": [-1, -1, 1], "made": [-1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-26, 20.3, 25], "look": [1, -1, 1], "made": [-1, 1, -1]},
+        {"kind": "corner", "outline": false, "at": [28, -18, 25], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": false, "at": [28, 18, 25], "look": [-1, -1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": false, "at": [-28, -18, 25], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": false, "at": [-28, 18, 25], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [26, 20, 22], "look": [-1, 1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [18.15, 20, 22], "look": [1, 1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-18.15, 20, 22], "look": [-1, 1, 1], "made": [-1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-26, 20, 22], "look": [1, 1, 1], "made": [-1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-30, 20, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-18.15, 23.3, 22], "look": [-1, 0, 0], "made": [-1, 2, 0]},
+        {"kind": "corner", "outline": true, "at": [-26, 23.3, 22], "look": [1, 0, 0], "made": [-1, 2, 0]},
+        {"kind": "corner", "outline": false, "at": [28, -18, 2], "look": [-1, 1, 1], "made": [1, -1, 1]},
+        {"kind": "corner", "outline": false, "at": [28, 18, 2], "look": [-1, -1, 1], "made": [1, -1, -1]},
+        {"kind": "corner", "outline": false, "at": [-28, -18, 2], "look": [1, 1, 1], "made": [1, -1, 1]},
+        {"kind": "corner", "outline": false, "at": [-28, 18, 2], "look": [1, -1, 1], "made": [1, -1, 1]},
+        {"kind": "arc", "outline": true, "at": [26, 23.3, 25], "size": 3, "look": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [26, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1]},
+        {"kind": "arc", "outline": true, "at": [18.15, 23.3, 25], "size": 3, "look": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [18.15, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1]},
+        {"kind": "arc", "outline": true, "at": [-18.15, 23.3, 25], "size": 3, "look": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [-18.15, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1]},
+        {"kind": "arc", "outline": true, "at": [-26, 23.3, 25], "size": 3, "look": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [-26, 23.3, 25], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1]}
+      ]
+    },
+    {
+      "centre": [0, -20.15, 0],
+      "size": [60, 46.3, 6],
+      "mean": [0, -8.0286, 1.0429],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-30, -43.3, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, -43.3, 3], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, -3.3, 3], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-30, -3.3, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -43.3, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [30, -43.3, 3], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-17.85, -3.3, 3], "look": [-1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [30, -3.3, 3], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [17.85, -3.3, 3], "look": [1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [17.85, 0, 3], "look": [-1, 0, 0], "made": [1, 2, 0]},
+        {"kind": "corner", "outline": true, "at": [10, 0, 3], "look": [1, 0, 0], "made": [1, 0, 0]},
+        {"kind": "corner", "outline": true, "at": [10, -3.3, 3], "look": [-1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-10, -3.3, 3], "look": [1, 1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-10, 0, 3], "look": [-1, 0, 0], "made": [-1, 0, 0]},
+        {"kind": "corner", "outline": true, "at": [-17.85, 0, 3], "look": [1, 0, 0], "made": [-1, 2, 0]},
+        {"kind": "corner", "outline": true, "at": [-17.85, -3.3, 0], "look": [-1, 1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [30, -3.3, 0], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [17.85, -3.3, 0], "look": [1, 1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [17.85, -3, 0], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [10, -3, 0], "look": [1, -1, -1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [10, -3.3, 0], "look": [-1, 1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-10, -3.3, 0], "look": [1, 1, 1], "made": [1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-10, -3, 0], "look": [-1, -1, -1], "made": [-1, 1, -1]},
+        {"kind": "corner", "outline": true, "at": [-17.85, -3, 0], "look": [1, -1, -1], "made": [-1, 1, 1]},
+        {"kind": "arc", "outline": true, "at": [17.85, 0, 0], "size": 3, "look": [-1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [17.85, 0, 0], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1]},
+        {"kind": "arc", "outline": true, "at": [10, 0, 0], "size": 3, "look": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [10, 0, 0], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1]},
+        {"kind": "arc", "outline": true, "at": [-10, 0, 0], "size": 3, "look": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [-10, 0, 0], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1]},
+        {"kind": "arc", "outline": true, "at": [-17.85, 0, 0], "size": 3, "look": [-1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [-17.85, 0, 0], "size": 1.7, "look": [1, 0, 0], "made": [0, 0, -1]}
+      ]
+    },
+    {
+      "centre": [0, 0, 8],
+      "size": [3, 3, 16],
+      "mean": [1.5, 0, 8],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, 0, 16], "size": 1.5, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [0, 0, 0], "size": 1.5, "look": [0, 0, 1], "made": [1, 0, 0]}
       ]
     }
   ]

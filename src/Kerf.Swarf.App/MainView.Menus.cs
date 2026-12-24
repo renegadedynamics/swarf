@@ -192,6 +192,9 @@ public sealed partial class MainView
                 // Two faces on two parts: the placements, from the one place they're declared.
                 return [RepeatEntry(palette), MenuEntry.Separator, .. PickActions.ForPair(Store, pair).Select(a => MenuEntry.Of(a)), MenuEntry.Separator, Named(palette, "Pin the measurement")];
 
+            case ViewMenuKind.Picks when Commands.ReadJoint(s).Picks is { } joint:
+                return [RepeatEntry(palette), MenuEntry.Separator, .. PickActions.ForJoint(Store, joint).Select(a => MenuEntry.Of(a)), MenuEntry.Separator, Named(palette, "Pin the measurement")];
+
             case ViewMenuKind.Picks or ViewMenuKind.Vertex:
                 // Picks no selector can take (vertices, or edges and faces together): what can still be done, and Hole here
                 // saying what to pick.
@@ -437,7 +440,7 @@ public sealed partial class MainView
 
         if (focused is Visual v && Model.IsViewer(v))
         {
-            var kind = Store.State.Sketching is not null ? ViewMenuKind.Sketch : PicksPanel.Read(Store.State).Picks is not null || PicksPanel.ReadPair(Store.State).Pair is not null ? ViewMenuKind.Picks
+            var kind = Store.State.Sketching is not null ? ViewMenuKind.Sketch : PicksPanel.Read(Store.State).Picks is not null || PicksPanel.ReadPair(Store.State).Pair is not null || Commands.ReadJoint(Store.State).Picks is not null ? ViewMenuKind.Picks
                 : Store.State.Picked.Count > 0 ? ViewMenuKind.Vertex : ViewMenuKind.View;
             ShowViewMenu(new ViewMenu(kind, new Point(Model.Bounds.Width / 2, Model.Bounds.Height / 2), null));
             return true;
@@ -490,7 +493,7 @@ public sealed partial class MainView
     // Hole here made a hole: say what it is held to, and open its size, where the maker chooses it next.
     private void HoleMade(HoleSpot spot)
     {
-        ShowMessage($"A hole {spot.Where}. {spot.Follows}", error: false);
+        ShowMessage($"A hole {spot.Where}. {Core.Values.InWords.In(spot.Follows, Store.State.Graph.Settings)}", error: false);
         _inspector.OpenChoice("size");
     }
 }

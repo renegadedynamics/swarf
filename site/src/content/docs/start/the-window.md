@@ -79,8 +79,8 @@ Type the word you know, from another program or plain English; you don't need Sw
 - **Anywhere, in any order:** "rude" finds Extrude, and so does "extrude sketch", the name it once had.
 - **Typing errors** are forgiven: "filet", "chamfre", "extude".
 - **Descriptions** are searched last: "funnel" finds Loft, whose description mentions one.
-- **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "obj", "gear", "stretch" and
-  "joint" say so, and what to use instead. If nothing matches, the palette says what to try.
+- **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "obj", "gear" and
+  "stretch" say so, and what to use instead. If nothing matches, the palette says what to try.
 
 The order is always the same: a title that is exactly what you typed, then titles that start with it, then an
 operation whose other word is exactly what you typed ("round" lists Fillet straight after Round corners and Rounded
@@ -302,7 +302,8 @@ each shape whole, so nothing within one changes.
   slide it right and each moves straight out from their middle; shapes that share a middle, such as parts each
   modelled at the origin, spread round a ring. You can still pick on a focused shape where it's drawn. Only the view
   moves: the model doesn't change, and exporting writes the shapes where they are, which the status line reminds you.
-  Selecting something outside the list puts them back together.
+  Selecting something outside the list puts them back together. An assembly comes apart
+  [along its joints](/swarf/how-to/join-parts-so-they-move/#see-how-it-goes-together).
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a join's tool, see-through, so you can see what was taken away.

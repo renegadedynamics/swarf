@@ -165,9 +165,6 @@ end. A ring has no Start or End, and can't follow rails or a centreline.
   curve of that section's edge.
 - **"Rail 1 turns a corner of 29.9° between its first section and its last":** join the rail's curves smoothly, or use a Curve through points.
 - **"Rail 1 and rail 2 meet or cross":** keep the rails apart, in the same order round every section.
-- **"The loft was built away from rail 1":** between one shape and a point, or a point each side, a loft follows a rail only from a
-  corner of the shape. Take the rail through a corner, or add a section between. A circle has no corners, so start the rail where
-  the circle starts: the message says where.
 - **"The loft can't be made to follow its rails to a point that isn't over the middle":** the point is to one side of the sections. End on a small section
   instead.
 - **"Item 2 of the list of rails is off":** the loft was made without it. Turn it on, or take it out of the list.
@@ -212,7 +209,7 @@ end. A ring has no Start or End, and can't follow rails or a centreline.
   with points crowded together, space them out.
 - **The loft strays past its sections, and it is already Don't bulge:** it can't always hold a loft whose sections turn,
   move sideways or change shape. Make neighbouring sections more alike, add one where it strays, or choose Straight.
-- **"Kerf ran out of time":** Kerf proves that a loft carrying on curvature bends as the faces do, and gives up after
+- **"The loft ran out of time":** Kerf proves that a loft carrying on curvature bends as the faces do, and Swarf stops it after
   20 seconds. Choose a longer **Try for**, under More options. A busy computer takes longer, so a loft that built before may
   be refused: when it is quieter, press **Try again** under the error.
 

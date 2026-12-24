@@ -246,7 +246,7 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
         var all = FitChecks.Bounded(Transform3D.Translation(new Vector3D(-0.2, 0, 0)), proved, false, hole, bolt);
         Assert.Null(all.Least);
         // The travel, 0.2 and the bound's slack (a part in 10⁹), said rounded up: "0.2001".
-        Assert.Equal("and moved onto one axis, Kerf proves them at least 0.0998 mm apart, but the move takes the bolt up to 0.2001 mm, which proves nothing", all.Why);
+        Assert.Equal("and moved onto one axis, Kerf proves them at least 0.0998 mm apart, but the move takes the bolt up to 0.2001 mm, which proves nothing", InWords.Plain(all.Why));
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
         var noMore = FitChecks.Judged(good with { Least = 0.04 }, Searched);
         Assert.Null(noMore.Least);
         Assert.False(noMore.Contradicted);
-        Assert.Equal("and moved onto one axis, Kerf proves them at least 0.0998 mm apart, but the move takes the bolt up to 0.0000501 mm, which proves no more", noMore.Why);
+        Assert.Equal("and moved onto one axis, Kerf proves them at least 0.0998 mm apart, but the move takes the bolt up to 0.0000501 mm, which proves no more", InWords.Plain(noMore.Why));
         var over = FitChecks.Judged(good with { Least = 0.0998500 }, Searched);
         Assert.True(over.Contradicted);
         Assert.Null(over.Least);
@@ -287,7 +287,9 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
     [InlineData(0.0998427, 0.0998431, "0.0998427", "0.0998431")]
     public void A_contradiction_always_reads_the_claim_over_Kerfs_figure(double found, double claimed, string foundSaid, string claimedSaid)
     {
-        Assert.Equal((foundSaid, claimedSaid), FitChecks.Ordered(found, claimed));
+        // The figures carry their lengths, for a document in inches: what is compared is how they read in mm.
+        var (first, second) = FitChecks.Ordered(found, claimed);
+        Assert.Equal((foundSaid, claimedSaid), (InWords.Plain(first), InWords.Plain(second)));
         var real = Searched with { Found = found };
         var pair = Assert.IsType<FitPair>(Said(FitChecks.Judged(new FitChecks.Aligned(0.0998676, 1e-8, claimed, null), real), flanks: real).Warned);
         Assert.Contains($"flanks {foundSaid} mm apart, but the proof through the aligned pair said they are at least {claimedSaid} mm apart, more than that", pair.Message, StringComparison.Ordinal);
@@ -311,7 +313,7 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
                                            new BoundingBox(new Point3D(-3, -3, 0), new Point3D(3, 3, 10)), new BoundingBox(new Point3D(-2.5, -2.5, -5), new Point3D(2.5, 2.5, 15))),
             _ => FitChecks.Judged(new FitChecks.Aligned(0.0998676, 5.01e-5, 0.04, null), Searched),
         };
-        Assert.Equal(why, through.Why);
+        Assert.Equal(why, InWords.Plain(through.Why));
         var searchedWords = "Kerf proves a thread's distance only where both turn about one axis with one pitch, and their axes are 0.00005 mm apart, so it could only search them";
 
         // Under the least gap, as a fit is: the fit, with Kerf's least and why it is no more.
@@ -320,7 +322,7 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
         Assert.Equal((FitKind.Fit, "swarf.fit-thread"), (fit.Kind, fit.Code));
         Assert.Equal(0.049251, fit.Least);
         Assert.Equal($"their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest (Kerf proves at least 0.0492 mm, but couldn't prove there is no nearer place: " +
-                     $"{searchedWords} ({why})): the fit their allowances leave (0.4 mm on the diameter between them)", fit.Fit);
+                     $"{searchedWords} ({why})): the fit their allowances leave (0.4 mm on the diameter between them)", InWords.Plain(fit.Fit));
 
         // A least gap between Kerf's least and its figure: the in-step pair Kerf only searched is warned.
         var between = Assert.IsType<FitPair>(Said(through, gap: 0.06).Warned);

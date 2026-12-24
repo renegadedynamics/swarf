@@ -506,7 +506,7 @@ take the selector alone.
   `elements` as a further part and changes nothing here.
 
 - **C# export.** Where the exporter can follow a selector to its shape (an inline selector, a selector node, a named
-  reference: nearly every graph), it writes Kerf's call as now: `Warned.Kept(Fillet(plate, plate.Edges()…, 6)).Value` (its warnings kept, C10, 28 November 2026). Where a
+  reference: nearly every graph), it writes the call as now: `Losses.Fillet(plate, plate.Edges()…, 6)` (Kerf's Fillet, its warnings kept, C10, 28 November 2026, and Swarf's own word on what it took away, 24 December 2026). Where a
   selection arrives through a function's input, a list or a branch, it is carried as a tuple,
   `(Part Of, ShapeList<Edge> Items)`.
 
@@ -911,7 +911,38 @@ face had the remembered extent; the frame of the box's fractions, stretched only
   mm". A block as large as the plate joined on top stays quiet: its top has the plate's extent, and the solid is the
   plate made thicker in all but its history.
 
-Every `ElementTests` case kept its result; the jump, a plate made thicker or longer, a pocket's floor under a deeper,
+*As changed on 23 December 2026 (draft 41; conventions.md, C14, proposed).* A chamfer of "the last hole" went to the hole before
+it once that hole's cut was suppressed, and nothing was said: the frames gave the remembered hole back as "the nearest like it", and nothing
+remembered said that one was there already and wasn't chosen. So:
+
+- **`others`** in each `expect` (and case) with `elements`: for each selected element that others are like, by its number from 0,
+  `like`, those that weren't selected, `at`, each four numbers, its place and its `measure`; `[]` for none, never left out. At most 256,
+  the nearest; `more-others` counts the rest, where there are any.
+- **`shapes`**, at the document's top level: each shape selectors remember, once, its `centre`, `size` and `mean` as before and its
+  `marks` (at most 40): a `corner`, a `ring`, an `arc`, a `ball`, a `tip` or a `bulge`, with `outline`, whether it is of the part's outline, `at`, and what one of
+  its kind has of `size`, `look` and `made`. An `expect`'s `shape` is its number there, from 1. One no selector is of is refused (where the last selector of one is set to `"unset"` by hand, take it out too), as is a number
+  that isn't there. What a node's own rule took (`places`) keeps its shape inline.
+- **`middle`** in an element, where the place it is known by isn't `at`: a round edge's centre, a round face's middle on its axis.
+- The marks say how the part was turned, moved or mirrored, by any angle, and the frames are asked of the part put back. The known and
+  deliberate warnings above are gone for a row from one end, a symmetric part turned a quarter and a box's top face, all of which can now
+  be told; a centred pattern that gains holes still warns whichever is picked.
+
+```json
+"shape": 1,
+"elements": [{"type": "circle", "at": [26, 0, 5], "size": [8, 8, 0], "measure": 25.1327, "facing": [[0, 0, 1], [1, 0, 0]], "middle": [30, 0, 5]}],
+"others": [{"like": 0, "at": [[-30, 0, 5, 25.1327], [0, 0, 5, 25.1327]]}]
+```
+
+*As changed on 24 December 2026 (draft 41; C14, proposed).* What an `expect` (or a case) holds is of the graph before the last edit, and not of when the selector was
+made: each edit that changed nothing of the selection brings its shape, elements and `others` along (`count` and `types` can't differ; `facing`, `frame` and `line` stay as they were at
+the pick, turned with the part). One that was warned of stays as it was before that, and holds what was said:
+
+- **`doubt`**, in an `expect` with `elements` or a `box`: what was said of the selection after an earlier edit and isn't answered yet. Text, or where a length is in it a list
+  of text and lengths, as a Joint frame's `doubt`. Left out where there is none; empty is refused.
+- **`missed`**, `true`, in an `expect` or a case: the part was changed more than once since this was true of it, with nothing worked out between to follow. Such a selection is
+  taken for the same only where the part is plainly as it was. Left out otherwise; `false` is refused.
+
+Before that, every `ElementTests` case kept its result; the jump, a plate made thicker or longer, a pocket's floor under a deeper,
 narrower pocket inside it, and the block as large as the plate are tested beside the sketch (`SketchTakesStateTests`).
 
 **A selector is never stored without `expect`.** It holds what it selected when made, or the word that it holds none:
@@ -975,7 +1006,7 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
    It is done at the node whose selection changed (`swarf.selection-changed`): each node made from it says
    `swarf.made-from-changed-selection` ("Made from root, whose selection changed: …", C14, 2 December 2026, *proposed*)
    and is cleared by remembering there, with nothing of its own to remember. Nothing of this is saved.
-   Nothing else replaces what a selector remembers. Setting a selector whose `of` and steps are unchanged changes
+   Nothing else accepts a changed selection (an edit that changes nothing of it carries the memory along: above, 24 December 2026). Setting a selector whose `of` and steps are unchanged changes
    nothing and keeps what it remembers, so an assistant sending a row's arguments again to change a radius cannot
    accept a changed selection by accident. Setting one with another `of` or other steps makes another selector,
    owed what it selects by the graph that makes it (and the tools' reply says what it selects, and what the one it
@@ -1342,6 +1373,8 @@ all wait on it.
   `"frame": {"x": […], "normal": […]}`: both, since a face that flips over keeps its X and turns its normal (#167).
   If the normal has turned by more than 30°, or, after the old frame is carried onto the new normal by the smallest
   turn, X has, the node warns as any changed selection does.
+  Since 24 December 2026 one of a straight edge, or of a cylinder's or a cone's face, records its line, `"line": […]`, a direction
+  either way along it, compared where an axis is taken from it (D10 in conventions.md). A file without it opens as before.
 - **Swarf's frame is the one Kerf is given, always.** Swarf builds a Kerf `Plane` from the origin, X and normal above
   and passes that: to place a sketch, to project references (D11), to mirror or split. It never calls
   `new Plane(face)` or `ConstrainedSketch.OnFace(face)`, which choose frames of their own. One function in Core,

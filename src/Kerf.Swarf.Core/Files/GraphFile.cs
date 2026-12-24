@@ -9,7 +9,7 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Files;
 
 /// <summary>A <c>.swarf</c> file that can't be read, saying where and why.</summary>
-public sealed class GraphFileException(string message) : Exception(message)
+public sealed class GraphFileException(string message) : Exception(InWords.Plain(message)) // in millimetres: a file refused has no document to say it in
 {
     /// <summary>Whether it is a limit of the file's, not a fault: what is nested more deeply than a file holds
     /// (<see cref="GraphFile.MaxDepth"/>). A maker can build it; the edit that would is refused, saying what to do.</summary>
@@ -40,7 +40,7 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was saved by another version, 0.12.0 perhaps, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 40;
+    public const int Draft = 41;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
@@ -267,7 +267,64 @@ public static partial class GraphFile
             w.WriteEndArray();
         }
 
+        WriteShapes(w);
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// The shapes the selectors remember (draft 41), each once however many selectors are of it, in the order they are first needed:
+    /// its box, the mean of its vertices and its places (<see cref="Selection.PartPlaces"/>), which say how the part was turned or moved
+    /// since. A selector says which is its own by its number here, from 1. Left out where nothing is remembered of any.
+    /// <code>{"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 5], "marks": [{"kind": "corner", "outline": true, "at": [-15, -10, 0], "look": [1, 1, 1], "made": [1, 1, 1]}, …]}</code>
+    /// </summary>
+    private static void WriteShapes(Sink w)
+    {
+        if (w.Shapes.Count == 0)
+        {
+            return;
+        }
+
+        w.WriteStartArray("shapes");
+        foreach (var shape in w.Shapes)
+        {
+            w.WriteStartObject();
+            void Line(string name, double[] figures)
+            {
+                w.WritePropertyName(name);
+                w.WriteRawValue(() => Numbers(figures), 1);
+            }
+
+            Line("centre", shape.Box.Centre);
+            Line("size", shape.Box.Size);
+            Line("mean", shape.Mean);
+            w.WriteStartArray("marks");
+            foreach (var m in shape.Part.Marks)
+            {
+                // Only what one of its kind has, and never a ring's run, which its axis and where it starts give.
+                var figures = new List<string> { $"\"at\": {Numbers(m.At)}" };
+                if (m.Kind is "ring" or "arc" or "ball")
+                {
+                    figures.Add($"\"size\": {Number(m.Size)}");
+                }
+
+                if (m.Kind is "corner" or "ring" or "arc")
+                {
+                    figures.Add($"\"look\": {Numbers(m.Look)}");
+                }
+
+                if (m.Kind is "corner" or "ring")
+                {
+                    figures.Add($"\"made\": {Numbers(m.Made)}");
+                }
+
+                w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{{\"kind\": \"{JsonEncodedText.Encode(m.Kind)}\", \"outline\": {(m.Outline ? "true" : "false")}, {string.Join(", ", figures)}}}", 2);
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
     }
 
     /// <summary>
@@ -712,6 +769,22 @@ public static partial class GraphFile
         }
     }
 
+    // What was said of a frame or a selection and isn't answered: text, or where a length is in it, its words and its lengths in turn (Doubted).
+    private static void WriteDoubt(Sink w, string doubt)
+    {
+        var pieces = InWords.Pieces(doubt);
+        if (pieces is [{ Millimetres: null } only])
+        {
+            w.WriteString("doubt", only.Text);
+            return;
+        }
+
+        static string Text(string s) => $"\"{JsonEncodedText.Encode(s, System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\"";
+        w.WritePropertyName("doubt");
+        w.WriteRawValue(() => $"[{string.Join(", ", pieces.Select(p => p.Millimetres is not { } mm ? Text(p.Text)
+            : $"{{\"figure\": {Text(p.Text)}, \"mm\": {Number(mm)}, \"places\": {p.Places}{(p.Up is { } up ? $", \"round\": \"{(up ? "up" : "down")}\"" : "")}{(p.Alone == 0 ? "" : $", \"as\": {p.Alone}")}}}"))}]", 2);
+    }
+
     // What a selector selected (D6), its fields into an object already begun: "expect", or a case's.
     private static void WriteExpectation(Sink w, Selection.Expectation expect)
     {
@@ -723,10 +796,28 @@ public static partial class GraphFile
         }
 
         w.WriteEndArray();
+        // What was said of the selection and isn't answered yet, where something was.
+        if (expect.Doubt is { } said)
+        {
+            WriteDoubt(w, said);
+        }
+
+        // Or that its part went through more than one change it wasn't compared after.
+        if (expect.Missed)
+        {
+            w.WriteBoolean("missed", true);
+        }
+
         // The shape (its box, and the mean of its vertices, which tells which quarter turn a turned part made), and
         // either each element or (beyond the most kept one by one) the box round them all (D6): each on a line of its
         // own, so 256 elements cost 256 lines.
-        if (expect.Shape is { } shape)
+        if (expect is { Part: { } part, Shape: { } of, Mean: { } itsMean })
+        {
+            // By its number among the document's shapes, where a selector's is written once for all of them (WriteShapes). Only counting
+            // depths, its places aren't asked for: every edit counts, and few are ever saved.
+            w.WriteNumber("shape", w.Counting ? 1 : w.Shape(of, itsMean, part));
+        }
+        else if (expect.Shape is { } shape)
         {
             w.WritePropertyName("shape");
             // {"centre": […], "size": […], "mean": […]}: two levels.
@@ -760,7 +851,7 @@ public static partial class GraphFile
 
             if (held.Doubt is { } doubt)
             {
-                w.WriteString("doubt", doubt);
+                WriteDoubt(w, doubt);
             }
 
             w.WritePropertyName("shape");
@@ -812,10 +903,27 @@ public static partial class GraphFile
                 // before a raw one.
                 // {"type": …, "at": […], …, "facing": [[…], …]}: three levels.
                 w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
-                                      $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}", 3);
+                                      $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]{(e.Middle is { } middle ? $", \"middle\": {Numbers(middle)}" : "")}}}", 3);
             }
 
             w.WriteEndArray();
+        }
+
+        // Those there were like them that weren't selected (C14, draft 41): for each selected one that others are like, by its number from 0,
+        // the place and the measure of each of those. None is said too, [].
+        if (expect.Part is not null && expect.Elements is not null && !w.Counting)
+        {
+            w.WriteStartArray("others");
+            foreach (var (like, at) in expect.Others?.Like ?? [])
+            {
+                w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{{\"like\": {like.ToString(System.Globalization.CultureInfo.InvariantCulture)}, \"at\": [{string.Join(", ", at.Select(Numbers))}]}}", 3);
+            }
+
+            w.WriteEndArray();
+            if (expect.Others is { More: > 0 and var more })
+            {
+                w.WriteNumber("more-others", more);
+            }
         }
 
         if (expect.Box is { } box)
@@ -831,6 +939,13 @@ public static partial class GraphFile
             WriteNumbers(w, "x", x);
             WriteNumbers(w, "normal", normal);
             w.WriteEndObject();
+        }
+
+        if (expect.Line is { } line)
+        {
+            // The line of one straight edge or round face (D10): which way an axis taken from it ran.
+            w.WritePropertyName("line");
+            w.WriteRawValue(() => Numbers(line), 2);
         }
     }
 
@@ -1106,12 +1221,63 @@ public static partial class GraphFile
                     "Open it in the version that saved it.");
             }
 
-            Fields(root, "the file", "format", "version", "draft", "settings", "tables", "nodes", "functions");
-            var graph = Graph(root);
+            Fields(root, "the file", "format", "version", "draft", "settings", "tables", "nodes", "functions", "shapes");
+            var graph = Shaped(root, () => Graph(root));
             // What the file says, checked as a graph: by the same checks every save makes (GraphCheck).
             GraphCheck.Check(graph, registry);
             return graph;
         }
+    }
+
+    // The document's shapes, by number from 1, while its nodes are read, and which of them a selector has asked for.
+    [ThreadStatic]
+    private static (Selection.Extent Box, double[] Mean, Selection.PartPlaces.Whole Part)[]? s_shapes;
+
+    [ThreadStatic]
+    private static HashSet<int>? s_asked;
+
+    // What a file's nodes hold, read with its shapes to hand; one that nothing is of is refused, as anything written that isn't read is.
+    private static Graph Shaped(JsonElement root, Func<Graph> read)
+    {
+        try
+        {
+            s_asked = [];
+            s_shapes = root.TryGetProperty("shapes", out _) ? [.. Objects(root, "shapes", "the file", "shape").Select((e, i) => Shape(e, $"shape {i + 1}"))] : [];
+            var graph = read();
+            return Enumerable.Range(1, s_shapes.Length).FirstOrDefault(n => !s_asked.Contains(n)) is > 0 and var unasked
+                ? throw new GraphFileException($"shape {unasked}: no selector is of it: \"shapes\" holds only those that selectors remember, so take it out (the others are then numbered anew, from 1).")
+                : graph;
+        }
+        finally
+        {
+            (s_shapes, s_asked) = (null, null);
+        }
+    }
+
+    private static (Selection.Extent Box, double[] Mean, Selection.PartPlaces.Whole Part) Shape(JsonElement e, string where)
+    {
+        var box = Extent(e, where, "mean", "marks");
+        var marks = Property(e, "marks", where, JsonValueKind.Array).EnumerateArray().Select((m, i) =>
+        {
+            var at = $"{where}, mark {i + 1}";
+            if (m.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{at}: a mark is an object: its kind, where it is, and how it looks.");
+            }
+
+            var kind = String(m, "kind", at);
+            if (kind is not ("corner" or "ring" or "arc" or "ball" or "tip" or "bulge"))
+            {
+                throw new GraphFileException($"{at}: \"{kind}\" is no kind of mark: a corner, a ring, an arc, a ball, a tip or a bulge.");
+            }
+
+            var (sized, looks, made) = (kind is "ring" or "arc" or "ball", kind is "corner" or "ring" or "arc", kind is "corner" or "ring");
+            Fields(m, at, ["kind", "outline", "at", .. sized ? new[] { "size" } : [], .. looks ? new[] { "look" } : [], .. made ? new[] { "made" } : []]);
+            return Selection.PartPlaces.Whole.Mark(kind, m.TryGetProperty("outline", out var outline) && outline.ValueKind is JsonValueKind.True or JsonValueKind.False ? outline.GetBoolean()
+                    : throw new GraphFileException($"{at}: \"outline\" is true or false."),
+                Three(m, "at", at), sized ? Number(Property(m, "size", at, JsonValueKind.Number), at) : 0, looks ? Three(m, "look", at) : [0, 0, 0], made ? Three(m, "made", at) : [0, 0, 0]);
+        }).ToArray();
+        return (box, Three(e, "mean", where), new Selection.PartPlaces.Whole(marks));
     }
 
     /// <summary>The file's shape: each field where it should be, of the kind it should be, given once, and none other.
@@ -1856,11 +2022,11 @@ public static partial class GraphFile
     {
         if (aCase)
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "part-frame", "as-made");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt", "missed", "as-made");
         }
         else
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "part-frame");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt", "missed");
         }
 
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
@@ -1874,7 +2040,7 @@ public static partial class GraphFile
         // and never neither (D6).
         if (e.TryGetProperty("places", out _))
         {
-            if (new[] { "elements", "box", "frame" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
+            if (new[] { "elements", "box", "frame", "line", "others", "more-others", "doubt", "missed" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
             {
                 throw new GraphFileException($"{where}: it holds \"places\" and \"{also}\" both: places are what a node's own rule took, the rest what a selector selected.");
             }
@@ -1913,12 +2079,30 @@ public static partial class GraphFile
                 : $"{where}: \"elements\" is missing: what it selected is remembered element by element (or, beyond {Selection.Expectation.MostElements}, by \"box\").");
         }
 
+        // Its shape, by its number among the document's: every selector of one says the same of it.
+        var number = Int(e, "shape", where);
+        if (s_shapes is not { } shapes || number < 1 || number > shapes.Length)
+        {
+            throw new GraphFileException($"{where}: its shape is one of the document's \"shapes\", by its number from 1, and there is no {number}.");
+        }
+
+        s_asked?.Add(number);
+        if (!hasElements && new[] { "others", "more-others" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } of)
+        {
+            throw new GraphFileException($"{where}: \"{of}\" is of elements remembered one by one, and it holds the box round them all.");
+        }
+
         var expect = new Selection.Expectation(Int(e, "count", where), types)
         {
-            Shape = Extent(Property(e, "shape", where, JsonValueKind.Object), $"{where}, its shape", "mean"),
-            Mean = Three(Property(e, "shape", where, JsonValueKind.Object), "mean", $"{where}, its shape"),
+            Shape = shapes[number - 1].Box,
+            Mean = shapes[number - 1].Mean,
+            Part = shapes[number - 1].Part,
+            Others = hasElements ? Others(e, where) : null,
             Elements = hasElements ? Elements(e, where) : null,
             Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
+            Line = e.TryGetProperty("line", out _) ? Three(e, "line", where) : null,
+            Doubt = e.TryGetProperty("doubt", out var doubt) ? Doubted(doubt, $"{where}, its \"doubt\"") : null,
+            Missed = e.TryGetProperty("missed", out var missed) && (missed.ValueKind == JsonValueKind.True ? true : throw new GraphFileException($"{where}: \"missed\" is true, or left out.")),
         };
         if (!e.TryGetProperty("frame", out var frame))
         {
@@ -1959,8 +2143,73 @@ public static partial class GraphFile
             })])
         {
             FirstX = held.TryGetProperty("first-x", out _) ? Three(held, "first-x", here) : null, FirstZ = held.TryGetProperty("first-z", out _) ? Three(held, "first-z", here) : null,
-            Doubt = held.TryGetProperty("doubt", out var doubt) ? Text(doubt, $"{here}, its \"doubt\"") : null,
+            Doubt = held.TryGetProperty("doubt", out var doubt) ? Doubted(doubt, $"{here}, its \"doubt\"") : null,
         }) with { Count = Int(e, "count", where) };
+    }
+
+    // What was said of a frame or a selection and isn't answered: text, or where a length is in it, a list of its words and its lengths, each as it
+    // reads in millimetres (figure) and as it is (mm), so it is said in the unit the document has when it is shown.
+    private static string Doubted(JsonElement e, string where)
+    {
+        if (e.ValueKind == JsonValueKind.String)
+        {
+            return InWords.Joined([new(e.GetString()!)]) ?? throw new GraphFileException($"{where}: it holds a character no text has.");
+        }
+
+        if (e.ValueKind != JsonValueKind.Array)
+        {
+            throw new GraphFileException($"{where}: it is text, or a list of text and lengths.");
+        }
+
+        var pieces = e.EnumerateArray().Select((p, i) =>
+        {
+            var here = $"{where}, piece {i + 1}";
+            if (p.ValueKind == JsonValueKind.String)
+            {
+                return new InWords.Piece(p.GetString()!);
+            }
+
+            if (p.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{here}: it is text, or a length: its figure and its mm.");
+            }
+
+            Fields(p, here, "figure", "mm", "places", "round", "as");
+            bool? up = !p.TryGetProperty("round", out _) ? null : String(p, "round", here) switch
+            {
+                "up" => true,
+                "down" => false,
+                _ => throw new GraphFileException($"{here}: \"round\" is up or down."),
+            };
+            return new InWords.Piece(String(p, "figure", here), Number(Property(p, "mm", here, JsonValueKind.Number), here), Int(p, "places", here), up, p.TryGetProperty("as", out _) ? Int(p, "as", here) : 0);
+        }).ToList();
+        return InWords.Joined(pieces) ?? throw new GraphFileException($"{where}: it holds a length that can't be read.");
+    }
+
+    // Those there were like the elements selected that weren't: always there, [] for none, as it is what says one selected now was never chosen.
+    private static Selection.Unchosen Others(JsonElement e, string where)
+    {
+        if (!e.TryGetProperty("others", out _))
+        {
+            throw new GraphFileException($"{where}: \"others\" is missing: which others there were like what it selected, or [] where there were none.");
+        }
+
+        var like = Property(e, "others", where, JsonValueKind.Array).EnumerateArray().Select((x, i) =>
+        {
+            var here = $"{where}, others {i + 1}";
+            if (x.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{here}: it says which selected element they are like, and where each is.");
+            }
+
+            Fields(x, here, "like", "at");
+            var at = Property(x, "at", here, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 4 ? p.EnumerateArray().Select(c => Number(c, here)).ToArray()
+                : throw new GraphFileException($"{here}: \"at\" is a list of others, each four numbers: its place, and its length or area: [[x, y, z, measure], …].")).ToArray();
+            return (Int(x, "like", here), (IReadOnlyList<double[]>)at);
+        }).ToArray();
+        var more = e.TryGetProperty("more-others", out _) ? Int(e, "more-others", where) is > 0 and var n ? n
+            : throw new GraphFileException($"{where}: \"more-others\" is how many more there were than are held, 1 or more, or left out.") : 0;
+        return new Selection.Unchosen(like, more);
     }
 
     // What a selector selected, element by element (D6): each element whole, its type, a point on it, its size, its length
@@ -1977,11 +2226,14 @@ public static partial class GraphFile
                 throw new GraphFileException($"{here}: an element is an object, with its type, a point on it (at), its size, its measure and its facing.");
             }
 
-            Fields(x, here, "type", "at", "size", "measure", "facing");
+            Fields(x, here, "type", "at", "size", "measure", "facing", "middle");
             var facing = Property(x, "facing", here, JsonValueKind.Array).EnumerateArray()
                 .Select(n => n.ValueKind == JsonValueKind.Array && n.GetArrayLength() == 3 ? n.EnumerateArray().Select(c => Number(c, here)).ToArray()
                     : throw new GraphFileException($"{here}: \"facing\" is a list of directions, each three numbers: [[x, y, z], …].")).ToArray();
-            return new Selection.Element(String(x, "type", here), Three(x, "at", here), Three(x, "size", here), Number(Property(x, "measure", here, JsonValueKind.Number), here), facing);
+            return new Selection.Element(String(x, "type", here), Three(x, "at", here), Three(x, "size", here), Number(Property(x, "measure", here, JsonValueKind.Number), here), facing)
+            {
+                Middle = x.TryGetProperty("middle", out _) ? Three(x, "middle", here) : null,
+            };
         })];
     }
 

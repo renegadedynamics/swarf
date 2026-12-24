@@ -23,7 +23,7 @@ public sealed class KerfCatchAppTests
         "refusal" => () => _ = new Kerf.Geometry.Direction3D(0, 0, 0),
         // A bug in Kerf by its own mark: a failed result holding kerf.engine-fault, read (Kerf 0.12, its decision 3370, says
         // Whose.Bug of it). A colour out of range was one before 0.12, and is now the caller's (its decision 3368).
-        "bug" => () => _ = Kerf.Result<int>.Failure(Kerf.Diagnostic.Error(Kerf.DiagnosticCode.EngineFault, "A planted fault.")).Value,
+        "bug" => () => _ = Kerf.Result<int>.Failure(Kerf.Diagnostic.Error(Kerf.DiagnosticCode.EngineFault, "A planted fault, 5 long.")).Value,
         "null" => Kerf.Testing.Inside.Thrower.Null,
         "cast" => Kerf.Testing.Inside.Thrower.Cast,
         "index" => Kerf.Testing.Inside.Thrower.Index,
@@ -89,6 +89,14 @@ public sealed class KerfCatchAppTests
                 // A bug in Kerf, marked or of a bug's kind thrown inside Kerf: Kerf's, with its code, so Report a problem… is
                 // offered under it.
                 Assert.Equal($"not measured: Kerf met a fault of its own measuring this face, a bug in Kerf ({KerfFaults.Fault})", words);
+            }
+
+            // In a document of another unit Kerf's words say that they are Kerf's, in millimetres, wherever they hold a figure.
+            Assert.Equal(InWords.Kerfs(Measuring.ElementWhyNot(block, ElementKind.Face, 0, Settings.Default), NumberUnit.Inch),
+                         Measuring.ElementWhyNot(block, ElementKind.Face, 0, Settings.Default with { Length = NumberUnit.Inch }));
+            if (kind == "bug")
+            {
+                Assert.StartsWith(InWords.InMillimetres, Measuring.ElementWhyNot(block, ElementKind.Face, 0, Settings.Default with { Length = NumberUnit.Inch }));
             }
         }
     }

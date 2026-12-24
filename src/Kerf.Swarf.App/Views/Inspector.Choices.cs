@@ -170,7 +170,7 @@ public sealed partial class Inspector
         // Figures that give away a slip (34 typed for 3.4) are said here, where they are mended, as the hole says them.
         foreach (var doubt in table.Doubts(row, S.Graph.Tables))
         {
-            var said = Ui.Text(doubt, Tokens.TextSmall, Tokens.Warning);
+            var said = Ui.Text(InWords.In(doubt, S.Graph.Settings), Tokens.TextSmall, Tokens.Warning);
             said.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
             said.Name = "RowDoubt";
             panel.Children.Add(said);
@@ -303,7 +303,7 @@ public sealed partial class Inspector
                 }
 
                 var parsed = Expressions.ParseField(S.Graph, null, text, dimension);
-                var why = parsed.Argument is Literal typed ? ExportSettings.Problem(name, typed) : parsed.Problem ?? "write a number with its unit";
+                var why = parsed.Argument is Literal typed ? InWords.In(ExportSettings.Problem(name, typed), S.Graph.Settings) : parsed.Problem ?? "write a number with its unit";
                 if (why is not null || parsed.Argument is not Literal given)
                 {
                     Say(problem, $"\"{text}\" can't be the {label.ToLowerInvariant()}: {why}. It is still {shown}.");
@@ -317,7 +317,7 @@ public sealed partial class Inspector
             // A tolerance read from an earlier file that Swarf won't mesh to: said where it is set, until it is changed.
             if (name == "tolerance" && export.Unmet is { } unmet)
             {
-                Say(problem, unmet);
+                Say(problem, InWords.In(unmet, S.Graph.Settings));
             }
 
             panel.Children.Add(Field(label, new StackPanel { Spacing = 2, Children = { box, problem } }, tip));

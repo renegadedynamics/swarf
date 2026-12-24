@@ -62,14 +62,14 @@ public static class Takings
     }
 
     /// <summary>
-    /// A graph whose frames remember what they would after an edit: for a copy to be pasted later, whose part may be changed first.
+    /// A graph whose frames and selectors remember what they would after an edit: for a copy to be pasted later, whose part may be changed first.
     /// </summary>
     public static Graph Followed(AppState s, Registry registry)
     {
         var gave = Gave(s);
         var changed = s.Graph.EveryNode().Where(n => n.Taken is not null && registry.Find(n.Operation) is { Answers: not null }).Select(n => (Was: n, Now: Following(s.Graph, s.Graph, n, gave)))
             .Where(n => !ReferenceEquals(n.Was, n.Now)).Select(n => n.Now).ToList();
-        return changed.Count == 0 ? s.Graph : s.Graph.ReplaceAll(changed);
+        return Followings.Kept(s, changed.Count == 0 ? s.Graph : s.Graph.ReplaceAll(changed), gave, out _);
     }
 
     /// <summary>What each selector gave in the graph a state shows, where its results are that graph's.</summary>
@@ -86,7 +86,7 @@ public static class Takings
             return was.Taken is not null && ReferenceEquals(was.Taken.Owed, taken.Owed) ? With(node, Following(was.Id, taken, gave, Picked(was, node))) : node;
         }
 
-        if (taken.Expect?.Framed is not { } held || PutInWithItsPart(before, after, node))
+        if (taken.Expect?.Framed is not { } held || PutInWithItsPart(before, after, Apart.Uses(node.Arguments.Values)))
         {
             return node;
         }
@@ -105,11 +105,11 @@ public static class Takings
     private static bool Picked(Node was, Node now) => was.Arguments.GetValueOrDefault(Pick) is Selector a && now.Arguments.GetValueOrDefault(Pick) is Selector b &&
         !(Equals(a.Expect, b.Expect) && Equals(a.Cases, b.Cases));
 
-    // Whether a node put in by an edit works on nothing that was there before it.
-    private static bool PutInWithItsPart(Graph before, Graph after, Node node)
+    // Whether what a node put in by an edit uses was all put in with it.
+    internal static bool PutInWithItsPart(Graph before, Graph after, IEnumerable<NodeId> uses)
     {
         var seen = new HashSet<NodeId>();
-        var next = new Stack<NodeId>(Apart.Uses(node.Arguments.Values));
+        var next = new Stack<NodeId>(uses);
         while (next.TryPop(out var id))
         {
             if (!seen.Add(id))
@@ -141,7 +141,7 @@ public static class Takings
 
     private static Selector Following(NodeId node, Selector taken, Func<SelectorPlace, Value?>? gave, bool picked)
     {
-        string? OfPick(string? way) => picked ? null : gave?.Invoke(new SelectorPlace(node, Pick) { Way = way })?.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged)?.Message;
+        string? OfPick(string? way) => picked ? null : gave?.Invoke(new SelectorPlace(node, Pick) { Way = way })?.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged)?.Carrying.Message;
         Expectation? Next(Expectation? then, string? way) => then?.Framed is { } was && Now(gave, node, way) is { } now && FrameMemory.Followed(was, now, OfPick(way)) is var held && !ReferenceEquals(held, was)
             ? then with { Framed = held } : then;
         var expect = Next(taken.Expect, null);

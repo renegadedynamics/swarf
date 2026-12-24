@@ -85,6 +85,9 @@ public sealed record Told
     /// <summary>After a delete: the inputs left with nothing, each saying what it needs.</summary>
     public IReadOnlyList<InputChange> Missing { get; init; } = [];
 
+    /// <summary>After a delete: the parts of an assembly a joint placed that none does now, so the assembly isn't made until one does.</summary>
+    public IReadOnlyList<NodeId> Unheld { get; init; } = [];
+
     /// <summary>After a delete: what the handed-on inputs now use, as the deleted node used it.</summary>
     public Argument? Base { get; init; }
 
@@ -168,7 +171,7 @@ public sealed record Told
     public string? Said { get; init; }
 
     public bool Any => Said is not null || InPlace is not null || Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
-                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0 || Unfollowed.Count > 0;
+                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0 || Unfollowed.Count > 0 || Unheld.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
@@ -189,7 +192,10 @@ public static class Telling
     /// A reference to a block's owner from inside it is worded as anywhere (<see cref="Argument"/>): "what test works on
     /// (plate)".</summary>
     public static string Given(Graph graph, Registry registry, NodeId node, Argument argument) =>
-        Argument(graph, registry, node, argument is Selector selector ? selector.Of : argument);
+        Argument(graph, registry, node, Picks(argument) is { } selector ? selector.Of : argument);
+
+    // The selector an input is given, straight in or as the edge or the face an axis is taken from.
+    private static Selector? Picks(Argument? argument) => (AxisWays.Taken(argument)?.From ?? argument) as Selector;
 
     /// <summary>
     /// What an input is given, in a message, from the node that has it: as its row writes it, but for a reference to an
@@ -337,6 +343,11 @@ public static class Telling
                 var why = told.Pasted ? $"as what {(labels.Count == 1 ? "it" : "they")} used can't be seen where {(labels.Count == 1 ? "it was" : "they were")} pasted"
                     : $"as {told.Deleted ?? "a node"} {(told.DeletedCount > 1 ? "were" : "was")} {told.Gone}";
                 sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "is" : "are")} missing, {why}: {string.Join(", ", labels.Select(l => l.Label))}.");
+            }
+
+            if (told.Unheld.Count > 0)
+            {
+                sentences.Add(NothingHolds(graph, told.Unheld, now: true) + ".");
             }
 
             if (told.Case is { } @case && Case(graph, @case, now: true) is { } changed)
@@ -574,7 +585,7 @@ public static class Telling
             // What this input will use: as the edit writes it for this node (a case's nodes may hand on different bases).
             // Where a word says what the operation does to it, the shape alone ("fillet1 will round plate"); where the
             // input is named, a selector whole, or "raised's faces will be plate" would call a solid faces.
-            var given = change.Now is Selector selected && parameter?.Verb is null
+            var given = Picks(change.Now) is { } selected && parameter?.Verb is null
                 ? $"{Selectors.Describe(selected.Steps, selected.Selects, graph)} of {Argument(graph, registry, change.Node, selected.Of)}"
                 : change.Now is { } now ? Given(graph, registry, change.Node, now)
                 : told.Base is null ? "something else" : Given(graph, registry, change.Node, told.Base);
@@ -592,7 +603,7 @@ public static class Telling
             var was = change.Was is null or NodeReference or Call or Selector or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
             // A selector stays when what it referred to goes (D4): it isn't missing, its shape is (or a number one of its
             // steps took). Said as it is: "top will have no shape to select of".
-            var selector = change.Now is Selector kept
+            var selector = Picks(change.Now) is { } kept
                 ? (BuiltIn.IsSelectorNode(graph[change.Node].Operation) ? Name(graph, change.Node) : Input(change, parameter),
                    kept.Of is Missing ? "no shape to select of" : "a step with no number to go by")
                 : ((string Who, string Lacks)?)null;
@@ -600,6 +611,11 @@ public static class Telling
                 ? done ? $"{Name(graph, change.Node)} now has nothing to {verb}" : $"{Name(graph, change.Node)} will have nothing to {verb}"
                 : selector is var (who, lacks) ? done ? $"{who} now has {lacks}" : $"{who} will have {lacks}"
                 : done ? $"{Input(change, parameter)} is now missing{was}" : $"{Input(change, parameter)} will be missing{was}");
+        }
+
+        if (told.Unheld.Count > 0)
+        {
+            sentences.Add(NothingHolds(graph, told.Unheld, done));
         }
 
         if (told.Case is { } @case && Case(graph, @case, now: done) is { } changed)
@@ -619,6 +635,14 @@ public static class Telling
 
         string Input(InputChange change, Parameter? parameter) =>
             $"{Name(graph, change.Node)}'s {parameter?.DisplayName.ToLowerInvariant() ?? change.Parameter}";
+    }
+
+    // What a delete left with no joint: "flap will have no joint to hold it, so hinge can't be made".
+    private static string NothingHolds(Graph graph, IReadOnlyList<NodeId> parts, bool now)
+    {
+        var made = Core.Values.AssemblyValue.Listed(parts.Select(p => graph.Find(p)).OfType<NodePlace>().Select(p => Name(graph, p.Owners[^1].Owner.Id)).Distinct());
+        return $"{Core.Values.AssemblyValue.Listed(parts.Select(p => Name(graph, p)))} {(now ? parts.Count == 1 ? "has" : "have" : "will have")} no joint to hold {(parts.Count == 1 ? "it" : "them")}, " +
+               $"so {made} can't be made until {(parts.Count == 1 ? "it has" : "they have")} one";
     }
 
     /// <summary>A verb as a node does it: "rounds", "copies", "cuts from".</summary>

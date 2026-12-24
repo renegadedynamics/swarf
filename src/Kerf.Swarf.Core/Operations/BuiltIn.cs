@@ -61,7 +61,7 @@ public static partial class BuiltIn
             var kind = KindOfNumber(i.Choice("kind"));
             return value.Dimension == kind
                 ? value
-                : new ErrorValue("swarf.units", $"This Number holds {Parameter.Describe(kind)}, and its value is {Parameter.Describe(value.Dimension)} ({value.Summary}): " +
+                : new ErrorValue("swarf.units", $"This Number holds {Parameter.Describe(kind)}, and its value is {Parameter.Describe(value.Dimension)} ({value.Worded}): " +
                                                 $"change its kind, or give {Parameter.Describe(kind)}.");
         },
         Export = e => e["value"],
@@ -353,7 +353,7 @@ public static partial class BuiltIn
             {
                 Message = $"The {made} worked; {doing} failed.",
                 Try = "Booleans fail most where faces only just touch or lie exactly on each other: move the " + made +
-                      " a little (0.01 mm will do), so the faces clearly cross or clearly part.",
+                      InWords.Fixed(" a little (0.01 mm will do), so the faces clearly cross or clearly part."),
                 Unexplained = false,
             };
         }
@@ -400,9 +400,15 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.Leads("edges", carriesOn: "edges"),
         Evaluate = i => OfSolid(i.Edges("edges"), "A fillet rounds",
-            solid => Results.From(Kerf.Modeling.Operations.Fillet(solid, i.Edges("edges").Edges, i.Number("radius")))),
-        Export = e => $"Warned.Kept(Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]})).Value",
+            solid => Lost(solid, i.Edges("edges").Edges, Results.From(Kerf.Modeling.Operations.Fillet(solid, i.Edges("edges").Edges, i.Number("radius"))))),
+        Export = e => $"Losses.Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]})",
     };
+
+    // A solid with its edges rounded or cut, warned of where a face they don't touch went too (Losses).
+    private static Value Lost(Part solid, IReadOnlyList<Edge> edges, Value made) =>
+        made is PartValue { Part: var part } && Losses.Gone(solid, edges, part) is { Count: > 0 } gone
+            ? made with { Warnings = [.. made.Warnings, new Notice(Losses.FacesGone, Losses.GoneSaid(gone.Count)) { Try = Losses.RoundTry, Where = Values.Place.Of(gone.Select(f => (Kerf.Topology.Shape)f)) }] }
+            : made;
 
     // Chamfer: BuiltIn.Chamfers.cs (one length, two lengths, or a length and an angle).
 
@@ -532,7 +538,7 @@ public static partial class BuiltIn
             {
                 // In the words the exported code refuses it in (one copy).
                 var nothing = NothingSelected.Of(what);
-                return new ErrorValue(nothing.Code, nothing.Said) { Try = nothing.Try };
+                return new ErrorValue(nothing.Code, nothing.Carrying.Said) { Try = nothing.Carrying.Try };
             }
 
             if (steps.Numbers is not { } numbers)
@@ -558,14 +564,15 @@ public static partial class BuiltIn
     }
 
     // A rule that can't be applied, in Swarf's own words (a SelectorException's), with Kerf's kept as the detail.
-    public static ErrorValue Refused(SelectorException e) => new(e.Code, e.Message) { Try = e.Try, Detail = e.Detail };
+    public static ErrorValue Refused(SelectorException e) => new(e.Code, e.Carrying.Message) { Try = e.Carrying.Try, Detail = e.Detail };
 
     /// <summary>
     /// A selection checked against what its selector selected when made (D6 of docs/format-4.md): a large difference is
     /// a warning, and so is a selector that remembers nothing (<c>"expect": "unset"</c>), which could never warn of a
     /// change. An error is given back as it is.
     /// </summary>
-    public static Value Remembered(Value selection, Expectation? expect, Selects of)
+    /// <param name="axis">Whether an axis is taken from it (<see cref="AxisSources"/>), so that which way its line runs matters.</param>
+    public static Value Remembered(Value selection, Expectation? expect, Selects of, bool axis = false)
     {
         if (selection is not SelectionValue { Now: { } now } value)
         {
@@ -588,7 +595,7 @@ public static partial class BuiltIn
                     : "Check the selection, then remember it.",
             };
         }
-        else if (expect.Differences(now, what) is { } difference)
+        else if (expect.Differences(now, what, axis) is { } difference)
         {
             warning = new Notice(SelectionChanged, difference)
             {
@@ -603,6 +610,12 @@ public static partial class BuiltIn
                     _ => [],
                 }, what),
             };
+        }
+
+        // With nothing to say, the next edit remembers it as it is now (C14): what that takes is found here, and not where the edit is made.
+        if (warning is null)
+        {
+            now.Prepare();
         }
 
         return warning is null ? value : value with { Warnings = [.. value.Warnings, warning] };

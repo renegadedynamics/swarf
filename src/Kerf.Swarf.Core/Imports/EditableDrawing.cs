@@ -320,7 +320,7 @@ public static class EditableDrawing
         {
             return (null, new ErrorValue(EndsCode,
                 $"{name} can't be made editable: ends that meet in the file near {string.Join(", ", places.Take(3))}{(places.Count > 3 ? Invariant($" and {places.Count - 3:N0} more places") : "")} " +
-                $"lie in a chain wider than a sketch makes one point ({DrawingSketch.N(DrawingSketch.Closes)} mm), so Swarf can't join them without moving one further than that.")
+                $"lie in a chain wider than a sketch makes one point ({InWords.Figure(DrawingSketch.Closes, DrawingSketch.N(DrawingSketch.Closes))} mm), so Swarf can't join them without moving one further than that.")
             {
                 Try = "Join the ends in the program that made the file (snap them to one point), and import it again.",
             });
@@ -363,7 +363,7 @@ public static class EditableDrawing
                 Invariant($"{name} can't be made editable: its faces are what its fill rule paints of filled shapes that overlap, {outlined:N0} ") +
                 "faces that meet only at points or along their edges round a middle left unpainted, a hole that no closed outline of its own bounds. A sketch can't hold that.")
             {
-                Detail = string.Join(" ", reasons),
+                Detail = InWords.NotKerfs(string.Join(" ", reasons)),
                 Try = "Keep it fixed to its file, and draw what you want to change in a sketch of your own over it; or, in the program that made it, " +
                       "make the shapes into one path with its holes (Path, Union or Combine), and import it again.",
             });
@@ -744,7 +744,7 @@ public static class EditableDrawing
         };
     }
 
-    private static string Point(P2 p) => $"({DrawingSketch.N(Math.Round(p.X, 3) + 0.0)}, {DrawingSketch.N(Math.Round(p.Y, 3) + 0.0)}) mm";
+    private static string Point(P2 p) => $"({InWords.Figure(p.X, DrawingSketch.N(Math.Round(p.X, 3) + 0.0), 3)}, {InWords.Figure(p.Y, DrawingSketch.N(Math.Round(p.Y, 3) + 0.0), 3)}) mm";
 
     // ----- Names, joins and the sketch
 
@@ -923,7 +923,7 @@ public static class EditableDrawing
         var (input, problem, _) = SketchInput.Of(sketch);
         if (input is null)
         {
-            return (null, Differs("couldn't be read", problem), null);
+            return (null, Differs("couldn't be read", InWords.NotKerfs(problem)), null);
         }
 
         var solved = ConstrainedSketches.Solve(input, new Dictionary<string, Value>(), closedPaths);
@@ -931,12 +931,12 @@ public static class EditableDrawing
         // not a fault, but why that choice can't hold the drawing.
         if (solved.Result is ErrorValue { Code: SketchFaces.Branches or SketchFaces.CrossesItself or SketchFaces.TooThin or SketchFaces.NotClosed or SketchFaces.Failed } cannot)
         {
-            return (null, null, cannot.Message);
+            return (null, null, cannot.Carrying.Message);
         }
 
         if (solved.Result is ErrorValue || solved.Solution is not { } solution || solved.Failed)
         {
-            return (null, Differs("couldn't be solved", (solved.Result as ErrorValue)?.Message), null);
+            return (null, Differs("couldn't be solved", InWords.NotKerfs((solved.Result as ErrorValue)?.Carrying.Message)), null);
         }
 
         // Held twice, or held against itself: what Make editable adds must leave nothing of the kind.
@@ -960,12 +960,12 @@ public static class EditableDrawing
 
         if (moved > DrawingSketch.Closes)
         {
-            return (null, Differs(Invariant($"moved a point {moved:0.###e0} mm when first solved")), null);
+            return (null, Differs(Invariant($"moved a point {InWords.Figure(moved, Invariant($"{moved:0.###e0}"))} mm when first solved")), null);
         }
 
         if (deviation > Exactly + DrawingSketch.Closes)
         {
-            return (null, Differs(Invariant($"has a curve {deviation:0.###e0} mm from the file's")), null);
+            return (null, Differs(Invariant($"has a curve {InWords.Figure(deviation, Invariant($"{deviation:0.###e0}"))} mm from the file's")), null);
         }
 
         if (solved.Result is not SketchValue made)
@@ -985,7 +985,7 @@ public static class EditableDrawing
         var loose = solution.Edges(includeReferences: true).Where(e => looseIds.Contains(e.Id)).Sum(e => e.Edge.Length);
         if (Math.Abs(open - loose) > 1e-6 * Math.Max(1, open))
         {
-            return (null, null, $"its open curves would enclose or divide faces ({DrawingSketch.N(open)} mm of open curves in the drawing, {DrawingSketch.N(loose)} mm in the sketch).");
+            return (null, null, $"its open curves would enclose or divide faces ({InWords.Figure(open, DrawingSketch.N(open))} mm of open curves in the drawing, {InWords.Figure(loose, DrawingSketch.N(loose))} mm in the sketch).");
         }
 
         return (tally with { Moved = moved, Deviation = deviation }, null, null);
@@ -1095,7 +1095,7 @@ public static class EditableDrawing
                                             Math.Abs(m.X1 - face.X1) <= size && Math.Abs(m.Y1 - face.Y1) <= size);
             if (match < 0)
             {
-                return Invariant($"a face of {DrawingSketch.N(face.Area)} mm² would be another shape");
+                return Invariant($"a face of {InWords.Figure(face.Area, DrawingSketch.N(face.Area))} mm² would be another shape");
             }
 
             left.RemoveAt(match);

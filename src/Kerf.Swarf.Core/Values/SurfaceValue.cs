@@ -31,12 +31,14 @@ public sealed record SurfaceValue : Value
 
     public override ValueKind Kind => ValueKind.Surface;
 
-    public override string Summary
+    public override string Summary => InWords.Plain(Worded);
+
+    internal override string Worded
     {
         get
         {
             var faces = Shell.Faces().Count;
-            return $"surface, {(faces == 1 ? "1 face" : $"{faces} faces")}, {NumberValue.Format(Area)} mm²";
+            return $"surface, {(faces == 1 ? "1 face" : $"{faces} faces")}, {InWords.Figure(Area, NumberValue.Format(Area), 4)} mm²";
         }
     }
 

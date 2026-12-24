@@ -10,7 +10,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// many corners has too many to search.
 /// <para>
 /// Kerf makes a loft's sides on one parameter that runs along it: 0 at the first section, 1 at the last, and the same at each section between
-/// for every side and every hole (measured on Kerf 0.12.1; where it isn't so, the section is looked for on that side alone). So the places
+/// for every side and every hole (measured on Kerf 0.13.0; where it isn't so, the section is looked for on that side alone). So the places
 /// of the sections are found once, and each side is asked only whether it is there.
 /// </para>
 /// </summary>

@@ -140,6 +140,8 @@ public sealed class RevolvedSplineShellTests
     [Theory]
     [InlineData(0.5)]
     [InlineData(2)]
+    [InlineData(8)]
+    [InlineData(20)]
     public async Task A_bowl_shelled_outside_is_built_warned_at_its_rim_and_shows_its_volume_finely(double t)
     {
         // Kerf extends the outside wall's offset of the spline up to the open rim by an approximation (at 2 mm the rim is a
@@ -154,6 +156,8 @@ public sealed class RevolvedSplineShellTests
         var rim = Assert.Single(made.Warnings, w => w.Code == Operations.OffsetChecks.RimApproximate);
         Assert.StartsWith("The shell is built, but its outside walls over the solid's free-form faces", rim.Message, StringComparison.Ordinal);
 
+        // Kerf 0.12 couldn't confirm the walls past about 5 mm and refused 8 and 20 (modeling.offset-failed); Kerf 0.13.0 builds
+        // them, within 2e-10 of the figure below. The outside bends no tighter than 17.6 mm away from the wall, so 20 is no fold.
         // By Pappus, worked apart from Kerf: the bowl's side offset outwards, joined to the floor moved down by an arc about
         // the foot, and carried on along the side's tangent at the rim up to the rim's plane, as Kerf extends it.
         var expected = Outside(new Meridian(Leaning), t);
@@ -387,14 +391,25 @@ public sealed class RevolvedSplineShellTests
     [Fact]
     public async Task A_bowl_too_thick_to_shell_outside_is_told_to_turn_round_its_hollows_not_to_fit_inside()
     {
-        // At 8 mm outside Kerf's offset fails (at 5 mm too until Kerf 0.12); what to try is an outward wall's, never "fit
+        // At 60 mm outside Kerf's offset fails (at 8 mm too until Kerf 0.13.0, and at 5 until 0.12); what to try is an outward wall's, never "fit
         // inside the solid's thinnest part".
-        var (value, _) = await Shelled(Leaning, false, 8, "outside");
+        var (value, _) = await Shelled(Leaning, false, 60, "outside");
         Say(value);
         var refused = Assert.IsType<ErrorValue>(value);
-        Assert.Equal("The shell couldn't be made with walls 8 mm thick.", refused.Message);
+        Assert.Equal("The shell couldn't be made with walls 60 mm thick.", refused.Message);
         Assert.StartsWith("Make the walls thinner: outside, they must turn round the solid's hollows and inside corners", refused.Try, StringComparison.Ordinal);
         Assert.DoesNotContain("thinnest part", refused.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_shell_whose_wall_Kerf_doesnt_carry_on_to_the_rim_is_said_to_be_likely_wrong()
+    {
+        // At 40 mm outside Kerf (0.12.1 and 0.13.0 alike) stops the wall at the end of the side's own offset, 75.777 out and
+        // 17.9 below the rim, and closes it by a tolerance of 18.8 mm: a valid solid, and wrong. Kerf warns, and so does Swarf.
+        var (value, _) = await Shelled(Leaning, false, 40, "outside");
+        Say(value);
+        var said = Assert.Single(Assert.IsType<PartValue>(value).Warnings, w => w.Code == "offset.tolerance-grown");
+        Assert.StartsWith("The shell is likely the wrong shape: its faces meet only to within 18.8 mm", said.Message, StringComparison.Ordinal);
     }
 
     [Fact]

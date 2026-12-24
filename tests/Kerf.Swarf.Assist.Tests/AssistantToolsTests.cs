@@ -124,7 +124,7 @@ public sealed class AssistantToolsTests
     public void Places_only_given_to_a_node_are_never_shown_as_what_failed()
     {
         // D17: where Kerf named nothing, the edges listed are what the fillet was given, and every output says so.
-        var given = new Place("edge 4, a 12 mm line at (20, 9, -4)") { Kind = "edge", Number = 4, Source = PlaceSource.Given };
+        var given = new Place(InWords.Fixed("edge 4, a 12 mm line at (20, 9, -4)")) { Kind = "edge", Number = 4, Source = PlaceSource.Given };
         var error = new ErrorValue("modeling.fillet-failed", "The fillet couldn't be made.") { Where = [given], Detail = " " };
         var text = State.NodeText.Explained(error);
         Assert.Contains("Given (Kerf named none): edge 4, a 12 mm line at (20, 9, -4).", text);
@@ -148,12 +148,12 @@ public sealed class AssistantToolsTests
         Assert.EndsWith("(modeling.fillet-failed)", check[0].TrimEnd());
         // The most that fits, as Kerf carries it (its limit, 10), so an assistant can act on the number: just under it.
         Assert.Equal("  Try: Make the radius 9.99 mm or less.", check[1].TrimEnd());
-        Assert.StartsWith("  Where: edge 0, a 20 mm line at (-20, -15, 0);", check[2]);
+        Assert.StartsWith("  Where: edge 0, a 20 mm line at (-20, -15, 0) mm;", check[2]);
         Assert.StartsWith("  Kerf (numbering the edges among those given): The fillet with a radius of 20 is too large", check[3]);
         Assert.Equal("  Not run until it's fixed: 3 (moved).", check[4].TrimEnd());
 
         var described = await tools.Describe("round", Token);
-        Assert.Contains("edge 11, a 40 mm line at (0, 15, 10).", described);
+        Assert.Contains("edge 11, a 40 mm line at (0, 15, 10) mm.", described);
         Assert.Contains("  Kerf (numbering the edges among those given): The fillet with a radius of 20", described);
     }
 

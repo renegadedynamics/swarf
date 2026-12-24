@@ -176,7 +176,15 @@ public sealed class AssemblyAddTests
                 continue;
             }
 
-            if (!TakesShape(graph, id))
+            if (id == Flow.Joint)
+            {
+                // Between two parts, so it belongs with them, and asks for its frames.
+                if (after.Graph.Find(new1.Id)!.Owners is not [.., var inside] || inside.Owner.Id != box.Id || uses.Count > 0)
+                {
+                    wrong.Add($"{id}: not in the assembly");
+                }
+            }
+            else if (!TakesShape(graph, id))
             {
                 var at = after.Graph.Find(new1.Id)!;
                 if (at.Owners.Count != graph.Find(box.Id)!.Owners.Count || at.Index + 1 >= at.Nodes.Count || at.Nodes[at.Index + 1].Id != box.Id || uses.Count > 0)
@@ -324,7 +332,15 @@ public sealed class AssemblyAddTests
         foreach (var id in Operations().Where(id => id is not (Flow.Part or Flow.Assembly or Core.Operations.BuiltIn.BillId)))
         {
             var after = Commands.AddOn(s, Registry, id);
-            if (TakesShape(graph, id) && id != "value.is-error") // which asks it of anything, an assembly too
+            if (id == Flow.Joint)
+            {
+                // Between two parts: into the assembly selected, and with none, refused with how to make one.
+                if (selected ? after.Refusal is not null || after.Graph[box.Id].Blocks[0].Nodes.Count != 2 : after.Refusal?.Contains(Commands.PickTwoParts, StringComparison.Ordinal) != true)
+                {
+                    wrong.Add($"{id}: {after.Refusal ?? "added"}");
+                }
+            }
+            else if (TakesShape(graph, id) && id != "value.is-error") // which asks it of anything, an assembly too
             {
                 if (!ReferenceEquals(after.Graph, graph) || after.Refusal?.Contains("box is an assembly", StringComparison.Ordinal) != true)
                 {
@@ -426,7 +442,7 @@ public sealed class AssemblyAddTests
         var box = Assembled.Assembly("box", p, q);
         var group = Assembled.N(Flow.Group).WithName("whole").WithBlocks(Block.Of("nodes", lid, box));
         var s = await Assembled.Evaluated(Graph.Of(group));
-        var grounded = Shown.Grounded(s, group.Id);
+        var grounded = AssemblyExploded.Of(s, group.Id)?.Still;
         Assert.NotNull(grounded);
         Assert.Equal("q", Shown.WholeOf(s, group.Id)!.Items.Single(i => i.Id == grounded).Part!.Name);
     }

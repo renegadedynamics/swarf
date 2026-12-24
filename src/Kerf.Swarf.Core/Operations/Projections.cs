@@ -106,7 +106,7 @@ public static class Projections
         }
 
         // Where a curved face turns out of sight is no edge of the shape: Kerf's line drawing finds it. Given the faces as one
-        // shape: given one by one, Kerf 0.12.1 fails where a line of one lies on a line of another.
+        // shape: given one by one, Kerf 0.13.0 fails where a line of one lies on a line of another.
         if (faces.Any(f => !f.TryGetPlane(out _)))
         {
             var drawn = Warned.Value(global::Kerf.Drawing.DrawingOperations.ProjectLines(new[] { new Part(faces.Select(f => (Shape)f)).Shape }, global::Kerf.Drawing.Camera.Top));
@@ -272,7 +272,7 @@ public static class Projections
         catch (Refused refused) when (refused.Code is SketchFaces.Branches or SketchFaces.CrossesItself or SketchFaces.NotClosed or SketchFaces.TooThin)
         {
             throw new Refused(NotClosed, "Seen from the plane, the edges chosen don't make closed paths that keep apart (some cross, branch or stop short), so what they enclose can't be told.",
-                "Choose only the edges round the shape and its holes, or choose Lines and make the areas from them with Regions.") { Detail = refused.Said };
+                "Choose only the edges round the shape and its holes, or choose Lines and make the areas from them with Regions.") { Detail = /*<*/Values.InWords.NotKerfs(/*>*/refused./*<*/Carrying./*>*/Said/*<*/)/*>*/ };
         }
     }
 
@@ -641,6 +641,6 @@ public static class Projections
     private static Edge? Straight(Point3D a, Point3D b) =>
         Apart(a, b) <= Near ? null : Warned.Value(global::Kerf.Construction.ShapeFactory.Line(Down(a), Down(b)));
 
-    private static string Figure(double x) => (System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Figure(double x) => /*<*/Values.InWords.Figure(x, /*>*/(System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
     // </exported>
 }

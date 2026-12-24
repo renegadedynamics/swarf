@@ -16,7 +16,7 @@ public sealed record Deletion(NodeId? Node, string Name, Graph After, Told Told)
     /// <summary>Whether the maker is asked first: something uses the node, or the node decides what its block's owner
     /// gives, or what is removed changes what a switch gives. A node nothing uses is deleted at once. A function's
     /// input is asked about only where a call gives it (<see cref="Deleting.PlanInputs"/>).</summary>
-    public bool Asks { get; init; } = Told.Changes.Count > 0 || Told.Missing.Count > 0 || Told.Owners.Count > 0 || Told.Case is not null || Told.Said is not null;
+    public bool Asks { get; init; } = Told.Changes.Count > 0 || Told.Missing.Count > 0 || Told.Owners.Count > 0 || Told.Case is not null || Told.Said is not null || Told.Unheld.Count > 0;
 
     /// <summary>The question's first word: "Delete" a node, "Remove" a case or a function's input.</summary>
     public string Verb { get; init; } = "Delete";
@@ -181,6 +181,9 @@ public static class Deleting
             after = References.Rewrite(withUsers, after).Graph;
         }
 
+        // A joint is used by no reference, but the parts it put in their places are held by it, and with nothing to hold one the assembly isn't made.
+        told = told with { Unheld = Unheld(graph, after, gone) };
+
         var uses = new Dependencies(after);
         var unused = (single ? before.Uses(id) : tops.SelectMany(t => before.Uses(t.Node.Id)).Distinct())
             .Where(u => !gone.Contains(u) && before.UsedBy(u).All(gone.Contains) && Unused(after, registry, uses, u)).ToList();
@@ -274,7 +277,8 @@ public static class Deleting
                             continue;
                         }
 
-                        now ??= p is null or { HasDefault: false, Optional: false } ? null : Gone(user, p, value);
+                        // The edge or the face of an axis written in is what the maker gave the axis: said what it was, not left out.
+                        now ??= p is null || p is { HasDefault: false, Optional: false } && BuiltIn.AxisFrom(call.Operation) is null ? null : Gone(user, p, value);
                         arguments = now is null ? arguments.Remove(name) : arguments.SetItem(name, now);
                         (handedAny, lostAny) = (handedAny || wasHanded, lostAny || lost);
                     }
@@ -315,6 +319,13 @@ public static class Deleting
                 InSketch(sketch, step.Name) is { } named && gone.Contains(named))
             {
                 return (topSet.Contains(named) && reached.Left.Count == 1, topOf[named]);
+            }
+
+            // On through a part into the assembly it places (left hinge.flap, C36), as a suppress goes: a frame out there on a part deleted in there loses it.
+            if (!gone.Contains(reached.Target) && !gone.Contains(root) && reference is PathReference { Steps.Count: var steps } way && AssemblyShapes.Through(graph, way) is var through &&
+                through.FirstOrDefault(n => gone.Contains(n.Id)) is { } part)
+            {
+                return (topSet.Contains(part.Id) && through.Count == steps && through[^1].Id == part.Id, topOf[part.Id]);
             }
 
             return gone.Contains(reached.Target) ? (topSet.Contains(reached.Target) && reached.Left.Count == 0, topOf[reached.Target])
@@ -402,6 +413,13 @@ public static class Deleting
             return new(was is NodeReference r && graph.Find(r.Node) is { Node.Name: null } ? called : NodeText.Argument(graph, registry, user.Id, was, parameter), called);
         }
     }
+
+    // The parts of the assemblies the deleted joints and frames were in that joints placed before, and nothing reaches now.
+    private static IReadOnlyList<NodeId> Unheld(Graph graph, Graph after, HashSet<NodeId> gone) =>
+    [
+        .. gone.Select(graph.Find).OfType<NodePlace>().Where(p => p.Node.Operation is Flow.Joint or Flow.JointFrame or Flow.Part && p.Owners is [.., var (owner, _)] && !gone.Contains(owner.Id))
+            .Select(p => p.Owners[^1].Owner.Id).Distinct().SelectMany(assembly => AssemblyShapes.Unheld(after, assembly).Except(AssemblyShapes.Unheld(graph, assembly))),
+    ];
 
     // The deleted nodes as a question names them: by name, or by place, the first five and how many more.
     private static string Listed(Graph graph, IReadOnlyList<NodePlace> tops) =>

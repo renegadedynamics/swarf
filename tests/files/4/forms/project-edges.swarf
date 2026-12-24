@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -110,20 +110,42 @@
               "ellipse",
               "line"
             ],
-            "shape": {"centre": [0, 0, 3], "size": [30, 20, 6], "mean": [0.8, -0.2184, 3]},
+            "shape": 1,
             "elements": [
               {"type": "line", "at": [-15, 0, 6], "size": [0, 20, 0], "measure": 20, "facing": [[-1, 0, 0], [0, 0, 1]]},
               {"type": "line", "at": [0, -10, 6], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]},
               {"type": "line", "at": [0, 10, 6], "size": [30, 0, 0], "measure": 30, "facing": [[0, 0, 1], [0, 1, 0]]},
               {"type": "line", "at": [15, 0, 6], "size": [0, 20, 0], "measure": 20, "facing": [[0, 0, 1], [1, 0, 0]]},
-              {"type": "ellipse", "at": [-4, -2.1838, 6], "size": [8, 8.5134, 0], "measure": 25.9455, "facing": [[0, 0, 1], [1, 0, 0]]}
-            ]
+              {"type": "ellipse", "at": [-4, -2.1838, 6], "size": [8, 8.5134, 0], "measure": 25.9455, "facing": [[0, 0, 1], [1, 0, 0]], "middle": [0, -2.1838, 6]}
+            ],
+            "others": []
           }
         },
         "plane": {
           "plane": "XY"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 3],
+      "size": [30, 20, 6],
+      "mean": [0.8, -0.2184, 3],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-15, -10, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, -10, 6], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 6], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 6], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 6], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 0], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "bulge", "outline": false, "at": [0, 2.0729, 6]},
+        {"kind": "bulge", "outline": false, "at": [0, -6.4405, 6]},
+        {"kind": "bulge", "outline": false, "at": [0, 4.2567, 0]},
+        {"kind": "bulge", "outline": false, "at": [0, -4.2567, 0]}
+      ]
     }
   ]
 }

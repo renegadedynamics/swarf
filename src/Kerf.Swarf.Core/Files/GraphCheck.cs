@@ -353,6 +353,12 @@ internal static class GraphCheck
                                                  $"is chosen yet; {(node.Arguments.ContainsKey(ModelEdges.Of) ? "this isn't one" : "it has none")}.");
                 }
 
+                // A name in an assembly is a step of the way to one part (left hinge.flap, C36), so it leads to that one and no other.
+                if (operation.Id == Flow.Assembly && AssemblyShapes.NameProblem(node) is { } unusable)
+                {
+                    throw new GraphFileException($"{where}, its parts' names: {unusable}.");
+                }
+
                 (_visible, _outside, _loops) = (above, scope, scope.Loops);
                 _constraint = inSketch && SketchNodes.InSketchOnly(operation.Id);
                 _holds = _constraint && !operation.Id.StartsWith(SketchNodes.GeometryPrefix, StringComparison.Ordinal);
@@ -872,6 +878,11 @@ internal static class GraphCheck
                 return;
             }
 
+            if (expect.Doubt is { } doubt && string.IsNullOrWhiteSpace(doubt))
+            {
+                throw new GraphFileException($"{remembered}: its \"doubt\" is what was said of it and isn't answered yet, or isn't there.");
+            }
+
             if (expect.Count < 1)
             {
                 throw new GraphFileException($"{remembered}: its count must be 1 or more: a selector that selected nothing was never made.");
@@ -888,6 +899,12 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: its frame is an x and a normal, each three finite numbers.");
             }
 
+            if (expect.Line is { } line && (!Three(line) || Math.Abs(line.Sum(x => x * x) - 1) > 1e-3 || expect.Count != 1 ||
+                                            expect.Types is not (["line"] or ["cylinder"] or ["cone"])))
+            {
+                throw new GraphFileException($"{remembered}: its line is a direction of length 1 (three finite numbers), of one straight edge or one cylinder's or cone's face.");
+            }
+
             // The shape's box, always (D6), so a place can be compared as a fraction of it; and the mean of its vertices.
             if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
             {
@@ -895,12 +912,25 @@ internal static class GraphCheck
                                              "and the mean of the shape's vertices (mean, three finite numbers).");
             }
 
+            // Its places (draft 41), which say how the part was turned or moved since: without them a selection that went to other
+            // elements could pass for the same.
+            if (expect.Part is not { } part)
+            {
+                throw new GraphFileException($"{remembered}: it needs the places of the shape it was of (its marks).");
+            }
+
+            Marks(part.Marks, remembered);
+            if (part.Marks.Any(m => m.Picked))
+            {
+                throw new GraphFileException($"{remembered}: none of its shape's places is picked: that is a frame's.");
+            }
+
             // Element by element, up to the most kept: as many as it selected, each of a type it says it selected. Beyond
             // that, the box round them all and no element. One or the other, never both: nothing written that isn't read.
             var most = Selection.Expectation.MostElements;
             if (expect.Count > most)
             {
-                if (expect.Elements is not null || expect.Box is not { } box || !Box(box))
+                if (expect.Elements is not null || expect.Others is not null || expect.Box is not { } box || !Box(box))
                 {
                     throw new GraphFileException($"{remembered}: it selected {expect.Count}, more than the {most} remembered one by one, so it holds the box round them all " +
                                                  "(centre and size, three finite numbers each, a size from 0), and no elements.");
@@ -945,6 +975,30 @@ internal static class GraphCheck
                 {
                     throw new GraphFileException($"{here}: a face faces one way: its facing is one direction, its outward normal, not {element.Facing.Count}.");
                 }
+
+                if (element.Middle is { } middle && !Three(middle))
+                {
+                    throw new GraphFileException($"{here}: its middle is three finite numbers, in millimetres.");
+                }
+            }
+
+            // Those like them that weren't selected: each of one that was, in order, and at a place.
+            if (expect.Others is not { } others)
+            {
+                throw new GraphFileException($"{remembered}: it needs the \"others\" there were like what it selected, or none said ([]).");
+            }
+
+            var held = others.Like.Sum(o => o.At.Count);
+            if (others.Like.Any(o => o.Of < 0 || o.Of >= elements.Count || o.At.Count == 0) || !others.Like.Select(o => o.Of).SequenceEqual(others.Like.Select(o => o.Of).Distinct().Order()) ||
+                held > most || others.More < 0 || others.More > 0 && held < most)
+            {
+                throw new GraphFileException($"{remembered}: its others are each like one of the elements it selected, by its number from 0, each once and in order, at most {most} in all, " +
+                                             "and more are only counted beyond those.");
+            }
+
+            if (others.Like.SelectMany(o => o.At).Any(p => p.Length != 4 || !p.All(double.IsFinite) || p[3] < 0))
+            {
+                throw new GraphFileException($"{remembered}: each of its others is a place, three finite numbers in millimetres, and its length or area, from 0.");
             }
         }
 
@@ -953,8 +1007,7 @@ internal static class GraphCheck
         static void TookFrame(Selection.Expectation expect, string remembered)
         {
             static bool Unit(double[] v) => Three(v) && Math.Abs(v.Sum(c => c * c) - 1) <= 1e-3;
-            static bool None(double[] v) => Three(v) && v.All(c => c == 0);
-            if (expect is not { Count: 1, Types: [Selection.Expectation.FrameKind], Shape: null, Mean: null, Elements: null, Box: null, Places: null, FrameX: null, FrameNormal: null, Framed: { } held })
+            if (expect is not { Count: 1, Types: [Selection.Expectation.FrameKind], Shape: null, Mean: null, Elements: null, Box: null, Places: null, FrameX: null, FrameNormal: null, Line: null, Framed: { } held })
             {
                 throw new GraphFileException($"{remembered}: what a frame remembers is one \"part-frame\", and nothing else.");
             }
@@ -984,14 +1037,22 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: how it was set is three texts: which way it points, where it is, and where its zero is from.");
             }
 
-            if (held.Marks.Count > Selection.FrameMemory.Most)
+            Marks(held.Marks, remembered);
+        }
+
+        // A part's places, each of a kind that is known, with the ways one of that kind has.
+        static void Marks(IReadOnlyList<Selection.PartPlaces.Mark> marks, string remembered)
+        {
+            static bool Unit(double[] v) => Three(v) && Math.Abs(v.Sum(c => c * c) - 1) <= 1e-3;
+            static bool None(double[] v) => Three(v) && v.All(c => c == 0);
+            if (marks.Count > Selection.PartPlaces.Most)
             {
-                throw new GraphFileException($"{remembered}: it holds {held.Marks.Count} marks, more than the {Selection.FrameMemory.Most} a frame remembers.");
+                throw new GraphFileException($"{remembered}: it holds {marks.Count} marks, more than the {Selection.PartPlaces.Most} are remembered.");
             }
 
-            for (var i = 0; i < held.Marks.Count; i++)
+            for (var i = 0; i < marks.Count; i++)
             {
-                var m = held.Marks[i];
+                var m = marks[i];
                 // Every kind has a place; a ring has an axis, and where it starts and which way it runs from there, or neither of those.
                 var whole = Three(m.At) && Three(m.Look) && Three(m.Made) && double.IsFinite(m.Size) && m.Kind switch
                 {
@@ -1017,9 +1078,9 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: its one type is \"made\", \"open\", \"closed\" or \"meetings\".");
             }
 
-            if (expect.Elements is not null || expect.Box is not null || expect.FrameX is not null || expect.FrameNormal is not null)
+            if (expect.Elements is not null || expect.Box is not null || expect.FrameX is not null || expect.FrameNormal is not null || expect.Line is not null)
             {
-                throw new GraphFileException($"{remembered}: it holds places, and no elements, box or frame.");
+                throw new GraphFileException($"{remembered}: it holds places, and no elements, box, frame or line.");
             }
 
             if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))

@@ -269,7 +269,7 @@ public sealed class LoftJoinsUiTests
         var (window, view) = await Opened(new Graph([square, list, rails, loft]));
         view.Store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Inch));
         await Select(view, loft.Id);
-        Assert.Contains("its sides run along the rail, within 0.000039 in", Words(view));
+        Assert.Contains("its sides run along the rail, within less than 0.000001 in, as measured", Words(view));
         Assert.Contains(Words(view), w => w.StartsWith("about 0.33", StringComparison.Ordinal) && w.Contains(" in past its sections", StringComparison.Ordinal)); // 8.49 mm
         window.Close();
     }

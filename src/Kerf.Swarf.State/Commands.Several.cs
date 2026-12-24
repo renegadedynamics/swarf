@@ -132,7 +132,9 @@ public static partial class Commands
             graph = KeptAsCopies(graph, registry, originals.ToDictionary(o => copiedIds[o.Id], o => o.Id));
         }
 
+        (graph, var unheld) = Unheld(graph, registry, copies);
         var (settled, told) = SettledCopies(graph, registry, copies);
+        told = unheld is null ? told : (told ?? new Told { Copy = true }) with { Said = unheld };
         return Selected(Edit(s, Names.OnDemand(settled, registry), copies[^1].Id, told), copies);
     }
 

@@ -382,8 +382,9 @@ public sealed partial class MainView
     public void ShowMessage(Words words, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null,
         (string Label, string Name, Action Run)? action = null, bool now = false, string? replacing = null)
     {
-        // A key the words name by a placeholder, named as the maker's keys are now (KeyText), and again while it shows.
-        var message = _names.Fill(words);
+        // A key the words name by a placeholder, named as the maker's keys are now (KeyText), and again while it shows. A
+        // length still carried in them (InWords) is said in the document's unit, whoever said it.
+        var message = Core.Values.InWords.In(_names.Fill(words), LengthUnit);
         // A fault said as words (a refusal of the store's, an export's, a move's) carries its code: Report a problem… is
         // offered under it, as under every fault that is Swarf's or a bug in Kerf (C23), never under a refusal.
         if (action is null && Core.Values.FaultCodes.In(message) is not null)
@@ -858,7 +859,7 @@ public sealed partial class MainView
             var outcome = move(at);
             if (outcome.Refused is { } refused)
             {
-                ShowMessage(refused, error: false, warning: true);
+                ShowMessage(Core.Values.InWords.In(refused, LengthUnit), error: false, warning: true);
                 return;
             }
 
@@ -919,7 +920,7 @@ public sealed partial class MainView
         var outcome = await Grouping.RunAsync(Store, plan, apply);
         if (outcome.Refused is { } refused)
         {
-            ShowMessage(refused, error: false, warning: true);
+            ShowMessage(Core.Values.InWords.In(refused, LengthUnit), error: false, warning: true);
         }
         else if (outcome.Note is { } note)
         {
@@ -1000,7 +1001,7 @@ public sealed partial class MainView
         });
         if (refused is not null)
         {
-            ShowMessage(refused, error: false, warning: true);
+            ShowMessage(Core.Values.InWords.In(refused, LengthUnit), error: false, warning: true);
         }
     }
 

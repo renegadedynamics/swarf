@@ -238,7 +238,7 @@ public static class ModelEdges
 
         if (selected is not EdgesValue edges)
         {
-            return new ErrorValue("swarf.wrong-argument", $"A model edge is an edge of the model, and it was given {selected.Summary}.")
+            return new ErrorValue("swarf.wrong-argument", $"A model edge is an edge of the model, and it was given {selected.Worded}.")
             {
                 Try = "Pick one edge of the model in sketch mode, with Model edge.",
             };

@@ -42,7 +42,7 @@ public sealed class RanOutOfTimeTests
                 Began?.Invoke(i.Number("tag"));
 
                 return quiet || i.Number("tag") < 1 ? i["tag"] : extrude ? ExtrudeOutOfTime.Value
-                    : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20));
+                    : ErrorValue.Of(new Refused(Lofts.OutOfTime, "The time ran out.") { RanOutOfTime = true });
             },
         })), scheduler);
     }

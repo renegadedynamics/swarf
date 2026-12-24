@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -230,10 +230,11 @@
             "types": [
               "sphere"
             ],
-            "shape": {"centre": [0, 0, 0], "size": [20, 20, 20], "mean": [0, 0, 0]},
+            "shape": 1,
             "elements": [
-              {"type": "sphere", "at": [0, 0, 10], "size": [20, 20, 20], "measure": 1256.6371, "facing": [[0, 0, 1]]}
-            ]
+              {"type": "sphere", "at": [0, 0, 10], "size": [20, 20, 20], "measure": 1256.6371, "facing": [[0, 0, 1]], "middle": [0, 0, 0]}
+            ],
+            "others": []
           }
         },
         "try-for": {
@@ -246,6 +247,16 @@
           "node": "cq2m7w2gs2"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 0],
+      "size": [20, 20, 20],
+      "mean": [0, 0, 0],
+      "marks": [
+        {"kind": "ball", "outline": false, "at": [0, 0, 0], "size": 10}
+      ]
     }
   ]
 }

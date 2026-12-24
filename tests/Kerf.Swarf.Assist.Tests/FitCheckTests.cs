@@ -329,10 +329,10 @@ public sealed class FitCheckTests(ITestOutputHelper output)
     [InlineData(12.34567, "12.3457", "12.3456")]
     public void A_bound_is_rounded_its_own_way_at_most_up_and_at_least_down(double figure, string most, string least)
     {
-        Assert.Equal(most, FitChecks.AtMost(figure));
-        Assert.Equal(least, FitChecks.AtLeast(figure));
-        Assert.True(double.Parse(FitChecks.AtMost(figure), System.Globalization.CultureInfo.InvariantCulture) >= figure);
-        Assert.True(double.Parse(FitChecks.AtLeast(figure), System.Globalization.CultureInfo.InvariantCulture) <= figure);
+        Assert.Equal(most, InWords.Plain(FitChecks.AtMost(figure)));
+        Assert.Equal(least, InWords.Plain(FitChecks.AtLeast(figure)));
+        Assert.True(double.Parse(InWords.Plain(FitChecks.AtMost(figure)), System.Globalization.CultureInfo.InvariantCulture) >= figure);
+        Assert.True(double.Parse(InWords.Plain(FitChecks.AtLeast(figure)), System.Globalization.CultureInfo.InvariantCulture) <= figure);
     }
 
     [Fact]

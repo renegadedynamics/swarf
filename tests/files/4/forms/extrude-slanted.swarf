@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -129,47 +129,74 @@
           "choice": "slanted"
         },
         "along": {
-          "select": "edges",
-          "of": {
-            "node": "ec6z3rbtxt"
-          },
-          "steps": [
-            {
-              "step": "near",
-              "point": {
-                "call": "value.vector",
-                "arguments": {
-                  "x": {
-                    "number": 5.866,
-                    "unit": "mm"
+          "call": "axis.of-edge",
+          "arguments": {
+            "edge": {
+              "select": "edges",
+              "of": {
+                "node": "ec6z3rbtxt"
+              },
+              "steps": [
+                {
+                  "step": "near",
+                  "point": {
+                    "call": "value.vector",
+                    "arguments": {
+                      "x": {
+                        "number": 5.866,
+                        "unit": "mm"
+                      },
+                      "y": {
+                        "number": 1,
+                        "unit": "mm"
+                      },
+                      "z": {
+                        "number": 8.16,
+                        "unit": "mm"
+                      }
+                    }
                   },
-                  "y": {
-                    "number": 1,
-                    "unit": "mm"
-                  },
-                  "z": {
-                    "number": 8.16,
-                    "unit": "mm"
+                  "count": {
+                    "number": 1
                   }
                 }
-              },
-              "count": {
-                "number": 1
+              ],
+              "expect": {
+                "count": 1,
+                "types": [
+                  "line"
+                ],
+                "shape": 1,
+                "elements": [
+                  {"type": "line", "at": [5.866, 1, 8.1603], "size": [10, 0, 17.3205], "measure": 20, "facing": [[0, 1, 0], [0.866, 0, -0.5]]}
+                ],
+                "others": [],
+                "line": [0.5, 0, 0.866]
               }
+            },
+            "points": {
+              "choice": "plus-z"
             }
-          ],
-          "expect": {
-            "count": 1,
-            "types": [
-              "line"
-            ],
-            "shape": {"centre": [5, 0, 8.6603], "size": [11.7321, 2, 18.3205], "mean": [5, 0, 8.6603]},
-            "elements": [
-              {"type": "line", "at": [5.866, 1, 8.1603], "size": [10, 0, 17.3205], "measure": 20, "facing": [[0, 1, 0], [0.866, 0, -0.5]]}
-            ]
           }
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [5, 0, 8.6603],
+      "size": [11.7321, 2, 18.3205],
+      "mean": [5, 0, 8.6603],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-0.866, -1, 0.5], "look": [1.366025, 1, 0.366025], "made": [1.366025, 1, 0.366025]},
+        {"kind": "corner", "outline": true, "at": [9.134, -1, 17.8205], "look": [0.366025, 1, -1.366025], "made": [1.366025, 1, 0.366025]},
+        {"kind": "corner", "outline": true, "at": [9.134, 1, 17.8205], "look": [0.366025, -1, -1.366025], "made": [1.366025, 1, 0.366025]},
+        {"kind": "corner", "outline": true, "at": [-0.866, 1, 0.5], "look": [1.366025, -1, 0.366025], "made": [1.366025, 1, 0.366025]},
+        {"kind": "corner", "outline": true, "at": [0.866, -1, -0.5], "look": [-0.366025, 1, 1.366025], "made": [1.366025, 1, 0.366025]},
+        {"kind": "corner", "outline": true, "at": [10.866, -1, 16.8205], "look": [-1.366025, 1, -0.366025], "made": [1.366025, 1, 0.366025]},
+        {"kind": "corner", "outline": true, "at": [10.866, 1, 16.8205], "look": [-1.366025, -1, -0.366025], "made": [1.366025, 1, 0.366025]},
+        {"kind": "corner", "outline": true, "at": [0.866, 1, -0.5], "look": [-0.366025, -1, 1.366025], "made": [1.366025, 1, 0.366025]}
+      ]
     }
   ]
 }

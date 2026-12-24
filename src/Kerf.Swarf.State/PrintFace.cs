@@ -25,7 +25,10 @@ public sealed record PrintWayUp(Vector3 Down)
 
     /// <summary>Why the face chosen for the bed can't be trusted now, in Swarf's words; null where it can (or there is
     /// none: as drawn).</summary>
-    public string? Doubt { get; init; }
+    public string? Doubt { get => InWords.Plain(DoubtCarrying); init => DoubtCarrying = value; }
+
+    // The same with its figures carried (InWords).
+    internal string? DoubtCarrying { get; private init; }
 
     /// <summary>What Kerf warned in finding the way up (the part's and the face's boxes, the turn), in Swarf's words: said
     /// with it by whoever shows it. None where it was worked out within another's taking (the print checks, an export),
@@ -39,9 +42,17 @@ public sealed record PrintWayUp(Vector3 Down)
     public bool Turned => Face is not null && Doubt is null;
 
     /// <summary>In words: "as drawn, its Z up", or "on the face chosen for the bed (its outward normal (0, −1, 0))".</summary>
-    public string Said => !Turned ? "as drawn, its Z up"
+    public string Said => InWords.In(SaidCarrying, Unit);
+
+    /// <summary>The way up with its words in a document's unit.</summary>
+    public PrintWayUp In(NumberUnit unit) => this with { Unit = unit, DoubtCarrying = InWords.In(DoubtCarrying, unit), Warnings = [.. Warnings.Select(w => w.In(unit))] };
+
+    // The unit its words are in: millimetres, until it is shown.
+    private NumberUnit Unit { get; init; } = NumberUnit.Millimetre;
+
+    internal string SaidCarrying => !Turned ? "as drawn, its Z up"
         : FaceHidden ? $"with the face chosen for the bed down (it faces {Describe(Down)} in the model), though that face is on a body hidden in the view"
-        : Above > PrintGeometry.OnBed ? $"printed with the face chosen for the bed downwards (it faces {Describe(Down)} in the model), though it doesn't touch the bed: the part rests on what lies lower, {NumberValue.Format(Math.Round(Above, 2))} mm below it"
+        : Above > PrintGeometry.OnBed ? $"printed with the face chosen for the bed downwards (it faces {Describe(Down)} in the model), though it doesn't touch the bed: the part rests on what lies lower, {InWords.Figure(Above, NumberValue.Format(Math.Round(Above, 2)), 2)} mm below it"
         : $"with the face chosen for the bed down (it faces {Describe(Down)} in the model)";
 
     /// <summary>How far the face chosen stands above where the part rests on the bed, in millimetres: 0 where it is on it.</summary>
@@ -329,13 +340,18 @@ public static class PrintFace
         }
 
         return only.Area < originalArea / 1.5 || only.Area > originalArea * 1.5
-            ? (default, $"The face chosen for the bed isn't the face it was after {name}: it is {NumberValue.Format(Math.Round(only.Area, 1))} mm², where the face chosen was {NumberValue.Format(Math.Round(originalArea, 1))} mm².")
+            ? (default, $"The face chosen for the bed isn't the face it was after {name}: it is {InWords.Figure(only.Area, NumberValue.Format(Math.Round(only.Area, 1)), 1)} mm², where the face chosen was {InWords.Figure(originalArea, NumberValue.Format(Math.Round(originalArea, 1)), 1)} mm².")
             : (only, null);
     }
 
     // An argument's value now: as the inspector works it out, and an inline call (a vector written in) by its operation.
-    private static Value? ValueOf(AppState s, Argument argument)
+    private static Value? ValueOf(AppState s, Node node, Argument argument)
     {
+        if (argument is Selector selector)
+        {
+            return SelectionOf(s, node, selector);
+        }
+
         if (Expressions.Value(s, argument) is { } known)
         {
             return known;
@@ -349,8 +365,13 @@ public static class PrintFace
         var values = new Dictionary<string, Value>(StringComparer.Ordinal);
         foreach (var p in op.Parameters)
         {
-            if ((call.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, a) : p.Default) is not { } v || v is ErrorValue)
+            if ((call.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, node, a) : p.Default) is not { } v || v is ErrorValue)
             {
+                if (a is null && p.Optional)
+                {
+                    continue; // it may be left out, and is
+                }
+
                 return null;
             }
 
@@ -374,7 +395,12 @@ public static class PrintFace
         foreach (var p in operation.Parameters)
         {
             // A selection (a Place against's faces) as the node was given it; any other argument as worked out now.
-            var value = node.Arguments.TryGetValue(p.Name, out var a) ? a is Selector selector ? SelectionOf(s, node, selector) : ValueOf(s, a) : p.Default;
+            var value = node.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, node, a) : p.Default;
+            if (value is null && a is null && p.Optional)
+            {
+                continue; // it may be left out, and is: the step says what it does without it
+            }
+
             if (value is null or ErrorValue)
             {
                 return null;
@@ -424,7 +450,7 @@ public static class PrintFace
         var selected = BuiltIn.Select(shape, Selects.Faces, steps);
         if (selected is ErrorValue error)
         {
-            return (default, $"The face chosen for the bed can't be found on the part now: {error.Message}");
+            return (default, $"The face chosen for the bed can't be found on the part now: {error.Carrying.Message}");
         }
 
         var faces = ((FacesValue)selected).Faces;
@@ -435,7 +461,7 @@ public static class PrintFace
 
         if (BuiltIn.Remembered(selected, face.Expect, Selects.Faces).Warnings.FirstOrDefault(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered) is { } changed)
         {
-            return (default, $"The face chosen for the bed isn't the face it was: {changed.Message}");
+            return (default, $"The face chosen for the bed isn't the face it was: {changed.Carrying.Message}");
         }
 
         // Beyond D6's judgement, which takes "the top face" for the top face however it changed (right for a fillet's
@@ -444,7 +470,7 @@ public static class PrintFace
         {
             if (was.Measure > 0 && (now.Measure < was.Measure / 1.5 || now.Measure > was.Measure * 1.5))
             {
-                return (default, $"The face chosen for the bed isn't the face it was: its rule finds a face of {NumberValue.Format(Math.Round(now.Measure, 1))} mm², where the face chosen was {NumberValue.Format(Math.Round(was.Measure, 1))} mm².");
+                return (default, $"The face chosen for the bed isn't the face it was: its rule finds a face of {InWords.Figure(now.Measure, NumberValue.Format(Math.Round(now.Measure, 1)), 1)} mm², where the face chosen was {InWords.Figure(was.Measure, NumberValue.Format(Math.Round(was.Measure, 1)), 1)} mm².");
             }
 
             if (was.Facing.Count > 0 && now.Facing.Count > 0 && Dot(was.Facing[0], now.Facing[0]) < Math.Cos(Math.PI / 180))

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -91,11 +91,12 @@
             "types": [
               "circle"
             ],
-            "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0.6, 0, 5]},
+            "shape": 1,
             "elements": [
-              {"type": "circle", "at": [-3, 0, 10], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, 1], [1, 0, 0]]},
-              {"type": "circle", "at": [-3, 0, 0], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, -1], [1, 0, 0]]}
-            ]
+              {"type": "circle", "at": [-3, 0, 10], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, 1], [1, 0, 0]], "middle": [0, 0, 10]},
+              {"type": "circle", "at": [-3, 0, 0], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, -1], [1, 0, 0]], "middle": [0, 0, 0]}
+            ],
+            "others": []
           }
         },
         "radius": {
@@ -103,6 +104,25 @@
           "unit": "mm"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 5],
+      "size": [30, 20, 10],
+      "mean": [0.6, 0, 5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-15, -10, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, -10, 10], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 10], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-15, 10, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, -10, 10], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 10], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [15, 10, 0], "look": [-1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 10], "size": 3, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": false, "at": [0, 0, 0], "size": 3, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
     }
   ]
 }

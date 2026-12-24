@@ -19,10 +19,6 @@ namespace Kerf.Swarf.Core.Operations;
 public static class Patches
 {
     // <exported>
-    // Kerf holds a patch to the least of this and a hundred-thousandth of its loop's size, so given no limit of its own it goes by
-    // the size alone: 0.0003 mm for a loop 30 mm across, a millimetre for one of 100 m.
-    private const double NoLimit = 1e6;
-
     // Off its loop by more than this, it is said to be: less than any printer or mill can show.
     private const double Noticed = 0.001;
 
@@ -61,24 +57,13 @@ public static class Patches
     public static Patched Filled(object edges, object? faces, System.Collections.IEnumerable? points, double seconds)
     {
         var outer = global::Kerf.Cancellation.Current;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        using var limit = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(outer);
-        limit.CancelAfter(System.TimeSpan.FromSeconds(seconds));
-        // Asked between steps too: a web app on one thread has no timer until its work is done.
-        void Check()
-        {
-            outer.ThrowIfCancellationRequested();
-            if (clock.Elapsed.TotalSeconds > seconds)
-            {
-                throw new System.OperationCanceledException();
-            }
-        }
-
         try
         {
-            using (global::Kerf.Cancellation.Use(limit.Token))
+            // Kerf reads its limit on the clock wherever it asks, so it is kept in a web app on one thread too, which has no timer until its work
+            // is done; and takes none of nought.
+            using (global::Kerf.Cancellation.Within(System.TimeSpan.FromSeconds(System.Math.Max(1e-3, seconds))))
             {
-                return Filled(edges, faces, points, clock, seconds, Check, limit.Token);
+                return Filled(edges, faces, points, global::Kerf.Cancellation.ThrowIfRequested);
             }
         }
         catch (System.OperationCanceledException) when (!outer.IsCancellationRequested)
@@ -88,7 +73,7 @@ public static class Patches
         }
     }
 
-    private static Patched Filled(object edges, object? faces, System.Collections.IEnumerable? points, System.Diagnostics.Stopwatch clock, double seconds, System.Action check, System.Threading.CancellationToken token)
+    private static Patched Filled(object edges, object? faces, System.Collections.IEnumerable? points, System.Action check)
     {
         var loop = new System.Collections.Generic.List<Edge>();
         foreach (var edge in EdgesOf(edges, null))
@@ -130,14 +115,9 @@ public static class Patches
         }
 
         var tangent = beside.Where((f, n) => !beside.Take(n).Any(g => g.IsSame(f))).ToList();
-        var result = Near(loop, tangent, through, 0, clock, seconds, check);
+        var result = Near(loop, tangent, through, 0, check);
         if (!result.TryGetValue(out var patch))
         {
-            if (result.Error is { Code.Value: "modeling.patch-timed-out" })
-            {
-                throw new System.OperationCanceledException();
-            }
-
             if (result.Error is { Code.Value: "modeling.patch-not-closed" } open && Loose(loop) is var (gap, at, to))
             {
                 throw new Refused("swarf.patch-open", $"The edges don't close into a loop: one ends at {P(at)}, and the nearest end of another is {F(gap)} mm away, at {P(to)}.",
@@ -154,15 +134,16 @@ public static class Patches
         var face = patch.Faces()[0];
         var said = new System.Collections.Generic.List<(string, string, string)>();
         var inside = result.Diagnostics.Where(d => d.Code.Value == raised).SelectMany(d => d.Values).Where(v => v.Name == "inside").Select(v => v.Value).DefaultIfEmpty(0).Max();
-        if (System.Math.Max(patch.Report.Deviation, inside) > Noticed)
+        var off = patch.Report.Deviation;
+        if (System.Math.Max(off.Value, inside) > Noticed)
         {
-            said.Add(("swarf.patch-off", $"The patch is up to {F(patch.Report.Deviation)} mm off its edges{(inside > patch.Report.Deviation ? $", and may be {F(inside)} mm from its true shape inside them" : "")}: as near as Kerf could make it.",
+            said.Add(("swarf.patch-off", $"The patch is up to {F(off.Value)} mm off its edges{(off.IsBound ? "" : ", as measured")}{(inside > off.Value ? $", and may be {F(inside)} mm from its true shape inside them" : "")}: as near as Kerf could make it.",
                 "If that matters, fill the loop in smaller parts, each with four sides or fewer."));
         }
 
-        foreach (var off in Lists.ItemsOff("edges", edges, "patch").Concat(Lists.ItemsOff("faces to carry on", faces, "patch")).Concat(Lists.ItemsOff("points", points, "patch")))
+        foreach (var left in Lists.ItemsOff("edges", edges, "patch").Concat(Lists.ItemsOff("faces to carry on", faces, "patch")).Concat(Lists.ItemsOff("points", points, "patch")))
         {
-            said.Add(("swarf.patch-item-off", off, Lists.TurnOn));
+            said.Add(("swarf.patch-item-off", left, Lists.TurnOn));
         }
 
         if (points is not null && through.Count == 0)
@@ -189,7 +170,7 @@ public static class Patches
         var flat = patch.Report.Construction == PatchConstruction.Plane;
         // A plane, and a ball or a cone Kerf carries on as itself, can neither fold nor cross. But a ball's belt is a wall as any other is.
         var exact = flat || patch.Report.Construction == PatchConstruction.Quadric;
-        var seen = exact ? null : Look(face, sampled, rims, whole: patch.Report.Construction == PatchConstruction.Coons, patch.Report.Deviation, check);
+        var seen = exact ? null : Look(face, sampled, rims, whole: patch.Report.Construction == PatchConstruction.Coons, off.Value, check);
         var facings = flat ? null : seen?.Facings ?? Meshed(face, rims);
         var ring = Ring(sampled);
         var across = Through(ring);
@@ -241,7 +222,7 @@ public static class Patches
         var width = 2 * rims.Max(p => p.DistanceTo(middle));
         var (rise, swells) = Past(face, loop, through, way ?? new Vector3D(0, 0, 1), seen?.Places);
         // Kerf's boxes and the edges themselves are this near.
-        var hair = System.Math.Max(3 * patch.Report.Deviation, System.Math.Min(0.001, 1e-4 * width));
+        var hair = System.Math.Max(3 * off.Value, System.Math.Min(0.001, 1e-4 * width));
         if (swells is { } far && far > Swell * width)
         {
             said.Add(("swarf.patch-swells", $"The patch swells {F(System.Math.Round(far, 3))} mm past its loop, which is {F(System.Math.Round(width, 3))} mm across{(beside.Count > 0 ? ", to carry on the faces beside it" : "")}.",
@@ -286,19 +267,18 @@ public static class Patches
 
     // The coarsest patch that is near enough. The finest Kerf can make comes nearest, but Kerf takes 15 s to enclose one that it takes
     // 0.3 s for where it is coarser, so each finer one is made only where the one before was refused for how near it came.
-    // Kerf looks at its time and at a cancel between its own steps, not within one: so one that is stopped, or out of time, goes on until the step
-    // it is in is done (6 s past its 20 for a star of many points), and Swarf looks for both again before the next.
-    private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, int step, System.Diagnostics.Stopwatch clock, double seconds, System.Action check)
+    private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, int step, System.Action check)
     {
         check();
         (int Degree, int Segments)[] fineness = [(8, 30), (12, 60), (16, 60), (25, 60)];
+        // Given no tolerance, Kerf holds it to a hundred-thousandth of its loop's size, however large: 0.0003 mm for a loop 30 mm across, a
+        // millimetre for one of 100 m.
         var made = Patch.Make(loop.Cast<IShape>(), new PatchOptions
         {
-            TangentTo = [.. tangent], Points = [.. through], Tolerance = NoLimit, AngularTolerance = Angle.FromDegrees(0.1),
+            TangentTo = [.. tangent], Points = [.. through], AngularTolerance = Angle.FromDegrees(0.1),
             MaxDegree = fineness[step].Degree, MaxSegments = fineness[step].Segments,
-            Timeout = System.TimeSpan.FromSeconds(System.Math.Max(1e-6, seconds - clock.Elapsed.TotalSeconds)),
         });
-        return step < fineness.Length - 1 && made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" } ? Near(loop, tangent, through, step + 1, clock, seconds, check) : made;
+        return step < fineness.Length - 1 && made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" } ? Near(loop, tangent, through, step + 1, check) : made;
     }
 
     private static bool Up(Vector3D n) => System.Math.Abs(n.Z) > 1e-6 ? n.Z > 0 : System.Math.Abs(n.X) > 1e-6 ? n.X > 0 : n.Y >= 0;
@@ -1215,13 +1195,13 @@ public static class Patches
     private static Point3D Middle(System.Collections.Generic.IReadOnlyList<Point3D> of) =>
         new((of.Min(p => p.X) + of.Max(p => p.X)) / 2, (of.Min(p => p.Y) + of.Max(p => p.Y)) / 2, (of.Min(p => p.Z) + of.Max(p => p.Z)) / 2);
 
-    private static string P(Point3D p) => $"({F(p.X)}, {F(p.Y)}, {F(p.Z)})";
+    private static string P(Point3D p) => $"({F(p.X)}, {F(p.Y)}, {F(p.Z)}) mm";
 
     // A figure as a maker reads it: four places, and one too small for them in full enough to be told from nothing.
     private static string F(double x)
     {
         var text = System.Math.Abs(x) >= 5e-5 || System.Math.Abs(x) < 1e-7 ? x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) : x.ToString("0.#######", System.Globalization.CultureInfo.InvariantCulture);
-        return text == "-0" ? "0" : text;
+        return /*<*/Values.InWords.Figure(x, /*>*/text == "-0" ? "0" : text/*<*/, 4)/*>*/;
     }
     // </exported>
 }

@@ -73,8 +73,9 @@ public sealed class LoftFollowTests
     private static async Task<List<Point3D>> On(Node curve, params Node[] before)
     {
         var graph = Linked([.. before, curve]);
-        var value = (CurveValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[curve.Id];
-        return [.. value.Segments.SelectMany(s => Enumerable.Range(0, 21).Select(k => s.PositionAt(k / 20.0)))];
+        var value = (await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[curve.Id];
+        return value is SketchValue sketch ? [.. sketch.Sketch.Edges().SelectMany(e => Enumerable.Range(0, 21).Select(k => e.PositionAt(k / 20.0)))]
+            : [.. ((CurveValue)value).Segments.SelectMany(s => Enumerable.Range(0, 21).Select(k => s.PositionAt(k / 20.0)))];
     }
 
     private static Literal Bool(bool b) => new(new BooleanValue(b));
@@ -251,15 +252,23 @@ public sealed class LoftFollowTests
     [InlineData(200, 300, 6.9, 60, 0.5, "no-bulge")]
     [InlineData(20, 30, 0.6, 30, 0.5, "smooth")]
     [InlineData(20, 30, 0.6, 30, 0.05, "smooth")]
-    [InlineData(20, 30, 0.6, 30, 0.945, "smooth")]
     [InlineData(20, 30, 0.05, 30, 0.31, "smooth")]
-    public async Task A_rail_left_out_is_found_however_short_its_bend(double width, double height, double radius, double degrees, double along, string between)
+    public async Task A_rail_to_a_point_is_followed_from_no_corner_however_short_its_bend(double width, double height, double radius, double degrees, double along, string between)
     {
-        // The loft Kerf makes instead is a plain pyramid, along the rail everywhere but at the bead.
+        // Kerf 0.12.1 left such a rail out, made a plain pyramid, along the rail everywhere but at the bead, and reported the rail followed exactly.
         var (square, drawn) = (Rect(width, width), Beaded(width / 2, height, radius, degrees, along));
         var rail = Node("sketch.place", ("sketch", Ref(drawn)), ("plane", PlaneOf("XZ")));
-        var error = await Refused("swarf.loft-rail-missed", null, square, drawn, rail, List(At(square, 0), Tip(0, 0, height)), Loft([("between", Choice(between)), .. Rails(rail)]));
-        Assert.Contains("only from a corner of the shape", error.Try);
+        var (part, _) = await Made(square, drawn, rail, List(At(square, 0), Tip(0, 0, height)), Loft([("between", Choice(between)), .. Rails(rail)]));
+        Assert.True(Off(part, await On(rail, drawn)) < 1e-5);
+    }
+
+    [Fact]
+    public async Task A_rail_that_bends_where_the_loft_is_all_but_a_point_is_refused_as_not_proved()
+    {
+        // The bead is half as wide as the loft is there, and pushes the far side through it.
+        var (square, drawn) = (Rect(20, 20), Beaded(10, 30, 0.6, 30, 0.945));
+        var rail = Node("sketch.place", ("sketch", Ref(drawn)), ("plane", PlaneOf("XZ")));
+        await Refused("modeling.loft-not-proved", null, square, drawn, rail, List(At(square, 0), Tip(0, 0, 30)), Loft(Rails(rail)));
     }
 
     [Fact]
@@ -279,12 +288,12 @@ public sealed class LoftFollowTests
     }
 
     [Fact]
-    public async Task A_shape_between_two_points_says_a_rail_starts_from_its_corners()
+    public async Task A_shape_between_two_points_follows_a_rail_through_no_corner()
     {
         var square = Rect(20, 20);
         var side = Through((0, 0, 0), (7, 0, 6), (10, 0, 15), (0, 0, 30));
-        var error = await Refused("swarf.loft-rail-missed", null, square, side, List(Tip(0, 0, 0), At(square, 15), Tip(0, 0, 30)), Loft(Rails(side)));
-        Assert.Contains("only from a corner of the shape", error.Try);
+        var (part, _) = await Made(square, side, List(Tip(0, 0, 0), At(square, 15), Tip(0, 0, 30)), Loft(Rails(side)));
+        Assert.True(Off(part, await On(side)) < 1e-6);
     }
 
     [Fact]
@@ -496,23 +505,20 @@ public sealed class LoftFollowTests
     }
 
     [Fact]
-    public async Task A_rail_Kerf_leaves_out_and_says_nothing_of_is_refused()
+    public async Task A_rail_from_one_shape_to_a_point_is_followed_wherever_it_leaves_the_shape()
     {
-        // Kerf 0.12.1, from one shape to a point: a rail that starts at no corner isn't followed, and its report says it was.
+        // Kerf 0.12.1 left out a rail that starts at no corner, and its report said it was followed.
         var (square, disc) = (Rect(20, 20), Disc(10));
         var (ogive, side) = (Through((10, 0, 0), (8, 0, 15), (0, 0, 30)), Through((0, 10, 0), (0, 8, 15), (0, 0, 30)));
         foreach (var (shape, rail) in new[] { (square, ogive), (disc, side) })
         {
             foreach (var sections in new[] { List(At(shape, 0), Tip(0, 0, 30)), List(Tip(0, 0, 30), At(shape, 0)) })
             {
-                var error = await Refused("swarf.loft-rail-missed", null, shape, rail, sections, Loft(Rails(rail)));
-                Assert.StartsWith("The loft was built away from rail 1", error.Message);
-                Assert.Contains(shape == disc ? "only from where its outline starts, at (10, 0, " : "only from a corner of the shape", error.Try);
+                Assert.True(Off((await Made(shape, rail, sections, Loft(Rails(rail)))).Part, await On(rail)) < 1e-6);
             }
         }
 
-        // Each thing it says to try for a disc, tried: a rail from where the outline starts, the disc turned to start at the rail, and
-        // a section between.
+        // And a disc's from where its outline starts, turned to start at the rail, and with a section between.
         var start = Through((10, 0, 0), (8, 0, 15), (0, 0, 30));
         var turned = Node("op.rotate", ("shape", Ref(disc)), ("axis", Call("axis.along", ("point", Vector(0, 0, 0)), ("direction", Vector(0, 0, 1)))), ("angle", Deg(90)));
         var less = Disc(8);

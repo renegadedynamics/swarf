@@ -69,7 +69,7 @@ public static class Sections
                 continue;
             }
 
-            var faces = Warned.Value(Kerf.Modeling.Operations.Section((Shape)solid, new[] { Beside(box, plane) }, 0, true)).Faces().Where(f => f.Area > 0).ToList();
+            var faces = Warned.Value(Kerf.Modeling.Operations.Section((Shape)solid, new[] { plane }, 0, true)).Faces().Where(f => f.Area > 0).ToList();
             var (above, below) = (over > Near, under < -Near);
             if (faces.Count == 0 && above && below)
             {
@@ -115,17 +115,6 @@ public static class Sections
         return sketch;
     }
 
-    // The same plane with its origin beside a body (level with the middle of the body's box, which is in the plane's own
-    // coordinates). Kerf cuts with a square about the origin, sized by how far the body is from the document's own origin and
-    // not from the plane's, so from an origin off to one side the square stops short: part of the section is gone, or all of
-    // it, without a word (Kerf 0.12.1). From here it always reaches past the body on every side.
-    private static Frame3D Beside(BoundingBox box, Frame3D plane)
-    {
-        var (x, y, o, across, up) = (box.Center.X, box.Center.Y, plane.Origin, plane.XDirection, plane.YDirection);
-        return Frame3D.At(new Point3D(o.X + (x * across.X) + (y * up.X), o.Y + (x * across.Y) + (y * up.Y), o.Z + (x * across.Z) + (y * up.Z)),
-            new Vector3D(across.X, across.Y, across.Z), new Vector3D(plane.ZDirection.X, plane.ZDirection.Y, plane.ZDirection.Z));
-    }
-
     // Whether a face is flat and lies on the plane.
     private static bool Along(Face face, Frame3D plane)
     {
@@ -149,6 +138,6 @@ public static class Sections
     }
 
     // A distance as a maker reads it: up to three places, no trailing zeros, and never "0" for one that isn't.
-    private static string Figure(double x) => (x < 0.001 ? x : System.Math.Round(x, 3)).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Figure(double x) => /*<*/Values.InWords.Figure(x, /*>*/(x < 0.001 ? x : System.Math.Round(x, 3)).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
     // </exported>
 }

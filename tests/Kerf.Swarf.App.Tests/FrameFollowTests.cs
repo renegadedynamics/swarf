@@ -27,6 +27,8 @@ public sealed class FrameFollowTests
     private static readonly Node Box = Assembled.Assembly("box", Lid, Hinge);
     private static readonly Graph Model = Graph.Of([Plate, .. Holes, .. Cuts, Turned, Box]);
 
+    private static Literal Plain(double n) => new(new NumberValue(n, Dimension.None));
+
     private static Literal Word(string choice) => new(new ChoiceValue(choice));
 
     private static Node[] Hole(string name, double x, double y, double diameter)
@@ -211,11 +213,10 @@ public sealed class FrameFollowTests
         Assert.NotEqual(held, at64);
         await d.Do(s => Length(72)(Length(70)(s)));
         Assert.NotEqual(at64, d.Held());
-        // The gap C34 names: turned over and made longer before the turn was worked out, it is compared over both at once, and here that says
-        // nothing. (Said one day, so much the better: C34 and the node's help then say less.)
-        Assert.Equal("", await d.Do(s => Length(74)(Turn(180)(s))));
+        // Turned over and made longer before the turn was worked out, it is compared over both at once, and the turn is said all the same (it
+        // went unsaid until 23 December 2026; other such pairs may still, as C34 and the node's help say).
+        Assert.Contains(Over, await d.Do(s => Length(74)(Turn(180)(s))));
         // What is doubted stands through any number of them.
-        Assert.Contains(Over, await d.Do(Turn(0)));
         Assert.StartsWith(Standing, await d.Do(Length(76)));
         var doubted = d.Held();
         Assert.StartsWith(Standing, await d.Do(s => Zero("y")(Length(80)(Length(78)(s)))));
@@ -391,6 +392,63 @@ public sealed class FrameFollowTests
         Assert.Equal("", await d.Do(from(70)));
     }
 
+    private static Func<AppState, AppState> In(NumberUnit unit) => s => Commands.Edit(s, s.Graph with { Settings = s.Graph.Settings with { Length = unit } });
+
+    // What was said is written down with its lengths, not only as words: said in the unit the document has when it is read, in a
+    // file that holds none of the characters that carry them.
+    [Fact]
+    public async Task What_was_said_is_in_the_documents_unit_whenever_that_is_changed()
+    {
+        const string mm = "the one it was on looks to be at (10.6, 29.13, 0) mm", inches = "the one it was on looks to be at (0.4174, 1.1469, 0) in";
+        var (d, from) = await Ringed(4);
+        await d.Do(from(40));
+        await d.Do(from(70));
+        var said = await d.Do(from(75));
+        Assert.StartsWith(Standing, said);
+        Assert.Contains(mm, said);
+        var file = GraphFile.Write(d.State.Graph);
+        Assert.Contains("\"doubt\": [\"Said after an earlier change", file);
+        Assert.DoesNotContain(file, c => c is >= '\uFDD0' and <= '\uFDEF');
+
+        await d.Reopen();
+        var now = await d.Do(In(NumberUnit.Inch));
+        Assert.StartsWith(Standing, now);
+        Assert.Contains(inches, now);
+        Assert.DoesNotContain("mm", now);
+        await d.Reopen();
+        Assert.Equal(now, d.Says());
+        Assert.Contains(inches, await d.Do(from(80)));
+        Assert.Equal(said, await d.Do(In(NumberUnit.Millimetre))); // to the letter
+
+        // Written down in a document in inches, it is the same.
+        (d, from) = await Ringed(4);
+        await d.Do(In(NumberUnit.Inch));
+        await d.Do(from(40));
+        Assert.Contains(inches, await d.Do(from(70)));
+        Assert.Contains(inches, await d.Do(from(75)));
+        Assert.Equal(said, await d.Do(In(NumberUnit.Millimetre)));
+        Assert.Equal("", await d.Do(s => Commands.Remember(s, Hinge.Id, SelectorPlace.Taken)));
+    }
+
+    // Remembering the pick still answers what was said of the pick alone, written down with a length in it.
+    [Fact]
+    public async Task A_picks_doubt_with_a_length_is_known_for_the_picks_and_said_in_the_unit()
+    {
+        var d = await Document.Of(Model);
+        var (then, words) = (d.Held(), $"It was at ({InWords.Figure(25.4, "25.4")}, {InWords.Figure(0, "0")}) mm.");
+        var held = FrameMemory.Followed(then, then with { Of = [1, 2, 3], How = ["plus-z", .. then.How.Skip(1)] }, words);
+        Assert.Equal(FrameMemory.PickDoubted + words, held.Doubt);
+        await d.Do(Length(62)); // the part as it was would answer it
+        var graph = d.State.Graph;
+        var hinge = graph[Hinge.Id];
+        d = await Document.Of(GraphFile.Read(GraphFile.Write(graph.Replace(hinge with { Taken = hinge.Taken!.Paid(hinge.Taken.Expect! with { Framed = held }) }))));
+        Assert.Equal(held.Doubt, d.Held().Doubt);
+        Assert.EndsWith("It was at (25.4, 0) mm.", d.Says());
+        Assert.EndsWith("It was at (1, 0) in.", await d.Do(In(NumberUnit.Inch)));
+        await d.Do(s => Commands.Remember(s, Hinge.Id, "pick"));
+        Assert.Null(d.Held().Doubt);
+    }
+
     [Fact]
     public async Task What_its_pick_was_warned_of_stands_until_it_is_answered()
     {
@@ -415,15 +473,18 @@ public sealed class FrameFollowTests
         Assert.DoesNotContain(d.State.ResultOf(Hinge.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged); // both at once
         Assert.Equal("", await Sets(d, "disc", 10));
 
-        // One of the pick's alone, the frame having nothing to say itself: its hole's cutter turned about itself, which C14 tells by where its seam is.
-        (d, _) = await Ringed(4);
+        // One of the pick's alone, the frame having nothing to say itself: the bore through a disc's middle goes, and what is nearest there is
+        // then the disc's own round side, about the same point.
+        var disc = Assembled.N("part.cylinder", ("diameter", Assembled.Mm(60)), ("height", Assembled.Mm(8)), ("align", Word("centre"))).WithName("disc");
+        Node[] bored = [.. Hole("bore", 0, 0, 5)];
+        var pocket = Assembled.Box("pocket", 8, 6, 20).WithArgument("align", Word("centre"));
+        var there = Assembled.N("op.move", ("shape", Assembled.Ref(pocket)), ("by", Literals.Vector(5, 16, 0))).WithName("there");
+        var cuts = Cut(disc, [.. bored, there]);
+        var lid = Assembled.Part("lid", cuts[^1]);
+        var hinge = Frame(lid, ".Where(GeomType.Cylinder).Near(0, 0, 0)", "plus-z") with { Id = Hinge.Id };
+        d = await Document.Of(Graph.Of([disc, .. bored, pocket, there, .. cuts, Assembled.Assembly("box", lid, hinge)]));
         Assert.Equal("", d.Says());
-        await d.Do(s =>
-        {
-            var pin = s.Graph.EveryNode().Single(n => n.Name == "ring0 pin");
-            var turned = Assembled.N("op.rotate", ("shape", Assembled.Ref(pin)), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", Assembled.Deg(90)));
-            return Commands.Edit(s, s.Graph.InsertAfter(pin.Id, turned).Replace(s.Graph.EveryNode().Single(n => n.Name == "ring0").WithArgument("shape", Assembled.Ref(turned))));
-        });
+        await d.Do(s => Commands.Edit(s, s.Graph.Replace(s.Graph[bored[1].Id].WithArgument("by", Literals.Vector(100, 0, 0)))));
         Assert.Contains(d.State.ResultOf(Hinge.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
         Assert.StartsWith(pick, await Sets(d, "disc", 9));
         Assert.StartsWith(pick, await Sets(d, "disc", 10));
@@ -470,5 +531,33 @@ public sealed class FrameFollowTests
         Assert.Contains(Over, d.Says());
         Assert.Equal("", d.Says(copy));
         Assert.Equal("", await d.Do(Length(66), copy));
+    }
+
+    [Fact]
+    public async Task A_part_made_larger_and_turned_at_once_isnt_given_a_turn_it_didnt_make()
+    {
+        var plate = Assembled.Box("plate", 80, 60, 6).WithArgument("align", Word("centre"));
+        Node[] holes = [.. Hole("a", -30, -20, 6), .. Hole("b", 0, -20, 6), .. Hole("c", -30, 20, 6), .. Hole("d", 30, -20, 6)];
+        var cuts = Cut(plate, holes);
+        var notch = Assembled.Box("notch", 20, 20, 60).WithArgument("align", Word("centre"));
+        var there = Assembled.N("op.move", ("shape", Assembled.Ref(notch)), ("by", Literals.Vector(30, 20, 0))).WithName("notch there");
+        var notched = Assembled.N("op.cut", ("target", Assembled.Ref(cuts[^1])), ("tool", Assembled.Ref(there))).WithName("notched");
+        var scale = Assembled.N("op.scale", ("shape", Assembled.Ref(notched)), ("factor", Plain(1))).WithName("scale");
+        var turned = Assembled.N("op.rotate", ("shape", Assembled.Ref(scale)), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", Assembled.Deg(0))).WithName("turned");
+        var lid = Assembled.Part("lid", turned);
+        var graph = Graph.Of([plate, .. holes, .. cuts, notch, there, notched, scale, turned, Assembled.Assembly("box", lid, Frame(lid, ".Where(GeomType.Plane).GroupBy(Axis.Z).Last()") with { Id = Hinge.Id })]);
+        AppState Larger(AppState s) => Commands.SetArgument(s, scale.Id, "factor", Plain(1.5));
+        AppState Quarter(AppState s) => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(-90));
+
+        // Two changes seen as one: that it was turned is said, and not about which axis, which would be a guess and was the wrong one.
+        var d = await Document.Of(graph);
+        var said = await d.Do(s => Quarter(Larger(s)));
+        Assert.Contains("turned or mirrored", said);
+        Assert.DoesNotContain("about X", said);
+
+        // Each by itself is told.
+        d = await Document.Of(graph);
+        Assert.Equal("", await d.Do(Larger));
+        Assert.Contains("90° about Z", await d.Do(Quarter));
     }
 }

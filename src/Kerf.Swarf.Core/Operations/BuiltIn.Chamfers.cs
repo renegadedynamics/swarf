@@ -71,13 +71,14 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("edges", carriesOn: "edges"),
-        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Chamfered(i, solid)),
+        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Lost(solid, i.Edges("edges").Edges, Chamfered(i, solid))),
         Export = e => (e.Literal("kind") as ChoiceValue)?.Choice switch
         {
-            TwoLengths => $"Warned.Kept(FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"two lengths\"), {e["length"]}, {e["second"]}, null)).Value",
-            LengthAndAngle => $"Warned.Kept(FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"a length and an angle\"), {e["length"]}, " +
-                              $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]})).Value",
-            _ => $"Warned.Kept(Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]})).Value",
+            // The names begin with an underscore, as none of a model's own does.
+            TwoLengths => $"Losses.Cut({e.Of("edges")}, {e["edges"]}, (_solid, _edges) => Warned.Kept(FeatureDepth.Chamfered(_solid, _edges, FeatureDepth.FirstFace({e["face"]}, _edges, \"two lengths\"), {e["length"]}, {e["second"]}, null)).Value)",
+            LengthAndAngle => $"Losses.Cut({e.Of("edges")}, {e["edges"]}, (_solid, _edges) => Warned.Kept(FeatureDepth.Chamfered(_solid, _edges, FeatureDepth.FirstFace({e["face"]}, _edges, \"a length and an angle\"), {e["length"]}, " +
+                              $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]})).Value)",
+            _ => $"Losses.Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]})",
         },
     };
 
@@ -112,7 +113,7 @@ public static partial class BuiltIn
         {
             // Said by the figure that doesn't fit, with Kerf's words and its edges kept beneath.
             var failed = angle is { } a ? Kerf.Modeling.Operations.Chamfer(solid, edges, length, Angle.FromDegrees(a), face) : Kerf.Modeling.Operations.Chamfer(solid, edges, length, second, face);
-            return ErrorValue.From(failed) with { Message = tooLong.Said, Try = tooLong.Try, Unexplained = false };
+            return ErrorValue.From(failed) with { Message = tooLong.Carrying.Said, Try = tooLong.Carrying.Try, Unexplained = false };
         }
 
         // From Kerf 0.11 a chamfer by a length and an angle is at that angle to the first face wherever its faces meet, or

@@ -300,7 +300,7 @@ corpus checks (the kept files rewritten and their results) always run. With the 
 minute in all) was the last class of a run and warned, so it is marked `[RunsLong]` too.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.12.1, from nuget.org since 21 December 2026; 0.11.0 from 10 December 2026; during the offline period, below, the `0.10.0-offline.N` and
+`Kerf.Modeling` package (0.13.0, from nuget.org since 24 December 2026; 0.12.1 from 21 December 2026; 0.11.0 from 10 December 2026; during the offline period, below, the `0.10.0-offline.N` and
 `0.11.0-offline.N` builds `Directory.Packages.props` named), with
 `Kerf.Sketching` at the same version, not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
 whether or not the change is then made from here: it is how the owner sees what was asked and why. If
@@ -1493,8 +1493,8 @@ fifteen significant figures, until the bound said is at or under the size said (
 it), the bound's figure is left out and the size said instead ("walls this thick or more can't fit", "takes no more than
 this thickness"), true as the size is at or over the bound. The maker's own size is said with significant figures
 enough to differ from Kerf's figure ("thickened by 9.9999999 mm", not "10 mm"), and to four significant figures at
-least, so a size is never "0 mm" (3.229e-7 is "0.0000003229 mm"). Explain's words are in millimetres whatever the
-document's unit. What to try is a thousandth under the limit or half of it, whichever is more, cut down to two places or
+least, so a size is never "0 mm" (3.229e-7 is "0.0000003229 mm"). The figures are worked out in
+millimetres and said in the document's unit (C11, *settled*, owner, 23 December 2026). What to try is a thousandth under the limit or half of it, whichever is more, cut down to two places or
 three significant figures, strictly under the figure said and never under the margin (else none is offered). A taper's
 refusal says where it fails at a hundredth at or past the true point: where Swarf's search found it, which lies
 between the last place that held and the first that failed, the hundredth over the last place that held where one
@@ -2169,6 +2169,49 @@ units, and a vector is three expressions.**
   the unit it was typed in; a point or a radius bare is millimetres. A file holding a plain number where a parameter
   takes a length or an angle is refused.
 - A node can't be named a unit's word (`mm`, `in`, …), and `5'` and `5"` are refused, saying to write `5 ft`, `5 in`.
+- **Every length and place in a message is in the document's own unit** (*settled*, owner, 23 December 2026; it was
+  millimetres in every document): in an inch document, every error, warning, note, refusal and report, in the app, at the
+  command line and to the assistants. Exported C# stays in millimetres, its messages too, and no model's shape changes.
+  How it is done (*proposed*, 23 December 2026, `feat/messages-in-the-documents-unit`):
+  - **A figure in a message carries its length** (`InWords`): whatever works the message out writes the figure as it reads
+    in millimetres with its value beside it, between characters no text can hold, and whoever shows it writes it in the
+    document's unit (`InWords.In`), from the value and never from the digits. So the evaluator doesn't know the unit, a
+    kept result serves any unit, and changing the unit changes the words at once with nothing worked out again; a
+    document in millimetres reads as it did, to the letter; and a node named "10 mm plate" is left alone. An `ErrorValue`'s,
+    a `Notice`'s or a `Place`'s own `Message`, `Try` and `Description` read in millimetres; `AppState.ResultOf` and
+    `SelectionAt` give them in the document's unit, and a message made of another's words takes its `Carrying`.
+  - **Areas and volumes** are in the unit squared or cubed; angles and counts are as they were. An inch figure has two places
+    more than the millimetre one (an area three, a volume five) and four at least, so two figures told apart in
+    millimetres are told apart in inches. A least figure to give is rounded up in the unit it is said in and a most is cut
+    down, so the figure advised is one that is taken.
+  - **Kerf's own words** are quoted as Kerf says them and never converted, as only Kerf knows which of its figures is a
+    length: in a document not in millimetres they begin "(Kerf's own words, its lengths in millimetres)", which stays true
+    where a figure is a count, an angle or a line number. A detail that is Swarf's own, or in an imported file's unit, says
+    it isn't Kerf's (`InWords.NotKerfs`) and is never said to be; Kerf's words inside a sentence of Swarf's go through
+    `InWords.Quoted`.
+  - **A place says its unit,** after the brackets, in millimetres too: "at (20, 0, 5) mm", "at (0.7874, 0, 0.1969) in". A
+    row of a sketch in a document in millimetres shows its places bare, as its drawing has them.
+  - **A limit in fixed words** (`InWords.Fixed`: "at least 0.01 mm", "5 mm or less") is read as one from the words beside
+    it, and rounded as any least or most is.
+  - **Compared in millimetres, shown in the unit.** Messages are compared, and said once, before they are put in the
+    document's unit; a value is put in it all the way down (`InWords.In(Value)`: a list's items, a group's, an assembly's
+    parts).
+  - **A message a file keeps** (a Joint frame's doubt, C34) keeps each length beside its words (`InWords.Pieces`), never the
+    characters that carry it, so a change of unit later changes what it says. A file whose figure isn't its length rounded is
+    refused: it would say one thing in millimetres and another in inches.
+  - **It fails safe.** Every text the app shows passes one place (`ShownWords`: text, tips, headings, window titles, what a
+    screen reader is told, the view's labels), and every answer of the command line and the tools `InWords.Shown`: a message
+    whoever shows it forgot to convert reads in plain words, in millimetres and saying so, never with the characters that
+    carry it. A test fails on one all the same.
+  - **What to type is shown as it would be typed** (`InWords.AsTyped`): "such as 5 mm" is right in any document. So are the
+    unit a file says it is in and a figure typed into a box labelled in millimetres (the printer's), and a sketch's text.
+  - **In a helper copied into exported C#**, the carrying is written between `/*<*/` and `/*>*/`, which the export leaves
+    out, and what it writes instead of a figure with a format between `/*=` and `=*/` (`ExportedSource`).
+  - **Held by** the source, read with its types for a figure before a unit, a length typed into words, a place, and
+    another message's words, that aren't carried, a limit with no unit, and a detail copied without whose words it is
+    (`Detail = e.Detail` for `e.CarryingDetail`) (`LengthsInSourceTests`, in the app's tests; what needn't be is listed
+    there by file and member, each with why, and an entry no longer needed fails), and by every test
+    that makes a message: one with a raw length in it is refused as it is made (`tests/LengthsCarried.cs`).
 - A function input whose kind changes loses a default that no longer fits, and says so; a vector's default is split
   where the expression reader finds its commas.
 
@@ -2200,14 +2243,42 @@ its normal, as a box's top face does, and an axis `Z` or `Z through (5, 0, 0) mm
   wherever that is exact: kept by Regions, Offset, Round corners and a Boolean of sketches on one plane; carried by
   Place, Move and Rotate, mapped as its points are (`Planes.Carried`); passed on by a function's result, a loop's pass
   and a list's or a group's node. Only sketches on different planes combined have none (C22).
-- **An axis taken from geometry points one stated way** (`Planes.Pointed`), never the way the model's history built it:
-  of the two ways along the line, the one going up (+Z); for a level line (within 1e-9), the one towards +X; failing
-  that, +Y. So a hole drilled down and one drilled up, a cylinder and its mirror image, and an edge whichever way its
-  curve runs, give the same axis. A positive angle turns anticlockwise seen from the axis's tip, as about X, Y and Z;
-  Rotate, Revolve and Pattern round a circle take a negative angle for the other way (Revolve's and the pattern's
-  from −360° to 360°, not 0). No axis Swarf makes points along −X, −Y or −Z, and none is written so: an axis reads
-  `Z`, `Z through (5, 0, 0) mm` or in words, and the inspector says which way a derived one points ("the axis of the
-  cylinder face of bore, pointing up (+Z)"). The export's `Pointed` helper does the same.
+- **An axis taken from an edge or a face keeps the way it ran when it was picked** (the owner, 23 December 2026: every axis
+  input, Rotate's and all others'; where the way can't be told any more, an error). It was worked out afresh each time, so a
+  level edge tilted by a hair turned a Rotate right round, unsaid. How, *proposed* (23 December 2026):
+  - *The way is a choice in the file.* `axis.of-edge` and `axis.of-face` have **Points** (`points`: `plus-x` to `minus-z`), and
+    an edge or a face picked where an axis goes is written in as one of them, inline: `{"axis.of-edge": {"edge": …, "points":
+    "plus-x"}}`. One mechanism for every operation with an axis, and nothing remembered unseen (C14, C24).
+  - *Picked, it is what it always was:* up (+Z); for a level line (within 1e-9), towards +X; failing that, +Y; then named as
+    the nearest of the six (`KeptWays.Picked`). The edit that gives the edge fills it in, whoever makes the edit: the app, an
+    assistant, a paste (`AxisWays.Filled`). Changing the rule that finds the edge, or its shape, keeps the way; picking again
+    says it anew, but for the very edge choosing began with, picked back or found by another rule, whose way comes back with it.
+    An assistant's `set` of a new edge or face is a pick.
+  - *An edge given before its shape is known* is given the way its pick remembers, or, where nothing remembers one (an edge of a
+    function's input), is owed it: written in when the edge is first worked out, as part of the same edit (`AxisWays.Known`), so a
+    maker is never shown an error they didn't earn. What is owed isn't saved.
+  - *None said is an error,* `swarf.axis-way`, naming the two ways to choose from: a file written by hand, or a node or an input
+    that gives edges reaching an axis. Never a guess. *Parallel to* an edge asks for none: it is the same either way.
+  - *Within 5° of square to its way* (a Joint frame's figure, `KeptWays.Least`) is the same error: there the next hair would turn
+    it round.
+  - *Carried past square in one step, it keeps the way it says,* which is then the other way along the line, and warns
+    (`swarf.selection-changed`). A selection of one straight edge or one cylinder's or cone's face remembers its line
+    (`Expectation.Line`, `"line"` in the file, either way along it), and where an axis is taken from it (`AxisSources`), a line 30° or
+    more from the remembered one is a change, as a flat face's frame is (`TurnAllowed`), answered the same ways: Remember, another
+    pick, or putting it back. It joins what else the selection says, in one warning, and the exported C# says it. A selection that
+    is no axis is never warned of by it. One remembered before this has no line, and at an axis says so until it is remembered.
+  - *What can't be told:* a line turned by 180° in one step, or to within 30° of that, is the same line to look at as one not
+    turned, so an axis along it may point the other way with nothing said.
+  - *A flat face's normal* is kept the same way: a plate's face tilted past level has the same flip.
+  - *The other way round* is one button beside the input, **Turn it round**; a negative angle still does it too.
+  - *Place against's Axes in line* takes two round faces, not an axis, and keeps both the same way (C15's entry has it).
+  - *Not changed:* the way a path of picked open edges runs, and where a thread starts on its axis, are rules of their own.
+  - X, Y, Z, a sketch's own axes and one an `axis.*` node works out from points keep their own rules. The export carries
+    `KeptWays`, so a program with its numbers changed turns and refuses as the graph does.
+  A positive angle turns anticlockwise seen from the axis's tip, as about X, Y and Z; Rotate, Revolve and Pattern round a
+  circle take a negative angle for the other way (Revolve's and the pattern's from −360° to 360°, not 0). An axis reads `Z`,
+  `Z through (5, 0, 0) mm` or in words, and the inspector says which way a derived one points ("the axis of the cylinder face
+  of bore, pointing up (+Z)"). The tools write it `edges(@plate: …) towards +X`.
 - **What the tools print of a plane or an axis, they read back to the same argument:** `XY - (1 mm + 2 mm)`, `work + 3
   mm` (a node by its bare name, as they print it, or `@work`), `faces(@block: .GroupBy(Axis.X).Last())` (in the tools'
   text a plane's or an axis's selector is written as they read it; the graph's row says it in words), and `Z through
@@ -2384,9 +2455,11 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   still kept by the app (the model at any row); only the evaluator's cache of past inputs is trimmed, and a forgotten
   result is worked out again, the same.
 - **A refusal that came of running out of time is never remembered as the inputs' result** (*settled*, owner, 23 December 2026, 22 December 2026,
-  with a loft's Try for): it says how busy the computer was, and a result depends on its inputs alone. Kerf marks one by
-  its value `time-limit`, and Swarf's own limits by `Refused.RanOutOfTime` (an Extrude's overhangs on the way to the next
-  face); either is `ErrorValue.RanOutOfTime`. **Try for** is one choice wherever it is given (`BuiltIn.TryFor`): the same
+  with a loft's Try for): it says how busy the computer was, and a result depends on its inputs alone. Every such limit
+  is Swarf's own (*proposed*, 24 December 2026): Kerf 0.13.0 stops nothing for the time it has taken, so what may run long is
+  asked for within `Kerf.Cancellation.Within`, in the graph and the exported C# alike, and marked by `Refused.RanOutOfTime`
+  (`ErrorValue.RanOutOfTime`). A refusal for the amount of work (Kerf's `work-limit`) is the same on every machine, so it is an
+  ordinary one, remembered as any. **Try for** is one choice wherever it is given (`BuiltIn.TryFor`): the same
   key, times and words. It is kept only as the last try of the place that asked (the node,
   in its pass or call): served while that place asks for the same thing, so an edit elsewhere doesn't usually spend the
   limit again; forgotten as soon as the place asks for anything else, so changing an input and changing it back tries again,
@@ -2913,7 +2986,8 @@ written inline in an argument.
        ("What these edges were when the selector was made isn't recorded, so it can't warn if they change.") is
        shown only once the graph has settled with the selector still owed (or once the store has stopped waiting for
        an answer slow to come, rule 1).
-    5. **Remembering anew is a deliberate act**, and the only thing that replaces what a selector remembers:
+    5. **Remembering anew is a deliberate act**, and the only thing that accepts a selection that changed (what a quiet edit carries along with
+       its part is *Changed* 24 December 2026, below):
        **Remember this selection** in the inspector (`Commands.Remember`, an edit like any other), and the tool
        `remember` (C21), which remembers all a node's selectors at once, from one state, as one undo step, and says what
        that did at each (the third review of F5: one after another, the second read the first's stale results,
@@ -3095,7 +3169,7 @@ written inline in an argument.
     one of its edges, so which was meant can't be told"), marking each element it could be (`PlaceSource.Candidate`).
     Ambiguity is loud: a row of holes dimensioned from one end on a plate grown by two pitches warns for every hole
     picked alone, the true one too, since geometry can't tell which was meant; so does a part the same each way round,
-    turned. Beyond 256, it warns when the box round the selection isn't what it was in any of the frames (to a
+    turned. (Both are told since 23 December 2026: *Changed*, below.) Beyond 256, it warns when the box round the selection isn't what it was in any of the frames (to a
     hundredth of the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a
     look-alike added later, or one beside another at a shaft's shoulder, warns; holes kept in place, top edges at any
     length, a boss's or a fillet's radius changed, a pocket made larger, a part with one way round moved or turned a
@@ -3103,12 +3177,84 @@ written inline in an argument.
     about its own axis**, a drill's say, though its hole is the same: a known false alarm, as the point remembered on a rim or
     a round wall goes round with its seam. A rule that kept quiet where the box and the corners' mean agreed with such a turn was tried and
     taken out (23 December 2026): a row's pitch changed, and a part turned half round, can agree with one too, and
-    another circle was selected unsaid (`CirclesChangedTests`). Matching places, as joint frames are to do, may settle it. So does a half turn
+    another circle was selected unsaid (`CirclesChangedTests`). Matching places, as joint frames do, settled it (*Changed*, below). So does a half turn
     of a part about its own box's axis. What it says names, for each remembered element not given back, a point on it
     then and on what is selected in its place ("the circle through (9, 0, 2.5) mm in place of the one through (-3, 0,
     2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
     costs some 50 ms, and comparing them 60 to 150 ms more; a shape is measured once, and only as far as a comparison
     looks.
+    - *Changed* (*proposed*, 23 December 2026, `feat/a-moved-selection-warns`, draft 41): **a selection that quietly went to
+      another element of the same size warns**, as the owner agreed. The chamfer of "the last hole", that hole's cut suppressed, took
+      the hole before it unsaid: nothing remembered said that one had been there and wasn't chosen. Two things more are remembered:
+      - **`others`**, the elements there were **like** those selected that weren't: each its place and its length or area, at most 256, the
+        nearest first, and how many `more-others` there were. An element is not given back by a frame where one of those is as likely
+        the one now there; and a frame that gives everything back is still doubted where another that gives as much of the others back says that
+        one selected was there already. Of frames that name different elements, one that puts every one of the others back wins over one
+        that doesn't, so a row of holes from one end on a plate grown by a pitch is told, where it warned whichever was picked.
+      - **The shape's places** (`PartPlaces`: corners and the centres of round edges, at most 40, how each looks and which way round it was
+        made), by which the part's own turn, by any angle, move or mirroring is found and taken away before the frames are asked.
+        It is what a Joint frame goes by (C34), its common part taken out of `FrameMemory` into one class, not copied. The
+        box's quarter turns and the vertices' mean are asked only where there are no places (a ball, or an expectation built in code).
+      - **An element's `middle`**, where that isn't `at`: a round edge's centre, and the point on a round face's axis. It is compared by that,
+        so a cutter turned about its own axis, whose seam goes round, warns no more; `at` still names it to the maker.
+      - **In the file** a shape is written **once**, in the document's `shapes`, for every selector of it, and each says its number.
+        `others` is required, `[]` for none, and so is the shape: a file that doesn't say is refused, never trusted. The exported C# holds each
+        shape once too, and compares by the same code.
+      - **Counted** (`MovedSelectionSweepTests`: ten parts and sketches, 15 rules, every edit alone and 60 pairs of edits each): 268 of
+        2,904 real changes were silent, and none is; 2,140 of 9,608 unchanged selections were said to have changed, 457 at a single edit, and
+        429 are, 43 at a single edit.
+      - **Still said for nothing:** a row's pitch made wider, a ring of holes turned by about half the way to the next, a centred
+        row that gains a hole at each end, a disc or plate the same on both sides mirrored (it may as well have been turned over), and
+        a face tipped more than 30° (D10, meant). **Not seen:** a swap inside the box round more than 256 elements; and a part that looks
+        just as it would unturned is taken as not turned, as nobody could see otherwise.
+    - *Changed* (*proposed*, 24 December 2026, `feat/a-moved-selection-warns`, draft 41): **what a selector remembers goes along with each edit that
+      changes nothing of its selection, and what was said stands until it is answered**, as a Joint frame's memory does (C34). Until now each comparison was with the
+      part as it stood at the pick, however many edits ago. A 60 mm square plate with four holes was made longer, then wider, then its holes larger,
+      each rightly said to change nothing; turned a quarter after that, too little of the plate was as it had been to say it was turned, and
+      the chamfer went to another hole unsaid. Over one edit the part itself says what was done to it; over many, chance fits as well as the truth.
+      - **How it fits with rule 5, remembering anew.** What the *maker* chose is only ever changed by the maker: how many, of which
+        kinds, and *which*. What goes along is where those same elements are, with the part and the others there now. It goes along only where the
+        comparison found the selection to be the very elements remembered, so it never accepts another: that takes **Remember this selection** (or another rule, or a pick), as before.
+      - **Once something is said, nothing goes along.** The memory stays as it was before that edit, and what was said is written beside it (`doubt`). So
+        a later edit can't quieten it: it is said again, as it is then found, or, where nothing is found any more, "Said after an earlier
+        change, and not answered yet: …". It goes when the maker remembers, picks or gives another rule; or when the part and the selection are just as they were
+        (the hole suppressed is put back, or the edit undone).
+      - **Small changes still add up** where that is what matters: the ways each element faced, a face's frame and an axis's line are kept as they were at the pick, turned with the part.
+        A face tipped 2° at a time is said once it has gone 10°, and so is an axis taken from an edge (one taken from a hole's wall, at 30°). The box round more than 256 elements goes along only when it is carried exactly.
+      - **When.** Inside the next edit, from what the graph before it gave (`Followings`): in that edit's undo step, so undo is one step and takes the memory back too.
+        A copy has its original's memory, for each pass and call as well as outside them; one pasted where the original is gone and the part has changed since says so.
+      - **Edits it missed** (*settled*, owner, 24 December 2026: the extra checks stay for now, and are to be made fewer later, perhaps by working through the edits missed). Where the graph before an edit gave no selection to go by, the memory can't go along: a step above in error, an edit made before the last was worked out, a rule
+        that found nothing. One rule covers them all. Once more than one change has been made to what the selector's shape is made from since the memory was true, it is marked `missed`; and from
+        then on nothing found is no proof. It stays quiet only where the part is plainly as it was: every corner and round edge remembered in its place and made as it was, sizes free, with the chosen elements and
+        those like them where they were, and no more of any. Otherwise it says that the selection couldn't be followed through those changes and to check it, and that stands as any other warning does. Changes that come to
+        one figure set are one (a length typed twice), and those that undo one another none. The mark is in the file, and undo takes it back with its edit. Of a file opened, whose selection
+        isn't worked out yet or can't be, one change is taken to have been made before: what it holds is of the graph before the last edit saved. So an edit made before the opened part is worked out is asked about.
+        **A selector's own node suppressed**, or in a suppressed group, misses nothing: its shape is worked out all the same, so what it would select is, and the memory goes along with that. Nothing shows it.
+      - **An assistant's edit, and the command line's**, are edits like any other: each waits for the graph before it to be worked out, so each is
+        compared by itself, however many a call or a script makes. **A file opened** compares with what it holds, which is the graph before the last edit saved; opening changes nothing in it.
+        **An exported program** holds the memory as it was exported, `doubt` and all, and never changes it: sizes changed in it are compared over all of them at once,
+        so it can miss, or say for nothing, what the app, which sees them one at a time, would not.
+      - **The cost, said plainly:** an edit now rewrites what the selectors below it remember, so a saved file differs in more lines than the one that was edited.
+      - **An axis taken from an element keeps the way it was given** (D10), so where its part is turned over it runs the other way along the part. A line can't tell that, lying as it did; the part's motion can, and it is said:
+        "a line that went end for end with its part". Turned about X it was as quiet as about Y.
+      - **A turn needs evidence.** The part is known to be turned or mirrored only where the places put back are no fewer than three, and at least half of
+        those whose like the part still has (or all of them, of a part with one or two). Two of twelve once called a plate made half as large again "mirrored". What fewer places say
+        of a turn can only *raise* a warning, never quieten one, and is left out where stretching the part with its box puts more of them back; the box and its corners' mean are asked too, as before draft 41.
+      - **Also told now:** a counterbore filled in, where its bore's rim came up to where its own was; and **no longer said for nothing**: a shaft's step, a collar or a groove made
+        larger beside another round edge with the same middle, and one of several separate bodies taken away.
+      - **Counted** (`MovedSelectionWalkTests`: the same parts and rules, edits one at a time through the app's store, two to six of them, scale included; `SWARF_WALKS=300`): 3,000 walks, 11,893 edits, 24,727 selections really
+        changed by one of them. Warned of from what was remembered at the pick, 2,257 were silent before draft 41 and 48 with it as first drafted; none is now. Of 142,123 left as they
+        were, 19,749 were said to have changed, then 5,557, and now 2,179. The two-at-once and single edits above, with scales added: none silent of 2,892, and 475 said for nothing of 9,853, 43 at a single edit.
+      - **Counted where edits are missed** (the same walks, two to four edits at a time, 80 walks a part from each of two seeds): suppressed meanwhile, 238 of some 27,400 real changes were silent and none is,
+        with 2,607 of 59,900 unchanged said to have changed, where 6,840 were; with a step above in error, or all sent before any was worked out, the same 238 were silent and none is, but more than nine
+        in ten of the unchanged (58,147 and 54,743) are now said to need checking, as little of such a part is where it was. One edit at a time: none silent, 1,163 of 76,028 said for nothing (1,159 before); with nothing ever remembered, none, and 2,386 of 60,095 (2,378).
+        A part turned onto itself on the way, after which nobody can say which hole is which, isn't counted among the real changes: 147 while suppressed, 285 never remembered.
+      - **A nearer one of another size is not the one that moved**, where one of the very size is about: three holes and a larger one all moved in one edit took a 4 mm hole for the 6 mm one unsaid.
+      - **Known, not seen:** two things in one edit that together look like one that changes nothing (a countersink and the last hole both suppressed at once); more than 256 like elements, told only by how many there are.
+        **Known, said for nothing:** a ring of holes begun 25° to 47° round, which may as well have gone the other way to the next; a pitch made wider; things measured from the far end of a plate made longer; a plate or disc the same on both sides mirrored; and most selections
+        that missed several real changes, for which nothing can vouch.
+        A ring begun more than half way to the next hole round is the ring begun the other way by less, and is taken so.
+      - What a curve's start and a meeting remember (C9) doesn't go along: that is compared by the edges' numbers and lengths, not by this.
   - **The old selection's marks:** a changed selection's warning carries where it changed (D17's `Where`): each
     remembered element the shape now doesn't give back, where it was when made (a point, `PlaceSource.WasSelected`)
     and the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
@@ -4996,6 +5142,10 @@ written inline in an argument.
     stays beside), **Axes in line** (two round faces' axes one line, centre on centre along it). Edge on edge, corner
     on corner and end on end are the slides' named positions, not pairs. Edge-with-edge and point-on-point pairs are
     not built.
+  - **Axes in line keeps the way each axis ran when its face was picked** (*proposed*, 23 December 2026, with D10): **Face
+    points** and **Against points** (`face-points`, `against-points`), tucked, filled in as the pair is made. Worked out afresh,
+    a peg in a level hole turned right over when either tilted by a hair. None said, or within 5° of square to it, is
+    `swarf.axis-way`. **Flip** is still what turns the part over.
   - **The turn rule** (*changed* after the reviews, 22 and 23 November 2026): **turned as little as possible**, the
     shortest arc from the face's normal (axis) to where it must point; but **wherever it must turn more than 142.5°** (the
     normals within 37.5° of opposite: a lid put on by its top, onto a level face or a roof of 30° or 35°), **first turned
@@ -5433,11 +5583,19 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   time in proportion. **The problems list folds a function's body by call:** one line at the body node for each thing
   said, "(in 25 calls)", opened to list each (`Problem.Instances`), never a line a call. **A note** (`Notice.Note`,
   `ProblemKind.Note`; only `swarf.selection-not-checked`, C14; `swarf.mesh-faces-merged`, C28; and every info of
-  Kerf's, `Severity.Info` from Kerf 0.12.0, whatever its code) is said quieter than a warning, in a section of its own,
+  Kerf's, `Severity.Info` from Kerf 0.12.0, but two that say how it worked and nothing of the part: the tolerance it took where it was
+  given none, `modeling.tolerance-applied`, and a loft's round side left in several faces, `modeling.loft-faces-split`, *proposed*,
+  24 December 2026) is said quieter than a warning, in a section of its own,
   never counted as one, and never travels. The owner settled on 15 December 2026 that a Boolean Kerf made again, closed
   and checked (`boolean.made-again-closed`, `exact` 1) is a note, and asked Kerf for an info level; Kerf 0.12.0 gives
   it as an info, and so too where every gap left is within tolerance, and Swarf now takes Kerf's severity (18 December
   2026). With gaps left beyond that, it stays a warning.
+  **Where Swarf's own warning says what one of Kerf's does, Kerf's isn't said beside it** (`Warned.Instead`, *proposed*, 24 December
+  2026): from 0.13.0 Kerf warns of much that Swarf already measured on the solid it shows (a sweep that swells, creases, leans or
+  spins, a thickened corner that doesn't join). Where Swarf says nothing, Kerf's is said, in Swarf's words. What Kerf warns of a
+  sweep that is made and put aside is never said.
+  **How sure a figure is goes with it** (`Figure.Basis`, *proposed*, 24 December 2026): a deviation Kerf only measured says "as
+  measured", one it only sampled "and may be more", and one it estimated "as an estimate"; one it proved says nothing.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
@@ -5487,7 +5645,8 @@ reported to him; proposed by Claude).
   4's F5 and F7), pins are to find their picks by the selectors' own rule, not by number.
 - **Across shapes, exploded:** picks are on one node's shape (a list shown whole selects a shape when clicked), so a
   measurement is always within one shape. Exploding moves a shape whole, so distances within it don't change: the
-  numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
+  numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so. The size of
+  several shapes together says it is as modelled, not as drawn (23 December 2026).
 
 *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, warnings PR B; C10): **what Kerf warns in measuring is said with the
 measurement.** Measure is taken outside any node (`KerfWarnings.Taken`): a box's, an area's or a volume's warning (the
@@ -6058,7 +6217,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   sure."), never a guess from the size, so the same file always reads the same way. *Built* (4 December 2026,
   `feat/stl-units`, draft 36):
   - **The question** is the banner's, as every question is: "What unit is part.stl in? STL says none. Its largest side
-    is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. Likely inches." Every reading is said, so a guess that is the last answer (likely in two units, as most parts are) never
+    is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. Likely inches." Its sizes are in the document's unit, as every message's are (C11, 23 December 2026). Every reading is said, so a guess that is the last answer (likely in two units, as most parts are) never
     hides the other. Its answers are **Millimetres**, **Inches** and **Centimetres**, the guess
     first and in the accent (the first Tab reaches it, Enter takes it), then **Cancel**, which Esc gives and which
     imports nothing, said. It is heard with its answers, each answer's help the question. The answer is kept on the
@@ -6492,7 +6651,10 @@ node after the selected one, named after the file, one undo step. Every head imp
   - **A mirror is judged by the faces**, by all the placements above each together. None mirrored (a mirror within a
     mirror too): the solid is as sound as any. Every one: a BREP's has the mirror worked into its faces, a quiet matter, as
     it is the shape the file says. Only some: refused (`swarf.import-brep-mirrored`). A FreeCAD document's with any mirrored
-    face is still left out (below), as FreeCAD never writes one.
+    face is still left out (below), as FreeCAD never writes one. (On Kerf 0.13.0, *proposed*, 24 December 2026: Kerf makes a mirror on
+    the whole shape part of its geometry as it reads it, but leaves one on a shell inside. `ExactSolids` works that one in a shell at a
+    time, and refuses any still left on the faces. A FreeCAD shape mirrored as a whole is told by the room Swarf gives such a copy, none; so
+    one mirrored twice, which came in, is left out too.)
   - **Whether it is valid is asked as stored and as taken:** two shells that don't agree, the larger facing in, pass as
     valid once turned round, though the smaller then faces in.
   - **A volume Kerf can't confirm** decides which way the solid faces by Kerf's fixed rule, so it is said whichever way
@@ -7460,7 +7622,7 @@ translation of it.
 **C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Proposed* (23 December 2026,
 `feat/assembly-node`, step 16 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
-- **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`) and numbers and nothing
+- **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`), their joint frames (C34) and joints (C35), and numbers, and nothing
   else; a Part goes nowhere else. The reader, a paste, a move, a group and the assistants' tools keep to one rule
   (`Flow.Misplaced`).
 - **What a new node works on is decided in one place,** `WorksOn` in `Kerf.Swarf.State`, for every operation and every way of adding one. A
@@ -7478,11 +7640,11 @@ translation of it.
 - **The assembly is a new kind, Assembly,** and a part's value another, Placed, which only its assembly takes. Every operation
   refuses an assembly by name, in one place (`Parameter.RefusesAssembly`, `swarf.assembly-not-taken`), with what to do instead; a
   list or group holding one is refused or taken as the assembly itself is. A sweep of the registry holds every operation to it. An
-  assembly in an assembly waits for step 19.
+  assembly can itself be a part of another (C36).
 - **The model's end counts it** (C27), as a solid does: an assembly after its shapes is the model, and they aren't written beside it.
-- **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first. A
+- **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first that isn't placed by joints (C35). A
   grounded part that is suppressed leaves nothing grounded, and the row says why; one that is deleted leaves the first part left.
-- **A suppressed part, or a part whose shape is, is left out and named.** One that fails fails the assembly, as a list's item does.
+- **A suppressed part, or a part whose shape is, is left out and named,** but one that a joint needs is an error (C35). One that fails fails the assembly, as a list's item does.
 - **Each part is one item in the view,** by its name, in one colour for each different shape, or its own Custom colour. The files
   carry the same colours.
 - **What is picked on a part is made on its shape,** so on every part of that shape, and the panel says so first. Where no one node
@@ -7526,8 +7688,7 @@ translation of it.
 `feat/joint-frames`, the first half of step 17 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
 - **A Joint frame** (`asm.frame`) is a node in an assembly's block, beside its parts: an origin, a Z it points along, and an X that a turn is
-  counted from. It is always right-handed. **No palette or list offers it until joints can use it** (`Operation.NotOffered`); a file, and an assistant that
-  names it, may have one.
+  counted from. It is always right-handed. A Joint takes two (C35).
 - **It is of the part's shape as that is drawn,** never as it is placed, so moving a part changes no frame on it. Its selectors are the only
   ones that may be of a part (`Parameter.OfPart`), a part beside it in the same assembly, and both of them of the same one
   (`swarf.frame-part`, `swarf.frame-other-part`). C33's rule that a part gives no selection stands for every other input.
@@ -7537,11 +7698,11 @@ translation of it.
   held. Anything else is refused by what it is (`swarf.frame-pick`).
 - **Kept ways.** What has no way out of the solid is a line with two ways along it. Kerf runs one whichever way it was made: a hole's circle starts at
   its cutter's seam, and its axis runs as the cutter's did. So the node says which, as the one nearer plus or minus X, Y or Z of the shape as it is drawn, and
-  within 5° of square to that it is an error saying what to choose instead (`swarf.frame-way`). C9's rule for an axis (`Planes.Pointed`) turns a level one round at a hair's tilt,
+  within 5° of square to that it is an error saying what to choose instead (`swarf.frame-way`). C9's rule for an axis as it was (worked out afresh) turned a level one round at a hair's tilt,
   so a frame never uses it. A frame made from a pick has its ways written in, always the plus one.
 - **Zero from** is the part's own X, Y or Z laid flat across the way it points, or an edge or a flat face of the part. It turns smoothly as the shape does, where the rule for a
   face's X jumps. Within 5° of the way it points it is an error naming the one to use (`swarf.frame-zero`).
-- *Written for any input that turns something about a line,* and used by none yet: whether they are all to keep their way is the owner's to say.
+- *Written for any input that turns something about a line* (`KeptWays`): since 23 December 2026 every axis taken from an edge or a face uses it (D10, in C9's place).
 - **It remembers** where it was and which way it pointed (C14), and up to 40 of the part's own **places** (`FrameMemory`): its corners, the centres of its round edges, its balls and
   its cones' tips, each with its size, how it looks from outside, which way round it was made, and whether it is of what was picked.
 - **What it says comes of one question:** which motion puts those places where the part has them now? It says so when
@@ -7559,7 +7720,8 @@ translation of it.
   1.5°, 3° and 4.5° are quiet, and 6° is said.
 - **What was said is written down** by the next edit (`"doubt"` in the file), beside the places as they were before it, and stands through every later edit until it is answered. Three things answer it:
   remembering the frame, another pick, or the part put back as it was. Zero from, Points and Where don't, nor does renaming, hiding, moving the part, or saving and opening. Undo and redo
-  bring back what was remembered and doubted at that step. A copy has what its original remembers and doubts; pasted once its original is gone, onto a part that has changed since, it says it can't tell.
+  bring back what was remembered and doubted at that step. Its lengths are written down as lengths, not only as words: a doubt with any in it is a list, its words as text and each length as
+  `{"figure": "10.6", "mm": 10.6026…, "places": 2}`, so it is said in whatever unit the document has when it is read (C11). A copy has what its original remembers and doubts; pasted once its original is gone, onto a part that has changed since, it says it can't tell.
   One copied together with its part, and all that is made from, keeps what it had when it was copied.
 - **What its pick was warned of is written down too,** as the frame's doubt, with the same three answers, since C14 measures that from when it was picked and a later change could quieten it unanswered.
   Remembering the frame remembers its pick, and remembering the pick answers a doubt that was only of the pick.
@@ -7576,8 +7738,88 @@ translation of it.
 - *Said by its pick alone, at first:* an edge rounded off, or a post deleted, whose rule then finds the edge beside it. The next edit writes that down as the frame's.
 - *In a file,* its kind is a frame's own (`"part-frame"`), and a memory of another kind is refused by name.
 - **The view** marks a frame on its part, where that is: a ball at its place, a long arrow the way it points and a short one along its X.
-- *Known:* C14's own check tells a circle or a round face by a point at its seam, so turning the cutter of a hole warns that the selection has changed, though the frame
-  hasn't. It is a false alarm, and an old one.
+- *Changed* (23 December 2026, `feat/a-moved-selection-warns`): what finds the part's motion is shared with C14's selections (`PartPlaces`), and turning the cutter of a hole no
+  longer warns there. A turn must do better than each way of laying the part unturned by some way of laying it turned, no longer by one alone, so a part turned over and made longer
+  before the turn was worked out is now said.
+
+**C35. A joint puts one part where it is held to another, and the parts run out from the fixed ones as a tree.** *Proposed* (23 December 2026,
+`feat/joints`, the second half of step 17 of [kerf-features.md](kerf-features.md)), but for what is marked *settled* (owner, 23 December 2026).
+
+- **One node, `asm.joint`,** in the assembly's block, with a kind (rigid, revolute, slider, cylindrical, planar, ball), so changing the kind keeps
+  the rest. It takes two Joint frames (C34), one on the part that moves and one on the part it is held to; two joints may share a frame.
+- **Its values are of the part that moves, measured in the other's frame:** Along the way that points, Across along its X and Y, an angle anticlockwise seen from its tip, and a
+  ball's three about its X, Y and Z as they stand still, X first. At 0 the two origins meet and their X's agree.
+- **Ways says how the two Z's lie at 0:** facing, or the same way. It is written down when the joint is made and never worked out from the frames
+  again: facing for two that point out of a face, the same way for two axes, and for one of each, as the parts stand then.
+- **Offset, then the value, then Turn.** Offset is along the other frame, and the values are counted from there. Turn is where the part is at 0.
+- **A value is a number with expressions; one left out is free** (*settled*). The part is then drawn at its "shown at", else 0, else the limit
+  nearest 0. What is free is said on the joint, the assembly (its degrees of freedom) and an export (`swarf.export-free-as-shown`). A solver may start from the same figure.
+- **Limits** are a least and a most for each value; a ball has one, how far it tips. A value past one is an error with both figures (`swarf.joint-past-limit`), never pulled back. An
+  angle isn't wrapped: 370° is past 360°.
+- **A part is placed by its own offset and turn, or by joints** (its Placed by). *Settled:* a new part starts with the first; making a joint gives over the part that moves, and says so;
+  several parts may be fixed; a joint between two fixed ones is refused (`swarf.joint-two-fixed`). Its Offset and Angle are kept and unused, and no row shows them. A grounded part can't be placed by joints
+  (`swarf.grounded-by-joints`); with none said, the first *fixed* part is grounded (C33's "the first").
+- **A tree** (*settled*). The places run out from every fixed part, along each joint from whichever end is reached first, so neither the order of the nodes nor which part is
+  said to move changes where anything is. A loop is refused by the names of its joints and no other (`swarf.joint-loop`), until Kerf has a solver (request 13). A part that nothing reaches is refused by name
+  (`swarf.part-not-held`), and where a joint or a part on the way is suppressed that is the reason given (*settled:* it is an error). Such an assembly shows no part by joints anywhere, least of all where it was drawn.
+- **The assembly works the places out,** as a sketch's solve does (`Joints.Places`, which the C# export writes with it). A part's own result waits for that, so its row, the view and an assistant never have another. Moving
+  one joint draws again only the parts beyond it. A joint that fails fails its assembly, named or not.
+- **What a frame or a joint is warned of, the assembly warns of,** once (C14's warnings that travel, C24).
+- **A mesh can be fixed but not joined,** as a frame can't be picked on one.
+- **Made from two picks** in the assembly shown whole, by Shift+click, and a choice (`Commands.AddJoint`): two frames, the joint and the part's Placed by, in one undo step. The first picked moves, unless it stays still or is held
+  already; that is said. What stays still never moves, nor what is held to it: where the part that moves is held to another fixed part, that one comes too, placed by joints from then on,
+  and it is said. Two parts that joints hold together already are refused a second, by the first one's name. A part its own Angle had turned, that joining turns back, is said, with the choice that keeps it. **Where they are** writes the values, Offset and Turn from where the parts stand (`Joints.AsBuilt`), and refuses what the kind can't hold, by how far out it is, past 0.0001 mm or 0.0001°.
+- **An assistant that leaves Ways out** has it as two picks would (`Commands.WaysAsPicked`), so two axes don't turn a part over.
+- **A copied part with no joint of its own** is placed by its own Offset and Angle, and it is said, so a copy never fails the assembly.
+- **The view** shows a selected joint's two parts and ghosts the rest. It draws the axis with a + the way that is positive, zero, the values and the limits, each labelled
+  (`Guides.Joint`), over the parts; the size said is the parts' own. A handle drags a value; on a free one it drags where it is shown, so it stays free. A value with no handle, or whose ring is seen edge on, is a label.
+  A turn's nought and pointer are drawn on the side of the axis its part is on (`Handles.JointSide`), a quarter turn at a time from the frame's X, so at a hinge the pointer lies along the lid;
+  the value, its limits and the file are as they were. No label covers another or a handle: one that would is drawn beside its point, with a line to it (`Note.GivesWay`). A fit is to the
+  parts, never the marks, so a far limit may run off the view (*proposed*, 23 December 2026).
+- **A drag or an arrow key stops at a limit** and gives it (`Handles.Past`); a figure typed past it is still the error.
+- **Exploded, each part goes out along the joint that holds it** (`AssemblyExploded`, `Exploding.Along`; *proposed*, 23 December 2026), and what hangs from it goes too, so the order of the
+  joints is read off the view. It is the view's alone: the graph, the results, what is measured, checked and exported, and the C#, are as they were.
+  - *Which way.* Along the joint's Z, off the face where the two frames face each other; else to the side its middle is on of the part that holds it, and the positive way where it is on neither. A slide
+    with limits goes the way they let it open. A rigid and a planar joint have the same line, across the faces that meet. A ball has none: from its point towards the part's middle. Where the fixed
+    part is the one said to move, the other goes the opposite way.
+  - *How far.* As far as takes it, with what hangs from it, clear by their boxes of the part that holds it and of everything already out, and a gap, at the slider's end. So none lands on another, those on one line keep
+    their order, and those side by side go out level. On the way there two on different lines may cross.
+  - *A part no joint holds* goes straight away from the grounded part by the same rule; with nothing grounded, the fixed part nearest the middle stays. A hidden part keeps its room and carries what hangs from it.
+  - *A joint selected is drawn together,* and it is said: its marks and its handle are where the parts are, so a drag is always true. The assembly selected again is exploded as it was.
+  - *A part focused on* has its handles where it is drawn; while one is dragged nothing else moves in the view. Check fit's marks, between parts, are drawn only when they are together.
+  - A viewer given Kerf's own `Assembly` (VS Code's) knows no joints, so its parts go out from their middle.
+- **In C#,** a part whose Placed by is worked out from something else isn't written (`Unwritten`); everything else is, and refuses as the graph does.
+- *Not said by anything:* two parts passing through each other (Check fit says, and step 18 will); and that "the top face" of a part turned over is its other face, where the two look alike (C34).
+
+**C36. An assembly can be a part of another, as one rigid thing, and every shape in it is told by the way to it.** *Proposed* (23 December 2026,
+`feat/sub-assemblies`, step 19 of [kerf-features.md](kerf-features.md)).
+
+- **A Part's Shape may be an assembly** made above it, placed as any part is: by its Offset and turn, or by joints. Its own joints hold it inside, and nothing outside moves one part of it
+  against another. The same one may be placed several times, and may hold assemblies itself. One used inside itself is refused by name (`swarf.assembly-in-itself`); one made inside another's
+  block is refused with where to put it.
+- **A shape in it is called by its whole way,** names with dots (C7): `left hinge.flap`. That is its name in the view, the list of bodies, Check fit, a message and a joint. One Part node is
+  then in an assembly more than once, so a shape is known by the Part nodes that lead to it, never by the last alone.
+- **A way in is found a step at a time, by real names** (`AssemblyShapes.Step`), each step one part of one assembly, and by nothing else: never by comparing whole names, nor by a part's place in
+  the block. A name no part has, or that more than one has, is an error (`swarf.no-property`), never the nearest thing to it. So a part's name has no dot, slash or bracket, and no two parts of one assembly have one
+  name, capitals aside: the app gives none such, a file with one isn't read, and the assembly isn't made (`swarf.assembly-names`).
+- **"part 2" is only what a part with no name is shown as.** No path leads by it, as deleting an earlier part would move it to another; the error says to name the part. Where another part is really named that,
+  the one with no name reads "unnamed part 2".
+- **What a delete costs is asked first:** a frame outside on a part inside is named as losing it, and so is a part left with no joint to hold it, as its assembly can't then be made.
+- **A new Part** takes the nearest solid or mesh above that nothing places yet, and an assembly only where there is none.
+- **One way to go through an assembly,** `AssemblyValue.Every`: every shape once for each time it is there, with its way, its whole name, its place in the whole and its colour. What draws,
+  lists, counts, measures or writes an assembly goes by it, and by nothing else.
+- **A joint outside may take its frame on a part inside,** written `@left hinge.flap`: the joint moves the whole inner assembly, or holds something to it, and follows the frame when an inner joint
+  or part changes. Two picks inside one inner assembly are refused, with where to join them. A pick on an inner part with no name names it.
+- **What an inner assembly says, the outer says too,** by name: an error, a warning, and what is suppressed (`left hinge.pin`). What its joints leave free is held where it is shown, and said (Free inside, in the inspector; a note
+  with an export). It isn't counted among the outer's degrees of freedom, as nothing outside can move it.
+- **Colours** are by shape through the whole: one shape, one colour, wherever it is. A Custom colour on the part that places an assembly paints all of it.
+- **In the view** a click on a shape inside takes the outer's part, whole; with that selected, a click takes the part inside it, in the inner assembly. **Exploded,** an inner assembly goes out whole and
+  doesn't come apart; with the part that places it selected, or the assembly itself, it comes apart along its own joints.
+- **Files:** a STEP has an assembly in the assembly, named for the part that places it, each shape still written once; a shape in it has its own name there, or its whole one where that would be another's. A note on an
+  assembly a STEP had to rename gives the whole way to each place it is in. A 3MF has one object for it,
+  holding its parts, so a slicer moves it as one; a glTF a node round them. An STL and a BREP are flat, as before. Parts hidden are left out by their whole way, and an inner assembly with nothing left isn't written.
+  The C# is written once the model is worked out, as only that tells an inner shape's colour in the whole; written before (a caller with no results), the program and a warning (`swarf.export-not-worked-out`) say so.
+- *Not built:* an inner assembly whose joints stay free in the outer one (flexible), which waits for a solver.
 
 ## The viewer
 
@@ -8799,7 +9041,7 @@ the Taper is 0 (and for Up to the next face and the last, which take no taper):
 - **A sharp corner that parts** (`swarf.taper-corner-unmet`) is offered Rounded, once a trial has built it: some letters a sharp
   taper can't go round, a rounded one can (Liberation Sans's 4 at 1° and B at 3°, over 1 mm). A rounded taper Kerf can't build where a sharp
   one builds is offered Sharp.
-- **A Shell round the outside of a taper with rounded corners** fails in Kerf 0.12.1 with the Shell's own Corners
+- **A Shell round the outside of a taper with rounded corners** fails in Kerf 0.13.0 with the Shell's own Corners
   Rounded, its default, and builds with Sharp, which its error suggests.
 - **The exported C# refuses a number of the wrong kind** (a length given for the Taper) as the graph does, where the
   export can tell: a value written in, a Number node, or a sum of those. C#'s numbers are bare doubles, so 6 mm was
@@ -9562,8 +9804,8 @@ to settle; changed after its review the same day): **quiet faults around sketche
   millimetre apart would be noise). A path whose ends are far apart and that crosses and rests on nothing says nothing,
   as decision 2 of docs/sketch-nodes.md has it; this changes decision 2's "a path sketch: no warning" for a sketch that
   looks meant to close (proposed there, for the owner; *settled*, owner, 6 December 2026, the conventions triage's choice 8 (a): decision 2 holds for a path that is genuinely open).
-- **Lengths and places in these messages are in millimetres**, as every message of Swarf's and Kerf's puts a length into
-  words (the document's unit is the inspector's and the graph's, not the messages').
+- **Lengths and places in these messages are in the document's own unit**, as in every message (C11, *settled*, owner, 23
+  December 2026; until then they were in millimetres in every document).
 - **Cost:** for 200 lines in 50 joined rectangles, 0.6 ms a solve beside 300 ms for the whole sketch (curves passed over
   by a box round each); 12 ms for the worst case measured, 100 lines across 100 (10,000 crossings). The faces without
   the open curves are worked out only where every crossing is with an open curve.
@@ -9653,7 +9895,10 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   nothing to warn of (X at 1°: 12.773235261700963 mm³ by the formula, Kerf's 12.773235261700968), and the X at 30°
   over 1 mm is refused as part of the profile closing 0.58 mm along, advising 18.63°, where it was refused as Kerf
   couldn't build it with nothing to advise. `swarf.taper-unchecked` stays only where neither Kerf's offset nor this
-  can be made. *Changed* (ellipses and
+  can be made. *Changed* (*proposed*, 24 December 2026): **a corner is where two sides share a vertex**, however far short of
+  it each stops, not only where their ends are within 1e-6 mm. Kerf 0.13.0 offsets most letters 0.12.1 couldn't, and leaves up to
+  6e-6 mm between two sides that meet at a few hundredths of a degree (a turn under 5e-4 there may be the offset's own, and isn't counted); by place alone that corner was missed, and a sound short
+  taper of a y refused with `swarf.taper-closes`. So fewer letters (the A, for one) carry `swarf.taper-unchecked`. *Changed* (ellipses and
   splines, after their review, 22 November 2026; *proposed*; *settled* by use, owner, 6 December 2026): **the guard applies to lofted sides too**, wherever the
   outline can be offset all the way along, by the adaptive rule above (its own error known, `swarf.taper-unchecked`
   past it): the loft of a free-form side is inexact where it meets another side at a corner (a spline arch over its
@@ -9765,7 +10010,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   as the first does), `plane.of-sketch` (a sketch's own plane, as `SketchValue.Frame` carries it), `axis.along` (a
   point and a direction), `axis.of-sketch` (a named sketch's vertical or horizontal, for any operation; Revolve's
   `{"sketch": "y"}` still means its own sketch's), and **a flat face where an axis goes is its normal, through its
-  centre**, pointed by D10's rule (up, else +X, else +Y), so either face of a plate gives the same line the same way
+  centre**, picked by D10's rule (up, else +X, else +Y) and then kept, so either face of a plate gives the same line the same way
   (`axis.of-face`, "Axis of a face", takes either kind). A sketch's line is an axis as an edge of the sketch selected.
 - **Pattern in a line** takes a `direction` and a `spacing` (signed: negative runs the other way) in place of `step`,
   which is refused naming them; and `spacing-is`, tucked under More options, **Between copies** (`between`, the
@@ -9850,8 +10095,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   is refused, whatever Which says; one that only touches it is used with a warning, at a corner of the curve too. Whether
   it lies in the face or only passes within a micron of it is judged by how far it has left it part-way, never by the
   length of the stretch, so a short line in the face is refused and a tangent of a large cylinder isn't.
-- **No point is given that isn't on both.** Kerf 0.12.1 puts a meeting at a closed edge's own seam half-way round it, so
-  Swarf asks about a closed edge by halves, and looks at every point it is given: one off the curve or the face by more than
+- **No point is given that isn't on both.** Swarf looks at every point it is given: one off the curve or the face by more than
   0.01 mm is an error (`swarf.meeting-unsure`), not a point.
 - **What a rule took is remembered** (22 December 2026, after the review): the start and way of picked edges
   (`point.along`, `curve.of-edges`) and which of several meetings was taken are chosen by a rule from where things lie, so a
@@ -9940,12 +10184,11 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   (`swarf.points-together`, nearer than 0.0001 mm), a closed curve whose first point is given again, a polyline that ends
   where it starts but is Open. Edges that don't join, or that branch, are refused saying where.
 - **A two-point curve with one end given a way** has its free end left straight (no bend there), as a free end of more points
-  has. Kerf 0.12.1 gives that end no way at all (a zero derivative), which no sweep can start or end on, and the limit along
+  has. Kerf gives that end no way at all (a zero derivative), which no sweep can start or end on, and the limit along
   the curve isn't one a sweep takes; so Swarf gives Kerf the way there that makes the end free: three times the chord, less
-  how fast the curve leaves the given end, which is asked of Kerf. (It was taken to leave at the chord's length, which Kerf
-  does only along an axis, so the end was straight only for some ways.)
-- **Known fault, Kerf's:** how far a spline given a way bulges depends on how it lies to the model's axes (Kerf request 102). It
-  goes through its points along its ways, but the same curve turned 20° isn't the same shape.
+  how fast the curve leaves the given end, which is asked of Kerf.
+- **A curve given a way at an end is the same shape however it is turned**, from Kerf 0.13.0 (request 102; its decision 3652). Such a
+  curve made on 0.12.1 may be another shape: usually a percent or two longer, a third at most.
 - **A Sweep starts where the curve says,** in Kerf's wire too: joined in the curve's own order, not as Kerf's joining finds
   its edges, which starts a cut rim at its seam.
 - **Made, with a warning:** a curve that crosses, touches or doubles back over itself (`swarf.curve-crosses-itself`,
@@ -9983,7 +10226,7 @@ starting point"): **a curve starts where the maker picks.**
     corner between them. An open curve's nearest place is the nearer of its ends, as it starts nowhere else.
 
   Edges picked must end on the curve to within 0.001 mm: they are the part's own, so one that is off is on another part.
-- **Part-way along is allowed on a closed curve, by a point only.** A circle has no corners, and Kerf 0.12.1 sweeps a loop cut
+- **Part-way along is allowed on a closed curve, by a point only.** A circle has no corners, and Kerf sweeps a loop cut
   part-way along an edge as well as one that isn't (a circle, an ellipse and a rectangle, its corners round or mitred). Edges that
   meet part-way along are refused (`swarf.start-not-a-corner`): that is a corner since rounded off, or a part since moved.
 - **An open curve starts at one of its ends,** anything else refused with where they are (`swarf.start-not-an-end`). That says which way it
@@ -10036,8 +10279,9 @@ last.**
   (`swarf.loft-end-unproved`). The faces carried on are a selector, whose own warnings reach the loft. Faces chosen that
   the section doesn't touch are passed over, so "the box's sides" can be chosen whole; a part of the section on none of
   them is refused.
-- **Try for** (20 seconds, 2 or 10 minutes) is Kerf's time limit, shown only for a curvature end, the one thing Kerf
-  times. There is no "for ever", as Kerf's proof can't be stopped once begun. A loft that ran out is refused, saying so and
+- **Try for** (20 seconds, 2 or 10 minutes) is Swarf's limit of time (*proposed*, 24 December 2026; it was Kerf's until 0.13.0),
+  shown only for a curvature end, the one loft that may take long. A longer one lets Kerf's proof do more work too, in
+  proportion (`WorkLimitScale`), as Kerf stops at an amount of work otherwise. A loft that ran out is refused, saying so and
   naming Try for. It isn't remembered as the loft's result: Try again, on the node, tries it as it is (C12).
 - **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
 - **Every loft goes through one class** (`Lofts`), the graph's and the exported C#'s, step for step, so both refuse alike.
@@ -10150,7 +10394,7 @@ rail.**
   round to be wrong.
 - **The node's result says what a maker can act on** (`PartValue.Figures`, which a loft's report can use too): where the
   sections are, the turn, the tilt, the bend nearest to folding, and how far the rail is. With several sections that bend is
-  judged by the largest, and said to be: Kerf 0.12.1 takes it to be all along the path, so a square growing from 4 mm to 36 is said to reach 18 mm
+  judged by the largest, and said to be: Kerf 0.13.0 takes it to be all along the path, so a square growing from 4 mm to 36 is said to reach 18 mm
   at a bend where the solid reaches 4 to 6. Where the sweep is made a stretch at a time, each is judged by the larger of its own two. Only with one of these inputs, on this node and on a loop or a function whose
   result is its solid as made, in the document's unit; the assistants and the command line say the same.
 - **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
@@ -10166,14 +10410,11 @@ rail.**
   centreline takes a selector itself too, as a Sweep's Path does. A selection that changed is said on the loft either way.
 - **A rail must cross every section's outline exactly:** Kerf allows 0.00000005 mm, so a rail typed with rounded figures is refused,
   saying by how much it misses. Swarf doesn't move a rail to meet a section. A rail runs along the outline, never a hole.
-- **Each rail is proved on the solid,** not taken from Kerf's report: from the first section to the last there must be edges of the
-  solid that lie along it, end to end, or the loft is refused (`swarf.loft-rail-missed`). Where the rail runs up the middle of a
-  face, as two of four rails round a disc to a point do, the face's own line there serves instead. "Along it" is proved
-  for the whole length, not looked at in places: two lines of one length that meet at places near enough together can't part between
-  them by more than the length and the distance allow, and they are looked at closer until that is under 0.001 mm (or a
-  millionth of the rail's length, if more). Kerf 0.12.1, between one shape and a point, or a point each side, leaves out a rail
-  that doesn't start at a corner of the shape, and reports that it was followed; the refusal says to start at a corner or add
-  a section between. A circle has no corner, so for one the refusal says where its outline starts, from where a rail is followed.
+- **Each rail is followed by Kerf's own measure of the solid's edge along it** (*proposed*, 24 December 2026, with Kerf 0.13.0): more
+  than 0.00001 mm off and the loft is refused (`swarf.loft-rail-missed`); Kerf refuses one past 0.0000001 mm itself. What it
+  found says "within 0.00001 mm, as measured". Until Kerf 0.13.0 Swarf proved each rail on the solid, as Kerf left out one that
+  reached a point from anywhere but a corner and reported it followed. Kerf now follows such a rail (decisions 3666 and 3667),
+  so a loft that was refused for it is made, and the proof is gone.
 - **A rail can seldom reach a point that isn't over the middle of the sections,** such as a boat's bow: Kerf refuses it
   (`modeling.loft-inexact`), and the words say to end on a small section instead. One curve given as two rails is refused
   (`swarf.loft-rail-twice`).
@@ -10192,9 +10433,9 @@ rail.**
 - **A ring needs three sections or more,** none a point, the first given once (`swarf.loft-ring`). Kerf's ring has no ends and
   follows nothing, so Start, End and Follow are hidden. Don't bulge is refused with a ring, in words: it is one of the ways between
   sections, and hiding one option of a choice isn't something Swarf does.
-- **In a ring every pair is joined as those two sections would be alone,** the last to the first too. By shape, Kerf 0.12.1 can
+- **In a ring every pair is joined as those two sections would be alone,** the last to the first too. By shape, Kerf can
   close a ring only where the corners, followed round, come back to where they started; where they don't, it twists one pair back
-  and says nothing. So each pair, holes included, is held to the open loft of those two: a pair turned over 1° further is given that
+  (from 0.13.0 with a warning, `modeling.loft-ring-twists-back`). So each pair, holes included, is held to the open loft of those two: a pair turned over 1° further is given that
   loft's own joins and tried once more, and if the ring still twists it is refused (`swarf.loft-ring-turned`), saying which
   pair and to name points. By name the joins are checked on the solid, and a ring that comes back a corner on is as the maker named
   it. In drawing order is as drawn, and isn't checked. Where neighbours have different numbers of corners Kerf may refuse the ring itself
@@ -10215,8 +10456,8 @@ rail.**
   length ever said as nought that isn't: it is rounded in the unit it is said in (`Settings.ShowMeasured`), and at its smallest is "less than 0.000001 in".
 - **Bulge:** how far it goes past the two sections it is between, seen along the line from the middle of one to the middle of the other,
   and between which; and, apart, how far its sides go back past the plane of a section, as hard ends or sections close together make them.
-  A dip inside them counts as much. **Swarf measures both on the solid.** Kerf 0.12.1's own figure is a share of a size its report
-  doesn't state, it changes with where the loft starts round (an L that strays 5.93 mm reads 5.65), and it is 0 for a loft a rail draws
+  A dip inside them counts as much. **Swarf measures both on the solid.** Kerf 0.12.1's own figure was a share of a size its report
+  didn't state, it changed with where the loft starts round (an L that strays 5.93 mm read 5.65), and it was 0 for a loft a rail draws
   8.5 mm out. "None" is never said where Kerf warns that it strays. Not measured round a ring, along a centreline that bends, or between sections that
   aren't parallel; a Straight loft, which can't, has no such line. The warning of straying says between which sections and near which
   point, and no figure, as Kerf's is a share of nothing a maker can see.
@@ -10568,15 +10809,21 @@ are choices of the one Text node, whose defaults, and so every Text there was, a
   what is read (C28). Importing one makes a Text in it. A collection's font is chosen by its full name; with none named, its
   first is used and that is **warned** of, with the names there are.
 
+*Proposed* (24 December 2026, with Kerf 0.13.0): **what a round or an offset takes away unasked is said** (`Losses`, C9), as Kerf says
+nothing of it. A Fillet or Chamfer warns where a face its edges don't touch is gone by Kerf's own record of the operation
+(`swarf.round-took-faces`), and a sketch shrunk warns where one of its holes, grown by as much, closes round a gap by Kerf's own word
+(`swarf.offset-lost-piece`). Neither measures the result, so neither doubts a right one. Kerf's other silent faults aren't
+tested for: no test of them is both cheap and sure.
+
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
 
 - **Chamfer corners** is Round corners' twin: every corner, one length, the same refusals. A corner is where two
   curves meet at an angle; where one runs smoothly into the next (a slot's side into its end) neither does anything.
-- **What Round corners and Chamfer corners make is checked** (`Cornering`, C9), as Kerf 0.12.1 fills in a hole of two curves
-  with one corner between them and says nothing: as many faces and holes as before, an arc or a line across every corner,
-  and the length and the area changed by no more than those account for. A wrong answer is asked for again with the curves of
-  such an outline each in two halves, which Kerf gets right, and is **refused** if that is wrong too (`swarf.corners-wrong`).
+- **What Round corners and Chamfer corners make is Kerf's alone** (*proposed*, 24 December 2026, with Kerf 0.13.0). Swarf
+  checked it while Kerf 0.12.1 filled in a hole of two curves with one corner and said nothing; Kerf 0.13.0 makes those right (its
+  decision 3654), so the check and its refusal (`swarf.corners-wrong`) are gone. An outline that is one closed curve with a corner, which
+  Kerf refuses to round, is still asked for again in two halves of the same curve (`SketchShapes.Rounded`).
 - **Trapezoid** is a starter, not a node, as the other plain shapes are: the same both sides, held so by a construction
   line up its middle, sized by `width`, `topWidth` and `height`. Sketch mode has no tool for one.
 - **Superellipse** is a node, as no constraint can hold a sketch to that curve. What Kerf draws is measured against the
@@ -10614,8 +10861,8 @@ the plane they are given: it is the sketch's own (D10), and their faces face its
   for a plane that misses or only touches, so each is an error of its own, a miss saying how far and which way. A plane
   along the solid's end face gives that face and says nothing: there is no other answer. Along a face with solid on both
   sides of it (a step, a pocket's floor), where the section jumps, the wider side is given and **warned** of; so it is where one
-  body ends at the plane and another goes through it or starts there. Kerf is given an origin beside each body, as from the
-  plane's own, far to one side, Kerf 0.12.1 leaves some of the section out; the sketch keeps the plane it was given.
+  body ends at the plane and another goes through it or starts there. Kerf is given the plane as it is: from 0.13.0 a section doesn't
+  depend on where in its plane the origin lies.
 - **Project** is Swarf's own work over Kerf's curves (`Projections`, C9), since Kerf's Project takes faces alone. An edge is
   dropped exactly (a tilted circle is an ellipse, a spline the spline of its dropped points); Kerf's line drawing gives
   where a curved face turns out of sight. Two answers, each named for what it is: the **filled shape**, the shadow, where

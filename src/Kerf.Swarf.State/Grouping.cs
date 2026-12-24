@@ -223,7 +223,7 @@ public static class Grouping
             var member = written.Graph[n.Id].Name is not null && find(n.Operation)?.HandsNothingOn != true;
             if ((member || n.Id == shapeNow?.Id) && OffValue.Shown(ResultOf(n.Id)) is ErrorValue { Code: not "swarf.not-taken" } failed)
             {
-                return new(null, $"{Telling.Name(graph, n.Id)} fails ({failed.Message.TrimEnd('.')}): a group fails with any node it holds by name, and with its shape, " +
+                return new(null, $"{Telling.Name(graph, n.Id)} fails ({failed.Carrying.Message.TrimEnd('.')}): a group fails with any node it holds by name, and with its shape, " +
                                  $"and everything using the group would fail with it. Mend {Telling.Name(graph, n.Id)} first, or leave it out.");
             }
         }

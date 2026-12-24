@@ -10,9 +10,11 @@ namespace Kerf.Swarf.Core.Operations;
 /// node refuses, the code refuses, with the same code. Between the markers only Kerf, System and LINQ are used, and every type
 /// is written as the exported file's usings find it. A sweep of one profile with no rail needs none of this: it is Kerf's alone.
 /// <para>
-/// The sweep is Kerf's. What is Swarf's is what Kerf 0.12.1 does without a word: it puts sections in order itself, runs on past
-/// the first and the last of them to the path's ends, drops their holes, and leans the profile off the path where the rail isn't
-/// beside it. Each is made right here, or refused, or said.
+/// The sweep is Kerf's. What is Swarf's is what a maker didn't ask for: Kerf puts sections in order itself, runs on past the first
+/// and the last of them to the path's ends, swells or pinches between them, and leans the profile off the path where the rail isn't
+/// beside it. Each is made right here, or refused, or said. Kerf 0.13.0 warns of most of it; Swarf refuses the first two, and makes a
+/// sweep that strays again a stretch at a time. Holes are swept by themselves and cut out: Kerf 0.13.0 carries them too, but along an
+/// uneven path takes minutes over it or refuses.
 /// </para>
 /// </summary>
 public static class Sweeping
@@ -422,25 +424,17 @@ public static class Sweeping
 
     private const string Mend = "Add a section where it strays, space the sections more evenly, or change less from one to the next.";
 
-    // One solid through every section. Kerf sweeps their outsides alone, so each hole is swept as they are and cut out.
+    // One solid through every section, given without its holes: each is swept as the outsides are, and cut out.
     private static (Part, SweepReport, bool) Several(System.Collections.Generic.List<Sketch> sections, Route route, ModelSweepOptions options, double[] at,
                                                System.Func<double, Placement> frames, Track? beside, System.Collections.Generic.List<Doubt> doubts)
     {
         var hair = System.Math.Max(1e-9, 1e-12 * route.Length); // far less than anything made could show
-        if (route.Closed)
-        {
-            // Kerf 0.12.1 fails (engine.out-of-range) on a loop whose first section is before the path's start by as little as
-            // rounding leaves, 1e-14 mm: so it is put a hair after it.
-            var face = sections[0].Faces()[0];
-            var ((start, along), normal) = (route.At(0), Unit(face.NormalAt()));
-            var behind = (start - face.Center()).Dot(normal) / along.Dot(normal);
-            sections = [Placement.Translation(along * (behind + hair)) * sections[0], .. sections.Skip(1)];
-        }
-
-        var drawn = HolesOf(sections, frames, at).Prepend([.. sections.Select(s => Filled(Warned.Value(s.Faces()[0].OuterWire())))]).Select(c => Started(c, frames, at)).ToList();
+        var drawn = HolesOf(sections, frames, at).Prepend([.. sections.Select(s => Filled(Warned.Value(s.Faces()[0].OuterWire())))]).ToList();
         double[] places = route.Closed ? [.. at, route.Length] : at;
         var straight = places.Length == 2; // from the one to the other, with nothing to swing past
         var (made, report) = ((System.Collections.Generic.List<Part>)[], default(SweepReport)!);
+        // What Kerf warns of the sweep that is kept, and of none that is made and put aside.
+        var warned = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
         foreach (var chain in drawn)
         {
             if (Tried(chain, route, options) is not { } one)
@@ -448,6 +442,7 @@ public static class Sweeping
                 break;
             }
 
+            warned.AddRange(one.Kerfs);
             report = made.Count == 0 ? one.Report : report;
             made.Add(one.Part);
         }
@@ -465,6 +460,7 @@ public static class Sweeping
         var seen = alone?.Seen ?? new Seen([.. Enumerable.Repeat(made.Select((m, i) => new Rings(m, drawn[i], route, at, frames)).ToList(), places.Length - 1)], new double[places.Length]);
         var (part, cut) = alone is { } a ? (a.Whole, a.Holes) : (made[0], made[1..]);
         report = alone?.Report ?? report;
+        warned = alone?.Kerfs ?? warned;
         if (seen.Read && !straight)
         {
             var held = new Held(seen, places, route.Closed);
@@ -472,7 +468,7 @@ public static class Sweeping
             {
                 if (Stretches(held) is { } stretches)
                 {
-                    (part, cut, seen, whole) = (stretches.Whole, stretches.Holes, stretches.Seen, false);
+                    (part, cut, seen, whole, warned) = (stretches.Whole, stretches.Holes, stretches.Seen, false, stretches.Kerfs);
                 }
 
                 if (seen.Read)
@@ -482,6 +478,7 @@ public static class Sweeping
             }
         }
 
+        Warned.Keep(warned);
         if (seen.Read)
         {
             Placed(s => seen.At(Enumerable.Range(0, places.Length - 1).Last(k => places[k] <= s), s), route, at);
@@ -514,8 +511,9 @@ public static class Sweeping
         // the way `held` says, where a cubic through four places is the way itself. Round a loop that nothing else turns, Kerf's frame
         // along a stretch hasn't the turn that closes the loop, and takes a few more to follow it. Null where Kerf can't make one, or
         // they don't join.
-        (Part Whole, System.Collections.Generic.List<Part> Holes, Seen Seen, SweepReport Report)? Stretches(Held? held)
+        (Part Whole, System.Collections.Generic.List<Part> Holes, Seen Seen, SweepReport Report, System.Collections.Generic.List<global::Kerf.Diagnostic> Kerfs)? Stretches(Held? held)
         {
+            var kerfs = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
             var pieces = route.Closed && beside is null && options.Frame == ModelSweepFrame.MinimalTwist ? 6 : 3;
             var (solids, read, said) = (new System.Collections.Generic.List<System.Collections.Generic.List<Part>>(), new System.Collections.Generic.List<System.Collections.Generic.List<Rings>>(), new System.Collections.Generic.List<(double From, SweepReport Report)>());
             for (var k = 0; k + 1 < places.Length; k++)
@@ -535,6 +533,7 @@ public static class Sweeping
                         return null;
                     }
 
+                    kerfs.AddRange(one.Kerfs);
                     if (i == 0)
                     {
                         said.Add((from, one.Report));
@@ -549,7 +548,7 @@ public static class Sweeping
 
             var joined = Warned.Kept(solids[0][0].Add(solids.Skip(1).Select(s => (IShape)s[0])));
             return joined.IsSuccess && joined.Value.Solids().Count == 1 && System.Math.Abs(joined.Value.Volume / solids.Sum(s => s[0].Volume) - 1) < 1e-5
-                ? (joined.Value, [.. solids.SelectMany(s => s.Skip(1))], new Seen(read, places), Together(said)) : null;
+                ? (joined.Value, [.. solids.SelectMany(s => s.Skip(1))], new Seen(read, places), Together(said), kerfs) : null;
         }
 
         // What Kerf says of each stretch, as one of them all: the worst bend of any; and how far the profile turns and tilts from the start, which
@@ -578,32 +577,18 @@ public static class Sweeping
         public double Along(int k, double s) => s - from[k];
     }
 
-    // The same, or nothing where Kerf can't make it; a bug of Kerf's is said as one.
-    private static (Part Part, SweepReport Report)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options)
+    // The same, or nothing where Kerf can't make it; a bug of Kerf's is said as one. What Kerf warns is given with it, for
+    // whoever keeps it to say.
+    private static (Part Part, SweepReport Report, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Kerfs)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options)
     {
         var swept = global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options);
-        return swept.IsSuccess || swept.Diagnostics.Any(d => d.Code.Value == "kerf.engine-fault") ? (new Part(((ModelShape)Warned.Value(swept).Shape).Solids()), swept.Value.Report) : null;
-    }
-
-    // Kerf joins where one circle starts to where the next does, which turned apart would draw the sweep in half-way (30 degrees
-    // lose a pipe a twentieth of its volume). A circle is the same wherever it starts, so each is started on its own middle's X, as
-    // the sweep carries the profile there.
-    private static System.Collections.Generic.List<Face> Started(System.Collections.Generic.List<Face> sections, System.Func<double, Placement> frames, double[] at) =>
-        [.. sections.Select((face, k) =>
+        if (!swept.TryGetValue(out var made))
         {
-            var points = Rings.Outline(Warned.Value(face.OuterWire())).Select(p => p.Point).ToList();
-            var middle = face.Center();
-            var far = points.Select(p => p.DistanceTo(middle)).ToList();
-            if (far.Max() - far.Min() > 1e-7 * far.Max())
-            {
-                return face;
-            }
+            return swept.Diagnostics.Any(d => d.Code.Value == "kerf.engine-fault") ? throw new KerfRefused(swept.Diagnostics) : null;
+        }
 
-            var normal = Unit(face.NormalAt());
-            var (from, to) = (points[0] - middle, Square(frames(at[k]).Frame.XDirection.ToVector(), normal));
-            var turn = System.Math.Atan2(from.Cross(to).Dot(normal), from.Dot(to));
-            return System.Math.Abs(turn) < 1e-9 ? face : (Face)(Placement.Rotation(new Axis3D(middle, new Direction3D(normal.X, normal.Y, normal.Z)), Angle.FromRadians(turn)) * face);
-        })];
+        return (new Part(((ModelShape)made.Shape).Solids()), made.Report, swept.Diagnostics);
+    }
 
     // Each hole through the sections, filled, the same hole in each told by where it is in the profile, never by the order it was
     // drawn: the one nearest where the hole was in the section before, and it nearest to no other. Where it was is in the frame the
@@ -1066,11 +1051,11 @@ public static class Sweeping
                         var middle = ((x[i] + x[j] + (x[m] - x[j]) * on) / 2, (y[i] + y[j] + (y[m] - y[j]) * on) / 2);
                         if (wide > most && wide / System.Math.Max(most, Join) is var grown && grown > far.By)
                         {
-                            far = (grown, $"two places on its sides are {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at most {Figure(most)}");
+                            far = (grown, $"two places on its sides are {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at most {Figure(most)} mm");
                         }
                         else if (wide < least && least / System.Math.Max(wide, Join) is var shrunk && shrunk > near.By)
                         {
-                            near = (shrunk, $"two places on its sides come to {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at least {Figure(least)}");
+                            near = (shrunk, $"two places on its sides come to {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at least {Figure(least)} mm");
                         }
                     });
                     if (Aside(x, y, k) is var off && off > aside.By)
@@ -1916,7 +1901,7 @@ public static class Sweeping
                 {
                     var whole = a < Join && b > edge.Length - Join;
                     (a, b) = whole ? (0, edge.Length) : (a, b);
-                    // A straight one is drawn afresh: Kerf 0.12.1 runs a cone between two circles back to where a trimmed line's own line
+                    // A straight one is drawn afresh: Kerf 0.13.0, as 0.12.1, runs a cone between two circles back to where a trimmed line's own line
                     // starts, and fails where it would have come to a point before that. (A solid's edge is such a line, whole or not.)
                     run.Add(edge.GeometryKind == GeometryKind.Line ? new Line(edge.PositionAt(a / edge.Length), edge.PositionAt(b / edge.Length)).Edges()[0]
                         : whole ? edge : new SpaceCurves.Stretch(edge, false).Piece(a, b));
@@ -2049,7 +2034,7 @@ public static class Sweeping
     private static string F(double x, int places = 3)
     {
         var r = System.Math.Round(x, places);
-        return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/, places)/*>*/;
     }
 
     // A measured size: to three figures, as near as places along a curve measure it, or to two below a millimetre.

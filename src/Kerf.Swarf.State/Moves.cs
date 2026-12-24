@@ -1266,7 +1266,7 @@ public static class Moves
 
     /// <summary>
     /// What is in a block it can't go in, if anything: a sketch's own nodes anywhere else, or anything else in a sketch
-    /// (<see cref="SketchProblem"/>); a part outside an assembly, or anything but parts and numbers in one
+    /// (<see cref="SketchProblem"/>); a part, a frame or a joint outside an assembly, or anything but those and numbers in one
     /// (<see cref="Flow.Misplaced"/>).
     /// </summary>
     public static string? BlockProblem(Graph graph, Registry registry, Graph? names = null)
@@ -1276,18 +1276,18 @@ public static class Moves
             return sketch;
         }
 
-        foreach (var node in Tree.AllNodes(graph).Where(n => n.Operation is Flow.Part or Flow.JointFrame or Flow.Assembly))
+        foreach (var node in Tree.AllNodes(graph).Where(n => n.Operation is Flow.Part or Flow.JointFrame or Flow.Joint or Flow.Assembly))
         {
             if (node.Operation != Flow.Assembly && (graph.Find(node.Id)!.Owners is not [.., var (owner, _)] || owner.Operation != Flow.Assembly))
             {
-                return $"{Called(names ?? graph, node.Id)} is {(node.Operation == Flow.Part ? "a part of an assembly" : "a joint's frame on a part of an assembly")}, and can't be anywhere else";
+                return $"{Called(names ?? graph, node.Id)} is {node.Operation switch { Flow.Part => "a part of an assembly", Flow.Joint => "a joint between parts of an assembly", _ => "a joint's frame on a part of an assembly" }}, and can't be anywhere else";
             }
 
             foreach (var inner in node.Operation == Flow.Assembly ? node.Blocks.SelectMany(b => b.Nodes) : [])
             {
                 if (Commands.OperationOf(graph, registry, inner.Operation) is { } op && Flow.Misplaced(op, Flow.Assembly) is not null)
                 {
-                    return $"only parts and numbers go in an assembly, not {Called(names ?? graph, inner.Id)}";
+                    return $"only parts, their joints and frames, and numbers go in an assembly, not {Called(names ?? graph, inner.Id)}";
                 }
             }
         }

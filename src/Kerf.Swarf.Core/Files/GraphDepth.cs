@@ -115,6 +115,26 @@ public static partial class GraphFile
         /// <summary>The most blocks inside each other here: in a function's body, one fewer.</summary>
         public int BlockLimit { get; set; } = Evaluator.MaxBlocks;
 
+        // The shapes selectors remember (draft 41), each once, by what is written of it.
+        private readonly Dictionary<string, int> _numbers = new(StringComparer.Ordinal);
+
+        /// <summary>The shapes asked for so far, in the order they were.</summary>
+        public List<(Selection.Extent Box, double[] Mean, Selection.PartPlaces.Whole Part)> Shapes { get; } = [];
+
+        /// <summary>A shape's number, from 1: the same for every selector that remembers the same of it.</summary>
+        public int Shape(Selection.Extent box, double[] mean, Selection.PartPlaces.Whole part)
+        {
+            // By all that is written of it, and not by the object: two selectors read from a file, or made at different times, may each have one.
+            var key = string.Join("|", part.Marks.Select(m => $"{m.Kind}{(m.Outline ? "+" : "")}{Numbers([.. m.At, m.Size, .. m.Look, .. m.Made])}").Prepend(Numbers([.. box.Centre, .. box.Size, .. mean])));
+            if (!_numbers.TryGetValue(key, out var number))
+            {
+                Shapes.Add((box, mean, part));
+                _numbers[key] = number = Shapes.Count;
+            }
+
+            return number;
+        }
+
         public int CurrentDepth => json?.CurrentDepth ?? Depth;
 
         private void Open()

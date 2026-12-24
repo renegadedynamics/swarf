@@ -407,7 +407,7 @@ public static class FreeCadDocument
     // document's budget (from Kerf 0.10.0-offline.25, its decisions 6201 to 6206, Swarf's requests). Each count is Kerf's,
     // made before the work and refused past it, Cancel heard throughout, inside an entry of the table too:
     // - its own: its bytes (FreeCadLimits.MaxShapeBytes), the steps of its walks (FreeCadLimits.MaxWalkSteps), no room for
-    //   the copy a scaled root needs (MaxExpandedShapes 0: Swarf leaves such a shape out, so it is refused unbuilt, told by
+    //   the copy a scaled or mirrored root needs (MaxExpandedShapes 0: Swarf leaves such a shape out, so it is refused unbuilt, told by
     //   the scale Kerf gives, FreeCadScaledRoot) and Kerf's own guards;
     // - the document's, shared by every shape read (the budget, FreeCadBudget): the items its table of placements makes
     //   (FreeCadLimits.MaxPlacementItems, review 6, M1), the sub-shapes its table of shapes names, each built as it is read
@@ -434,7 +434,8 @@ public static class FreeCadDocument
         // Through the seam, so a test can plant a failure of Kerf's reader that no file is known to make (KerfSeam.Faults).
         read = KerfSeam.Planted("brep-read", read);
         // </not-exported>
-        Warned.Keep(System.Linq.Enumerable.Where(read.Diagnostics, d => !FreeCadScaledRoot(d)));
+        // A mirror inside a shape is said of the object it is in, which is left out.
+        Warned.Keep(System.Linq.Enumerable.Where(read.Diagnostics, d => !FreeCadScaledRoot(d) && d.Code != global::Kerf.Exchange.ExchangeDiagnostics.MirrorInside));
         return read;
     }
 
@@ -445,10 +446,12 @@ public static class FreeCadDocument
 
     // Whether Kerf said the shape's root is placed with a scale, which Kerf makes part of the geometry (its decision 6205):
     // refused as its copy is past the room given (none, FreeCadReadShape), or read with the warning exchange.root-scaled
-    // (a copy of nothing), each giving the scale. A
+    // (a copy of nothing), each giving the scale. So is a mirror, from Kerf 0.13.0 (its decision 3659), told by the room of 0, the only
+    // limit of 0 it is given but the document's budget used up, which is asked of first. A
     // shape FreeCAD places is rigid, so the shape is left out, said. Told by Kerf's code and its value, never its words.
     private static bool FreeCadScaledRoot(global::Kerf.Diagnostic e) =>
-        (e.Code.Value == global::Kerf.Exchange.ExchangeDiagnostics.RootScaled.Value || e.Code.Value == FreeCadLimitExceeded) && e.TryGetValue("scale", out _);
+        (e.Code.Value == global::Kerf.Exchange.ExchangeDiagnostics.RootScaled.Value || e.Code.Value == FreeCadLimitExceeded) && e.TryGetValue("scale", out _) ||
+        e.Code.Value == FreeCadLimitExceeded && e.TryGetValue("limit", out var room) && room == 0;
 
     // Whether Kerf refused a placement as one it can't hold rigidly: one that isn't rigid (a shear, a scale that differs
     // along its axes, given with how far it departs from a turn), or one below the root with a scale (given with the
@@ -1709,8 +1712,8 @@ public static class FreeCadDocument
                 var said = solids.Count == 1 ? o.Said : $"{o.Said}, solid {i + 1}";
 
                 // A solid stored mirrored or scaled (a location FreeCAD never writes, as it sets the shape's place from its
-                // rigid Placement) is the wrong shape or size: left out, never shown as right. One scaled as a whole, or
-                // anywhere below, Kerf refused above; a mirror, which Kerf reads, is found by its faces' placements, walked
+                // rigid Placement) is the wrong shape or size: left out, never shown as right. One scaled anywhere, or mirrored as
+                // a whole, Kerf refused above; a mirror below, which Kerf reads, is found by its faces' placements, walked
                 // hearing Cancel. One of no volume is left out with them.
                 var inverted = false;
                 var faces = 0;

@@ -15,11 +15,29 @@ so when the shape changes, every part of it does.
    [group](/swarf/concepts/names-and-groups/) for each is tidy, but any node that makes a solid will do, and so will an
    imported mesh.
 2. Add an **Assembly** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac).
-3. With the assembly selected, add a **Part**. It places the nearest shape that isn't placed yet; choose another as its
+3. With the assembly selected, add a **Part**. It places the nearest shape that isn't placed yet, a solid before another assembly; choose another as its
    **Shape** if you mean another. Add one for each piece, and name each: `pin 1`, `pin 2`.
 4. Put each where it goes with its **Offset** and its **Angle**, or drag its handles in the view. A part is turned first,
    about its **Axis** through the assembly's origin, and then offset. With neither, it is where it was drawn, so parts
    designed in place need nothing.
+
+## One assembly inside another
+
+A hinge is a leaf, a flap and a pin, and a door has two of them. Put the hinge together once, in an Assembly of its own above the
+door's, and give a **Part** the hinge as its **Shape**. It goes where that part goes, all of it, as one rigid thing.
+
+- **Each shape in it is named by the way to it:** `left hinge.flap` and `right hinge.flap`. That is how the bodies, the messages
+  and the files tell one from the other. A part with no name is shown as `part 2`, but nothing can be joined to it by that: a pick on it
+  names it, or give it a name.
+- **Click a shape in it** and the whole hinge is selected. Click again and you are inside, on that part of the hinge itself; a change there changes both
+  hinges.
+- **Its joints work inside it.** Open the hinge's own joint and both hinges open, and whatever is
+  [joined to a flap](/swarf/how-to/join-parts-so-they-move/#joining-to-a-part-inside-another-assembly) goes with it. A joint left free inside is held where it is drawn, and the door's inspector says so, under **Free inside**.
+- **Colours:** a shape has one colour wherever it is used. A Custom colour on the part paints the whole hinge.
+
+An assembly can't be in itself, however far down, and Swarf names the part that would put it there.
+
+## Adding shapes and sizes later
 
 Another shape later? With the assembly selected, or nothing, add it as usual: it goes just above the assembly, ready for
 a part to place.
@@ -33,7 +51,7 @@ inputs.
 
 - **Each part is a body of its own** in the view and in the list of bodies, by its name. Parts of one shape have one
   colour; set a part's **Colour** to **Custom** to give it its own.
-- The row says how many parts there are and which is **grounded**: the one that stays still while an exploded view moves
+- The row says how many parts there are and which is **grounded**: the one that stays still while [**Explode**](/swarf/how-to/join-parts-so-they-move/#see-how-it-goes-together) moves
   the others out from it. It is the first, unless another's **Grounded** is on. Suppress the grounded part and the row
   says nothing is grounded, and why.
 - **Work on a part's face or edge and the shape itself changes.** Pick an edge of `pin 1` and add a Fillet: it goes on
@@ -103,6 +121,7 @@ and not as a sum to work out.
   it is used in, so two pins alike are both written as `hinge pin`, and the banner says which. Give each a colour of its
   own to have it written by its own name.
 - **3MF** and **glTF** have an object for each part, by its name; a glTF has the colours too.
+- **An assembly inside** stays one: a sub-assembly in a STEP, one object in a 3MF, so a slicer moves it whole, and one node in a glTF, each with its parts in it.
 - **STL** and **BREP** have the shapes in their places, but not which is which, and the banner says so.
 - **C#** builds the same assembly with Kerf, gives the same warnings of parts that overlap, and writes the same bill of
   materials.
@@ -120,8 +139,8 @@ and not as a sum to work out.
 - **"… isn't a colour":** a custom colour is `#` and six figures, as `#d94a4a`.
 - **"Nothing was added: Fillet works on a shape, and box is an assembly":** an Assembly isn't a solid, so a Fillet, a Cut
   or a Move of one is refused. Select one of its parts, or the shape itself, and add it there; to move a part, set its
-  Offset. An
-  assembly can't go inside another yet, nor a sketch or a surface be a part.
+  Offset. A sketch or a surface can't be a part.
+- **"… is an assembly, and a face or an edge is of one of its parts":** a joint's frame has to be on one shape. Choose the part inside, as `left hinge.flap`.
 
-There are no joints yet: a part stays where its Offset and Angle put it, and doesn't follow another part unless they
-share a number. See [what Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/#joints-and-motion).
+A part stays where its Offset and Angle put it. To have it follow another part, or turn or slide against it,
+[join them](/swarf/how-to/join-parts-so-they-move/).

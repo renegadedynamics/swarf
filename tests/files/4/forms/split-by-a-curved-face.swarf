@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 40,
+  "draft": 41,
   "settings": {
     "units": {
       "length": "mm"
@@ -121,16 +121,29 @@
             "types": [
               "cylinder"
             ],
-            "shape": {"centre": [0, 0, -60], "size": [120, 100, 120], "mean": [60, 0, -60]},
+            "shape": 1,
             "elements": [
-              {"type": "cylinder", "at": [60, 0, -60], "size": [120, 100, 120], "measure": 37699.1118, "facing": [[1, 0, 0]]}
-            ]
+              {"type": "cylinder", "at": [60, 0, -60], "size": [120, 100, 120], "measure": 37699.1118, "facing": [[1, 0, 0]], "middle": [0, 0, -60]}
+            ],
+            "others": [],
+            "line": [0, 1, 0]
           }
         },
         "keep": {
           "choice": "top"
         }
       }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, -60],
+      "size": [120, 100, 120],
+      "mean": [60, 0, -60],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, -50, -60], "size": 60, "look": [0, -1, 0], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [0, 50, -60], "size": 60, "look": [0, -1, 0], "made": [1, 0, 0]}
+      ]
     }
   ]
 }

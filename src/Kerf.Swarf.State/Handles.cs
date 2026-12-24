@@ -125,7 +125,7 @@ public static class Handles
         }
 
         var handles = new List<Handle>();
-        Value? Input(string name) => InputOf(s, registry, node, op, name);
+        Value? Input(string name) => name == GripsOf.JointSize ? JointSize(s, node) : name == GripsOf.JointSide ? new NumberValue(JointSide(s, node), Dimension.Angle) : InputOf(s, registry, node, op, name);
         var inputs = new GripInputs(Input);
         foreach (var p in op.Parameters)
         {
@@ -289,7 +289,7 @@ public static class Handles
             (VectorValue v, "z") => v.Z,
             _ => null,
         };
-        var value = PartOf(now, grip.Part);
+        var value = PartOf(now, grip.Part) ?? (argument is null ? grip.Stands : null);
         var second = grip.Kind == GripKind.Plane ? PartOf(now, grip.Second) : null;
         if (value is not { } shown || grip.Kind == GripKind.Plane && second is null)
         {
@@ -317,6 +317,9 @@ public static class Handles
 
         switch (written)
         {
+            // Left out, and standing where it is shown all the same: a drag writes it in.
+            case null when grip.Stands is not null:
+                return handle;
             case Literal { Value: NumberValue } literal:
                 return handle with { Unit = literal.Written.Unit ?? natural };
             // A plain Number the parameter, or one part of a vector, takes (a Move by (1 mm, step, 0 mm)): that number is what
@@ -336,6 +339,51 @@ public static class Handles
                     Unavailable = $"{Called(s.Graph, node.Id)}'s {name} is worked out ({source}), so it has no handle: change it in the inspector, or what it is worked out from.",
                 };
         }
+    }
+
+    // How big a joint's handles are drawn (GripsOf.JointSize): null where either part isn't placed.
+    internal static NumberValue? JointSize(AppState s, Node joint)
+    {
+        var least = double.PositiveInfinity;
+        foreach (var input in new[] { "move", "against" })
+        {
+            if (joint.Arguments.GetValueOrDefault(input) is not NodeReference { Node: var frame } || s.ResultOf(frame) is not JointFrameValue { Part: { } part } ||
+                s.ResultOf(part) is not PlacedValue { Shape: var shape })
+            {
+                return null;
+            }
+
+            least = Math.Min(least, GripsOf.SizeOf(shape));
+        }
+
+        return new NumberValue(Math.Max(least / 2, 1), Dimension.Length);
+    }
+
+    // Which way round its axis a joint's part lies (GripsOf.JointSide). Worked out in the part's own shape, so it is the same wherever the
+    // joint has turned it, and nought never moves as the handle is dragged. A quarter turn at a time, so the marks lie along the frame's X or
+    // Y, as the part's own edges mostly do, and not at a slant to them.
+    internal static double JointSide(AppState s, Node joint)
+    {
+        if (joint.Arguments.GetValueOrDefault("move") is not NodeReference { Node: var move } || s.ResultOf(move) is not JointFrameValue { Part: { } part } on ||
+            joint.Arguments.GetValueOrDefault("against") is not NodeReference { Node: var against } || s.ResultOf(against) is not JointFrameValue other ||
+            s.ResultOf(part) is not PlacedValue { Shape: var shape } || GripsOf.CentreOf(shape) is not { } middle)
+        {
+            return 0;
+        }
+
+        static Vector3D V(Direction3D d) => new(d.X, d.Y, d.Z);
+        var (x, z) = (V(on.OnPart.XDirection), V(on.OnPart.ZDirection));
+        // Anticlockwise is seen from the tip of the frame it is held to, which two that face each other see from opposite ends.
+        var y = V(on.Shown.ZDirection).Dot(V(other.Shown.ZDirection)) < 0 ? x.Cross(z) : z.Cross(x);
+        var out_ = middle - on.OnPart.Origin;
+        var (a, b) = (out_.Dot(x), out_.Dot(y));
+        if (Math.Max(Math.Abs(a), Math.Abs(b)) <= 1e-3 * GripsOf.SizeOf(shape))
+        {
+            return 0; // round its own axis, as a knob is: its X says as much as any way
+        }
+
+        // X where the two are as near as makes no difference, so a rounding never chooses.
+        return Math.Abs(b) > Math.Abs(a) * (1 + 1e-6) ? b > 0 ? 90 : -90 : a > 0 ? 0 : 180;
     }
 
     /// <summary>One of a node's inputs as the evaluator gave it, for its handles: a value written in, a reference's result,
@@ -459,6 +507,11 @@ public static class Handles
     /// </summary>
     public static (decimal Typed, GripSnap? Named) Dragged(Handle handle, double value, decimal step, bool exact)
     {
+        if (Past(handle, value) is { } limit)
+        {
+            return ((decimal)handle.Unit.FromValue(limit.Value), limit);
+        }
+
         if (exact)
         {
             return (Unsnapped(handle, value), null);
@@ -466,6 +519,10 @@ public static class Handles
 
         return Named(handle, value, step) is { } named ? ((decimal)handle.Unit.FromValue(named.Value), named) : (Snapped(handle, value, step), null);
     }
+
+    /// <summary>The limit a value has gone past, or reached (<see cref="Grip.Least"/>): where a drag or an arrow key stops, in words said there. Null within them.</summary>
+    public static GripSnap? Past(Handle handle, double value) =>
+        handle.Grip.Most is { } most && value >= most ? new GripSnap(most, "its most") : handle.Grip.Least is { } least && value <= least ? new GripSnap(least, "its least") : null;
 
     /// <summary>A value in the handle's unit, not snapped: rounded only to what is shown (a millionth of a unit), so what
     /// is written is what the box shows.</summary>

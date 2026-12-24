@@ -83,12 +83,12 @@ public static class Clashes
     /// <summary>The least volume that counts, of bodies of these.</summary>
     public static double Least(double a, double b) => Math.Max(1e-6, 1e-9 * Math.Min(a, b));
 
-    /// <summary>A volume as a clash and a bill of materials say it, with its unit.</summary>
+    /// <summary>A volume as a clash says it, with its unit; carried, so that it reads in the document's.</summary>
     public static string Amount(double mm3)
     {
         var size = Math.Abs(mm3);
         var places = size >= 10 ? 1 : size >= 0.01 ? 3 : size == 0 ? 0 : Math.Clamp(2 - (int)Math.Floor(Math.Log10(size)), 0, 15);
-        return Math.Round(mm3, places).ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture) + " mm³";
+        return /*<*/Values.InWords.Figure(mm3, /*>*/Math.Round(mm3, places).ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture)/*<*/, places)/*>*/ + " mm³";
     }
 
     /// <summary>What two parts of solids share, a body of one with a body of the other at a time; bodies whose boxes don't meet aren't asked about.</summary>
@@ -193,7 +193,7 @@ public static class Clashes
             MeshMeeting.Meets.Apart or MeshMeeting.Meets.Touching => new Shared(Verdict.Clear),
             MeshMeeting.Meets.Open => new Shared(Verdict.Unknown, Why: Of() + " isn't closed (its mesh has holes) near the other, so what is inside it can't be told"),
             MeshMeeting.Meets.Stopped => new Shared(Verdict.Unknown, Why: "their meshes are too fine where they come near each other to compare"),
-            MeshMeeting.Meets.TooNear => new Shared(Verdict.Unknown, Why: "a curved face of " + Of() + " comes within 0.01 mm of " + (ReferenceEquals(met.Of, a) ? "{1}" : "{0}") + ", which is as near as its triangles follow it") { Near = true },
+            MeshMeeting.Meets.TooNear => new Shared(Verdict.Unknown, Why: "a curved face of " + Of() + /*<*/Values.InWords.Fixed(/*>*/" comes within 0.01 mm of "/*<*/)/*>*/ + (ReferenceEquals(met.Of, a) ? "{1}" : "{0}") + ", which is as near as its triangles follow it") { Near = true },
             MeshMeeting.Meets.Tangled => new Shared(Verdict.Unknown, Why: "pieces of the mesh in " + Of() + " overlap one another or are inside out where the other is, so what is inside it can't be told"),
             _ => new Shared(Verdict.Overlap, met.Volume, true, met.AtLeast) { About = met.About },
         };
@@ -277,8 +277,8 @@ public static class Clashes
             var why = shared.Why.Replace("{0}", parts[a].Name, StringComparison.Ordinal).Replace("{1}", parts[b].Name, StringComparison.Ordinal);
             said.Add(new Finding(Unchecked, $"Whether {parts[a].Name} and {parts[b].Name} overlap isn't known: {why}.",
                 shared.Fault is not null ? KerfFaulted.UnknownTry
-                    : shared.Near ? "Turn the mesh into a solid with Mesh to solid, which is compared exactly; or move one a little (0.03 mm will do), so they are clearly apart or clearly overlap. If they are meant to meet so closely, write one in the other's Meant to overlap."
-                    : "Look at where they meet in a section view, or move one a little (0.03 mm will do), so they are clearly apart or clearly overlap.") { Fault = shared.Fault });
+                    : shared.Near ? /*<*/Values.InWords.Fixed(/*>*/"Turn the mesh into a solid with Mesh to solid, which is compared exactly; or move one a little (0.03 mm will do), so they are clearly apart or clearly overlap. If they are meant to meet so closely, write one in the other's Meant to overlap."/*<*/)/*>*/
+                    : /*<*/Values.InWords.Fixed(/*>*/"Look at where they meet in a section view, or move one a little (0.03 mm will do), so they are clearly apart or clearly overlap."/*<*/)/*>*/) { Fault = shared.Fault });
         }
 
         if (unknown.Count > Most)

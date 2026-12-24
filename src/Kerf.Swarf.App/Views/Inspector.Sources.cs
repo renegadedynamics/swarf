@@ -56,7 +56,13 @@ public sealed partial class Inspector
                 continue;
             }
 
-            if (Gives(r, kind, also))
+            // A part that places an assembly has no face or edge of its own: those of the parts in it are offered, by the way to each (C36).
+            var inner = kind == ValueKind.Placed ? AssemblyShapes.Inner(S.Graph, r) : null;
+            if (inner is not null)
+            {
+                Paths(inner, written ?? where, [], kind, also, sources, r.Id);
+            }
+            else if (Gives(r, kind, also))
             {
                 sources.Add(new Source($"{name} ({where})", null, r.Id));
             }
@@ -95,7 +101,7 @@ public sealed partial class Inspector
         for (var i = 0; i < nodes.Count; i++)
         {
             var r = nodes[i];
-            PathStep step = structure.Operation == Flow.Group ? new NameStep(r.Name ?? "") : new IndexStep(i);
+            PathStep step = structure.Operation is Flow.Group or Flow.Assembly ? new NameStep(r.Name ?? "") : new IndexStep(i);
             if (step is NameStep { Name: "" })
             {
                 continue; // an unnamed node in a group isn't one of its named nodes
@@ -103,6 +109,12 @@ public sealed partial class Inspector
 
             var deeper = path.Append(step).ToList();
             var label = text + step;
+            if (kind == ValueKind.Placed && AssemblyShapes.Inner(S.Graph, r) is { } inner)
+            {
+                Paths(inner, label, deeper, kind, also, into, root);
+                continue;
+            }
+
             if (Gives(r, kind, also))
             {
                 into.Add(new Source(label, null, root, deeper));
@@ -192,8 +204,8 @@ public sealed partial class Inspector
                 if (combo.SelectedItem is Source chosen && chosen != current)
                 {
                     _store.Dispatch(s => chosen.Node is { } target
-                        ? Commands.Reference(s, Registry, node.Id, p.Name, target, chosen.Path)
-                        : Commands.SetArgument(s, node.Id, p.Name, chosen.Make!()));
+                        ? Commands.Reference(s, Registry, node.Id, p.Name, target, chosen.Path, pickedAnew: true)
+                        : Commands.SetArgument(s, node.Id, p.Name, chosen.Make!(), pickedAnew: true));
                 }
             };
             panel.Children.Add(combo);

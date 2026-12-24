@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using ModelContextProtocol.Protocol;
@@ -90,9 +91,11 @@ public static class McpTools
         along the model's X on a face nearer flat than upright, else Y up the model's Z. An axis is X, Y or Z, one moved
         through a point (Z through (10 mm, 0 mm, 0 mm)), an axis node, one straight edge, one round face (a hole's
         wall: its axis), or one flat face (its normal: a direction for a line pattern). A positive angle turns anticlockwise seen from the axis's tip; an axis from an edge or a face
-        points up (+Z), else towards +X, else +Y, and for the other way you give a negative angle. Always write the unit of a
-        length or an angle (mm, cm, m, in, ft, °): a number keeps it. Every length in a reply is in the document's
-        unit, with it; `describe` says the unit first. In a document in millimetres a bare length is millimetres; in
+        says which way it points, edges(@plate: .ParallelTo(Axis.X).First()) towards +X (or -X, +Y, -Y, +Z, -Z), and keeps it; left out, it is filled in
+        when set (up, +Z, else +X, else +Y), and for the other way you say the other or give a negative angle. Always write the unit of a
+        length or an angle (mm, cm, m, in, ft, °): a number keeps it. Every length and place in a reply is in the
+        document's unit, with it, but words quoted from Kerf, which say they are in millimetres where the document isn't;
+        `describe` says the unit first. In a document in millimetres a bare length is millimetres; in
         any other a bare length is refused, in arguments, starters, sketch text and points alike. An angle's bare
         number is degrees; beside * / a bare number is plain. A Number says its kind: kind=length (the default),
         angle or number (a count); value=30° makes an angle. Mixes that can only fail (a length plus a plain number,
@@ -146,11 +149,14 @@ public static class McpTools
         until remembered): if a change
         above makes it select something different, its node warns (swarf.selection-changed, saying what is selected in
         place of what; a box made longer, holes kept where they are or dimensioned from an end, a radius or a pocket
-        changed, a part moved or turned a quarter, don't); where the change fits more than one reading, as a row of
-        holes from one end grown by a pitch or a symmetric part turned, it warns that this may not be what was chosen,
-        never guessing; look (`picture`, `describe`), and if the
+        changed, a part moved, turned or mirrored, don't; the last hole's cut suppressed, so that the rule finds the hole
+        before it, does); where the change fits more than one reading, as a centred row that gains a hole at each end or
+        a ring of holes turned halfway to the next, it warns that this may not be what was chosen, never guessing; look (`picture`, `describe`), and if the
         new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
-        it remembered 4). Nothing else replaces what a selector remembers. A point.along or a curve.of-edges on picked
+        it remembered 4). Nothing else accepts a changed selection: until then it goes on warning, whatever is changed next
+        ("Said after an earlier change, and not answered yet"), unless the part is put back as it was. An edit that changes nothing of a selection
+        needs no remember: the selector goes along with it. Several edits made while a step above was in error, or while the rule found nothing, can't be
+        followed: it then warns that it couldn't be, unless the part is plainly as it was. A point.along or a curve.of-edges on picked
         edges remembers in the same way where it starts and which way it runs, and a point.meeting which place it took and
         of how many: an edit above that flips the edge, or adds a meeting before it, warns with the same code, though a part
         moved, resized or turned a quarter doesn't; accept it with `remember`, or mend it with reverse, which or number,
@@ -232,6 +238,17 @@ public static class McpTools
           added there must say its shape. The assembly warns of parts that overlap (swarf.parts-overlap): move one or cut
           room for it, and only where they are meant to (a press fit) name the other part in one's overlaps. `fit_check`
           says how near the others come. asm.bom counts an assembly's parts, and `export` writes it as csv.
+        - Parts that move against each other are held by joints: in the assembly's nodes block, add an asm.frame on each of two parts
+          (pick = faces(@lid: ...) or edges(@lid: ...), of the part by its name in the assembly: a hole's round face, a rim, a flat face;
+          points = out for a flat face; for a round face or an edge, the way along
+          it: plus-x, plus-y, plus-z, or minus-x, minus-y, minus-z, of the part as it is drawn), then an
+          asm.joint with type (rigid, revolute, slider, cylindrical, planar, ball), move and against = the two frames, and set the
+          part that moves to placed-by = joints. ways = facing where two faces meet, same where two axes run the same way; left out, it is
+          that. An assembly can be a part of another (shape = @hinge, an assembly above it): it is placed as one rigid thing, its own
+          joints holding it inside, and a frame out here may be of a part in it, by names: faces(@left.pin: ...), where left is the part
+          that places it. One joint holds a part, even a lid with two hinges on one line. Its
+          values (angle, along …) are of the part that moves, measured in the other's frame; left out, a value is free, and `describe`
+          says what is free. The joints run out from the fixed parts as a tree: a loop is an error naming them.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
           group, @body is that group's own; outside, a name inside a group is reached only through the group
           (@lid.body), and a node to change is addressed the same way (lid.body). A node uses only nodes before it, in its
@@ -331,7 +348,7 @@ public static class McpTools
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Move(node, how)));
-        Add("settings", "The document's settings: its length unit, and what STL, 3MF and glTF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a distance in millimetres; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
+        Add("settings", "The document's settings: its length unit, and what STL, 3MF and glTF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a length, reported in the document's unit; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
             ([Description("A tolerance, a length with its unit (0.01 mm); leave out to keep it.")] string? tolerance = null,
              [Description("An angle (15°); leave out to keep it.")] string? angle = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
@@ -467,7 +484,7 @@ public static class McpTools
             // What the picture can't show (drawn by a damaged part's edges' extent, C32) said beside it.
             return new CallToolResult
             {
-                Content = drawn.Note is { } note ? [ImageContentBlock.FromBytes(drawn.Png, "image/png"), new TextContentBlock { Text = note }]
+                Content = drawn.Note is { } note ? [ImageContentBlock.FromBytes(drawn.Png, "image/png"), new TextContentBlock { Text = InWords.Shown(note) }]
                     : [ImageContentBlock.FromBytes(drawn.Png, "image/png")],
             };
         }
@@ -506,8 +523,8 @@ public static class McpTools
         var items = s.Picked.Select(p => p.Item).Distinct().ToList();
         var kinds = s.Picked.Select(p => p.Kind).Distinct().ToList();
         var numbers = s.Picked.Select(p => p.Index).Order().ToArray();
-        var source = items.Count == 1 && s.Graph.Find(new NodeId(items[0])) is not null ? new NodeId(items[0]) : (NodeId?)null;
-        var where = source is { } id ? $"node {Addresses.Of(s.Graph, id)}" : "more than one node";
+        var source = items.Count != 1 ? null : PartPicks.Direct(s, items[0]) ?? (s.Graph.Find(new NodeId(items[0])) is not null ? new NodeId(items[0]) : (NodeId?)null);
+        var where = source is { } within && items[0] != within.Value ? $"{PartPicks.Called(s, items[0])}, a part inside the assembly another part places: node {Addresses.Of(s.Graph, within)}" : source is { } id ? $"node {Addresses.Of(s.Graph, id)}" : "more than one node";
         lines.Add($"Picked: {kinds[0].ToString().ToLowerInvariant()}{(numbers.Length == 1 ? "" : "s")} {string.Join(", ", numbers.Select(x => x.ToString(CultureInfo.InvariantCulture)))} of {where}.");
         // On a part of an assembly, the rule is of the part's shape as it was drawn, which is where anything made from it goes.
         if (source is { } part && PartPicks.IsPart(s, part))
@@ -532,7 +549,9 @@ public static class McpTools
         return string.Join('\n', lines);
     }
 
-    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
+    // Everything a tool answers goes through these: a length no one wrote in the document's unit reads in millimetres, with it
+    // (InWords.Shown), never as what carries it.
+    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = InWords.Shown(text) }] };
 
-    private static CallToolResult Error(string text) => new() { Content = [new TextContentBlock { Text = text }], IsError = true };
+    private static CallToolResult Error(string text) => new() { Content = [new TextContentBlock { Text = InWords.Shown(text) }], IsError = true };
 }

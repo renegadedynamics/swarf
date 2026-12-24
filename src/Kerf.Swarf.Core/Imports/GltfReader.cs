@@ -123,7 +123,7 @@ public static class GltfReader
 
         foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning))
         {
-            if (Said(fileName, d) is { } said && !notes.Contains(said))
+            if (Said(fileName, d, notes) is { } said && !notes.Contains(said))
             {
                 notes.Add(said);
             }
@@ -272,10 +272,16 @@ public static class GltfReader
         new("swarf.import-too-large", $"{name} is larger than Swarf imports: {why}.", "Export it with fewer copies or fewer triangles (decimate it), and import it again.");
 
     // Kerf's warnings in a maker's words. An extension of its looks alone is left out, as every look is, and said with them.
-    private static Notice? Said(string name, Diagnostic d)
+    private static Notice? Said(string name, Diagnostic d, IReadOnlyList<Notice> notes)
     {
         double? Value(string key) => d.TryGetValue(key, out var v) ? v : null;
         if (d.Code == ExchangeDiagnostics.ExtensionIgnored)
+        {
+            return null;
+        }
+
+        // Copies, poses and extensions Swarf finds in the file's JSON itself and says in words of its own.
+        if (d.Code == ExchangeDiagnostics.ContentSkipped && notes.Any(n => n.Code is "swarf.import-gltf-posed" or "swarf.import-gltf-copies" or ExtensionUnread))
         {
             return null;
         }
@@ -442,7 +448,7 @@ public static class GltfReader
 
         var large = across > MeshImport.LikelyLargest;
         notes.Add(new Notice(SizeUnlikely,
-            Invariant($"{fileName} is {(large ? "large" : "small")} for a part: {hi[0] - lo[0]:0.###} × {hi[1] - lo[1]:0.###} × {hi[2] - lo[2]:0.###} mm. A glTF's numbers are metres, and it is read so."))
+            Invariant($"{fileName} is {(large ? "large" : "small")} for a part: {InWords.Figure(hi[0] - lo[0], Invariant($"{hi[0] - lo[0]:0.###}"))} × {InWords.Figure(hi[1] - lo[1], Invariant($"{hi[1] - lo[1]:0.###}"))} × {InWords.Figure(hi[2] - lo[2], Invariant($"{hi[2] - lo[2]:0.###}"))} mm. A glTF's numbers are metres, and it is read so."))
         {
             Try = large ? "If the program that made it wrote millimetres, Scale the mesh by 0.001." : "If it should be larger, Scale the mesh.",
         });
