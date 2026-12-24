@@ -29,6 +29,12 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
     private const string BinWithoutItsList =
         "22 December 2026: with a value the bin's sections are drawn from off, the graph hands on what still works, where the exported code goes on to loft an empty list and is refused";
 
+    private const string HingeWithoutItsPart =
+        "24 December 2026: with a value or a part the hinge is made from off, a joint frame's face is of a shape with none, which the graph says (swarf.selects-nothing) and the exported code throws with no code";
+
+    private const string HingeColours =
+        "24 December 2026: with the length off two of the hinge's parts come out alike, and the graph gives them one automatic colour where the code gives two; the shapes agree";
+
     private const string BinsBranches = "22 December 2026: with a list off in one branch of an if, its branches give a solid and a list, which the export can't write";
 
     /// <summary>Known faults of a step off, by file and step, each with its date; one mended fails the test (with the
@@ -47,6 +53,10 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
         ["gridfinity-bin.swarf, clearance off"] = BinWithoutItsList, ["gridfinity-bin.swarf, corner off"] = BinWithoutItsList,
         ["gridfinity-bin.swarf, foot_lower_slope off"] = BinWithoutItsList, ["gridfinity-bin.swarf, foot_upper_slope off"] = BinWithoutItsList,
         ["gridfinity-bin.swarf, outline off"] = BinWithoutItsList,
+        // Reached on 24 December 2026, when the kept files of moved faces and smooth runs moved which one in eight is swept.
+        ["hinged-box.swarf, length off"] = HingeColours,
+        ["hinged-box.swarf, knuckle_length off"] = HingeWithoutItsPart, ["hinged-box.swarf, derived off"] = HingeWithoutItsPart,
+        ["hinged-box.swarf, half off"] = HingeWithoutItsPart, ["hinged-box.swarf, part.cylinder off"] = HingeWithoutItsPart,
     };
 
     [Fact]
