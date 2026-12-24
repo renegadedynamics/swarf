@@ -369,6 +369,22 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.JointFrames.cs", "JointFrames", "Swarf's rules for a frame taken from a face or an edge of a part (C9): where it is, and which way it points.");
         }
 
+        if (Calls("Bills."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Bills.cs", "Bills", "An assembly's parts counted by kind, and written as CSV (C9): Swarf's own code, as Swarf runs it.");
+        }
+
+        // Which parts overlap, and, where one is a mesh, their triangles compared: before the checks they use.
+        if (Calls("Clashes."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Clashes.cs", "Clashes", "Which parts of an assembly overlap, but for those meant to (C9): Swarf's own code, as Swarf runs it.");
+        }
+
+        if (Calls("MeshMeeting."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FitGeometry.cs", "MeshMeeting", "Bodies compared on their triangles (C9): Swarf's own code, as Swarf runs it.");
+        }
+
         // Where a tree of joints puts an assembly's parts.
         if (Calls("Joints."))
         {
@@ -723,7 +739,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "InnerParts", "JointFrames", "Joints", "FrameMemory", "PartPlaces", "KeptWays", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Losses", "Shells", "FaceMoves", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "InnerParts", "JointFrames", "Joints", "FrameMemory", "PartPlaces", "KeptWays", "Bills", "Clashes", "MeshMeeting", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Losses", "Shells", "FaceMoves", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2156,7 +2172,7 @@ public static class CSharpExport
 
             if (on.Count == 0)
             {
-                s.Append(indent).AppendLine($"Warned.Add(\"{BuiltIn.EmptyAssembly}\", \"The assembly has no parts, so there is nothing to show or export.\");");
+                s.Append(indent).AppendLine($"Warned.Add(\"{BuiltIn.EmptyAssembly}\", {StringLiteral(BuiltIn.EmptyWords(block.Any(n => n.Operation == Operations.Flow.Part)))});");
             }
 
             // What a path reaches by name (C7): its parts and its numbers, as the graph's assembly has them.
@@ -2174,6 +2190,43 @@ public static class CSharpExport
             }
 
             s.Append(indent).Append(TypeOf(ValueKind.Assembly)).Append(' ').Append(id).Append(" = ").Append(made).AppendLine(";");
+
+            // Which of its parts overlap, as the node says it, but for those meant to.
+            var placer = _registry.Find(Operations.Flow.Part)!;
+            var meant = on.Select(i => Argument(placer, placer.Parameter("overlaps")!, block[i].Arguments, context, block, i, where).Expression).ToList();
+            if (on.Count > 1 || meant.Any(m => m != "\"\""))
+            {
+                var meshes = on.Any(i => MayHaveMesh(Argument(placer, placer.Parameter("shape")!, block[i].Arguments, context, block, i, where).Shape.Kind, block[i].Id));
+                var off = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !on.Contains(i)).Select(i => StringLiteral(AssemblyShapes.Called(block, i)));
+                s.Append(indent).Append(meshes ? "Clashes.CheckWithMeshes(" : "Clashes.Check(").Append(id).Append(", [")
+                 .Append(string.Join(", ", on.Select((i, k) => $"new({StringLiteral(AssemblyShapes.Called(block, i))}, {(block[i].Name is null ? "false" : "true")}, {meant[k]}){Unnamed(block[i])}"))).Append(']')
+                 .Append(string.Concat(off.Concat(OffWithin()).Select(o => $", {o}"))).AppendLine(");");
+            }
+
+            // What a bill of it counts, where the program has one.
+            if (_billed ??= _graph.EveryNode().Any(n => n.Operation == BuiltIn.BillId))
+            {
+                var shapes = on.Select(i => Argument(placer, placer.Parameter("shape")!, block[i].Arguments, context, block, i, where)).ToList();
+                var meshes = shapes.Select((p, k) => MayHaveMesh(p.Shape.Kind, block[on[k]].Id)).Any(m => m);
+                var off = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !on.Contains(i)).Select(i => StringLiteral(AssemblyShapes.Called(block, i)));
+                s.Append(indent).Append(meshes ? "Bills.KeepWithMeshes(" : "Bills.Keep(").Append(id).Append(", [").Append(string.Join(", ", on.Select((i, k) =>
+                {
+                    var (called, colour) = _inAssembly[block[i].Id];
+                    var own = block[i].Arguments.GetValueOrDefault("colour") is Graphs.Literal { Value: ChoiceValue { Choice: BuiltIn.CustomColour } };
+                    var custom = (block[i].Arguments.GetValueOrDefault("custom") as Graphs.Literal)?.Value is TextValue { Text: var text } ? text.Trim().ToLowerInvariant() : "#4a90d9";
+                    var kind = shown?.Parts.FirstOrDefault(p => p.Node == block[i].Id)?.Kind ?? kinds.FindIndex(n => PlacesTheSame(n, block[i]));
+                    var drawn = shapes[k].Shape.Kind == ValueKind.Mesh ? $"new Assembly((Shape)({shapes[k].Expression}).Face)" : shapes[k].Expression;
+                    return $"new({StringLiteral(called)}, {(AssemblyShapes.Of(_graph, block[i]).Name is { } name ? StringLiteral(name) : "null")}, {kind}, \"{(own ? custom : colour)}\", {drawn}){Inside(block[i])}";
+                }))).Append(']').Append(string.Concat(off.Concat(OffWithin()).Select(o => $", {o}"))).AppendLine(");");
+            }
+
+            // What the assemblies in it bring, as its result has it: which shapes they are among all, their colours, those with no name, and what is off in them.
+            IEnumerable<AssemblyLeaf> Leaves(Node part) => shown?.Every.Where(l => l.Top == part.Id && l.Way.Count > 1) ?? [];
+            string Inside(Node part) => Leaves(part).Select(l => $"({l.Part.Kind}, \"{l.Part.Colour}\")").ToList() is { Count: > 0 } all ? $" {{ Inside = [{string.Join(", ", all)}] }}" : "";
+            string Unnamed(Node part) => part.Name is not null && Leaves(part).Select(l => l.Bare).OfType<string>().Distinct().Select(StringLiteral).ToList() is { Count: > 0 } all ? $" {{ Unnamed = [{string.Join(", ", all)}] }}" : "";
+            IEnumerable<string> OffWithin() => shown?.LeftOut.Where(n => n.Contains('.', StringComparison.Ordinal)).Select(StringLiteral) ?? [];
+            // One worked out as the program runs may be a mesh, or have one in it.
+            bool MayHaveMesh(ValueKind kind, NodeId part) => kind == ValueKind.Mesh || kind is not ValueKind.Part && (shown is null || shown.Every.Any(l => l.Top == part && l.Part.Placed.Shape is MeshValue));
         }
 
         // Whether any joint frame is on a part inside an assembly another part places (C36).
@@ -2237,6 +2290,8 @@ public static class CSharpExport
 
         // What each Part being written is called in its assembly, and the colour that gives it.
         private readonly Dictionary<NodeId, (string Name, string Colour)> _inAssembly = [];
+
+        private bool? _billed;
 
         // And, for one that places an assembly, the colours the shapes in that have here, where they aren't their own.
         private readonly Dictionary<NodeId, IReadOnlyList<string>> _innerColours = [];
@@ -2481,7 +2536,7 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, operation.Id == Flow.JointFrame, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, HeldAt = _heldAt.GetValueOrDefault(nodes[index].Id), InnerColours = _innerColours.GetValueOrDefault(nodes[index].Id), MayBeAssembly = operation.Id == Flow.Part && kinds.GetValueOrDefault("shape") == ValueKind.Any && MakesAssemblies, InPart = operation.Id == Flow.JointFrame ? AssemblyShapes.FramePart(_graph, nodes[index])?.Name : null, ZeroPicked = operation.Id == Flow.JointFrame ? AssemblyShapes.FrameZero(nodes[index]) : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, HeldAt = _heldAt.GetValueOrDefault(nodes[index].Id), InnerColours = _innerColours.GetValueOrDefault(nodes[index].Id), MayBeAssembly = operation.Id == Flow.Part && kinds.GetValueOrDefault("shape") == ValueKind.Any && MakesAssemblies, InPart = operation.Id == Flow.JointFrame ? AssemblyShapes.FramePart(_graph, nodes[index])?.Name : null, ZeroPicked = operation.Id == Flow.JointFrame ? AssemblyShapes.FrameZero(nodes[index]) : null, Length = _graph.Settings.Length, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
             // A frame on a part inside an assembly is in that assembly's place, which is what a joint moves.
             if (operation.Id == Flow.JointFrame && AssemblyShapes.FramePart(_graph, nodes[index]) is { Inside.Count: > 0 } inside && nodes.ToList().FindIndex(n => n.Id == inside.Node) is >= 0 and var holds)
@@ -3283,6 +3338,8 @@ public static class CSharpExport
         // Kerf's own too, of its parts; and one of those, which is a solid or a mesh where it stands (docs/assemblies.md).
         ValueKind.Assembly => "Assembly",
         ValueKind.Placed => "ModelShape",
+        // Its CSV.
+        ValueKind.Bill => "string",
         ValueKind.JointFrame => "Frame3D",
         // Where it puts the one part in the other's shape.
         ValueKind.Joint => "Placement",

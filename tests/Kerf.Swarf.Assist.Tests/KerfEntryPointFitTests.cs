@@ -95,7 +95,8 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
             Assert.Equal(FitKind.Unchecked, pair.Kind);
             Assert.Equal(FitChecks.Unproven, pair.Code);
             Assert.False(pair.Note);
-            Assert.Contains("they may even touch or overlap, so whether they touch isn't known", pair.Message);
+            // What they share was asked as well, and is nothing, so only touching is left unknown.
+            Assert.Contains("they may even touch (they don't overlap), so whether they touch isn't known", pair.Message);
             Assert.DoesNotContain("proved they are at least", pair.Message);
             Assert.DoesNotContain("nothing overlaps", report.Counted);
             if (inexact)

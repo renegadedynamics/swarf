@@ -466,7 +466,19 @@ public static class Selectors
     /// <summary>Whether two inputs are the same but for what their selectors remember, wherever they remember it
     /// (expect or cases), at any depth: a selector inside another's step, or in an inline call, remembers its own.</summary>
     public static bool SameButRemembered(Argument? now, Argument? then) =>
-        Equals(now, then) || (now is Selector or Call && then is not null && Equals(Unremembered(now), Unremembered(then)));
+        Equals(now, then) || (now is Selector or Call or ArgumentList && then is not null && Equals(Unremembered(now), Unremembered(then)));
+
+    /// <summary>Whether two nodes are the same but for what the selectors in them remember, in their blocks too: what they remember is brought
+    /// up to date by every edit (<see cref="Followings"/>), and changes nothing of what the node gives.</summary>
+    public static bool SameButRemembered(Node now, Node then) =>
+        ReferenceEquals(now, then) ||
+        (Equals(now with { Arguments = then.Arguments, Blocks = then.Blocks, Taken = then.Taken }, then) && SameButRemembered(now.Taken, then.Taken) &&
+         now.Arguments.Count == then.Arguments.Count && now.Arguments.All(a => then.Arguments.TryGetValue(a.Key, out var was) && SameButRemembered(a.Value, was)) &&
+         now.Blocks.Count == then.Blocks.Count && now.Blocks.Zip(then.Blocks).All(b => b.First.Name == b.Second.Name && SameButRemembered(b.First.Nodes, b.Second.Nodes)));
+
+    /// <summary>The same of two lists of nodes, one by one.</summary>
+    public static bool SameButRemembered(IReadOnlyCollection<Node> now, IReadOnlyCollection<Node> then) =>
+        ReferenceEquals(now, then) || (now.Count == then.Count && now.Zip(then).All(n => SameButRemembered(n.First, n.Second)));
 
     // The argument with every selector in it remembering nothing.
     private static Argument Unremembered(Argument argument)
@@ -483,6 +495,8 @@ public static class Selectors
                 }
 
                 return call with { Arguments = arguments };
+            case ArgumentList list:
+                return list with { Items = list.Items.Select(Unremembered).ToSchematiqList() };
             default:
                 return argument;
         }

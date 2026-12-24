@@ -106,6 +106,9 @@ public enum ValueKind
     /// <summary>One part of an assembly (<see cref="PlacedValue"/>), as its Part node gives it: it goes in its assembly only.</summary>
     Placed,
 
+    /// <summary>An assembly's parts counted by kind (<see cref="BillValue"/>): read and written as CSV, never part of the model.</summary>
+    Bill,
+
     /// <summary>A frame taken from a part of an assembly (<see cref="JointFrameValue"/>), for a joint to hold it by: it goes in its
     /// assembly only.</summary>
     JointFrame,
@@ -910,7 +913,7 @@ public sealed record Notice(string Code, string Message)
     public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) 
     {
         "swarf.selection-not-checked", "swarf.mesh-faces-merged", Imports.BrepImport.UnitAssumed, Imports.GltfReader.LooksLeftOut,
-        Operations.BuiltIn.TaperRoundsNothing, Operations.BuiltIn.TaperNoHoles,
+        Operations.BuiltIn.TaperRoundsNothing, Operations.BuiltIn.TaperNoHoles, Operations.Bills.LeftOut, Operations.Bills.Alike,
     };
 
     /// <summary>

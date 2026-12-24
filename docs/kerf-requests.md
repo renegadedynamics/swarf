@@ -656,7 +656,31 @@ solver #139 (13), removing, moving and offsetting faces #140, wall thickness and
 
 *Found by designing models with Kerf 0.13.0 (24 December 2026), and put straight on Kerf's GitHub, where each has its example:* STEP out and back losing a dome revolved to the axis
 #148, the mesh of a hollowed loft 0.07 mm off at any deflection #149 (the overlap check has to allow for it), a face left with an open wire where a block is flush with a round boss
-#150, `Thicken` refusing exact network surfaces #151, their fillets' limit given too low #152, `DistanceTo` slow beside a spoked wheel #153, and the guide's `SurfaceLoft` example #154.
+#150, `Thicken` refusing exact network surfaces #151, their fillets' limit given too low #152, `DistanceTo` slow beside a spoked wheel #153, the guide's `SurfaceLoft` example #154, a solid mirrored twice
+read back from BREP with a negative volume #155 (Swarf turns it round as it reads it), a bowl shelled outside closed by a tolerance of 18.8 mm and called valid #156, and the one corner
+of a single closed curve, which can't be rounded #157.
+
+*From the second batch of designs (24 December 2026), none of them wrong and silent.* Refused though it can be built: a thread's ridge with level sides, which 0.12.1 built #158, a grooved rod turned
+down, depending on its height #160, `OffsetFaces` on a bore in a block with twisted sides #161, a body under a freeform skin hollowed with its underside open #163, a patch tangent along part of a
+face's edge #164, a patch of matched curvature at the defaults #165, a patch on the end of an exact network #166, and a rolling-ball chamfer of a chain with a spline #167. Thrown: the assembly's clash
+test on a warning #159, and `DistanceTo` where the kernel gives the figure #172. A hollowed loft's tolerance of 0.04 to 0.09 #162. Slow: `SectionCurve` on a patch #168, `ProjectedCurve` #169 and
+`Enclose` #170. A fitted network with 20 times the poles of the exact one #171. Asked for: a loft smooth with a level face at each end #173, threads #174, a list of every clash #175 and
+reading 3MF #176. The guide: `Wire.FromEdges` #177. Found by a review of the overlap check: a turned spline with an inflection meshed up to 0.4 mm off at 0.01, and warned of, #178.
+
+*From the third batch, and from building Move faces (24 December 2026).* **Wrong and silent:** a shell opened through a face whose edges were rounded first is left closed, with a lid in its mesh #179 (Swarf
+refuses it), and `Hollow` with sharp joins can leave a wall far too thin #180. Worse than in 0.12.1, and warned of: a sweep along a many-point spline at the new default tolerance #181, and so
+Booleans with it #189 and its mesh #191. Refused: the end of a D-shaped bar moved #182, `OffsetFaces`' own volume check on faces that lean both ways #183, and two faces open with the
+default join #184. Slow: `FillOutline` on many splines #185, and ties joined to a swept rail #190. Asked for: a sweep level across and square to its path #186, and several
+thicknesses in one hollow #187. Easily misread: a vertex's `Position` #188.
+
+Found while building Move faces, on 0.13.0: `OffsetFaces` moves a face through another face or body and calls the result valid #192 (silent wrong: Swarf looks for crossings itself), refuses a
+block with a thread in its bore after 16 to 25 s #193, and refuses some free-form sides and solids with a cavity #194.
+Found by the assurance and surface work: `FindRegions` gives no assurance, so everything drawn is unverified even once proved #195, `Enclose` of a patch at the default tolerance takes over two
+minutes #196, and a sweep can't round a corner between two arcs #197.
+
+From the fourth batch of designs (a teapot, a house, a bicycle), all refusals: `OffsetFaces` on any face of a block with a boss over an edge, or a roof with a valley #198, and on a splined prism's end,
+by a wrong measure of its area #199; the same mitred sweep made in one place and refused in another #200; `Hollow` open at a step #201, and outwards round an inward corner #202; a frame swept from half way
+along a side #203; a gutter turned one way round a corner #204; `Thicken` over a valley #205. Asked for: dimensions and hatching on drawings #206.
 
 ### 140. Distance misses that a shape is inside a compound
 

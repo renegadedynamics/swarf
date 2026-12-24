@@ -894,6 +894,10 @@ public sealed partial class Inspector : UserControl
                 AssemblyProperties(assembly);
                 Warnings(node, assembly);
                 break;
+            case BillValue bill:
+                BillProperties(bill);
+                Warnings(node, bill);
+                break;
             case PlacedValue placed:
                 _properties.Children.Add(Property("Shape", placed.From ?? S.Graph.Settings.Summary(placed.Shape)));
                 if (placed.ByJoints)
@@ -1219,8 +1223,8 @@ public sealed partial class Inspector : UserControl
         }
     }
 
-    // An assembly: its parts by name with the shape each places, what stays still, what was left out, and its size; and that nothing
-    // has looked for parts passing through each other, as a volume and a tidy list would otherwise read as a check of it.
+    // An assembly: its parts by name with the shape each places, what stays still, what was left out, and its size; and which
+    // of its parts overlap, those meant to as well, with what they share.
     private void AssemblyProperties(AssemblyValue assembly)
     {
         PartsOf(assembly);
@@ -1262,7 +1266,57 @@ public sealed partial class Inspector : UserControl
         var box = assembly.Box;
         _properties.Children.Add(Property("Size", box.Known is { } b ? S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(box, S.Graph.Settings)
                                                   : $"unknown: {box.Said}"));
-        _properties.Children.Add(Property("Clashes", "not checked: parts may pass through each other"));
+        _properties.Children.Add(OverlapsLine(assembly));
+        foreach (var pair in assembly.Overlaps.Take(20))
+        {
+            _properties.Children.Add(Property("", assembly.Said(pair, S.Graph.Settings.Length)));
+        }
+
+        if (assembly.Overlaps.Count > 20)
+        {
+            _properties.Children.Add(Property("…", $"and {assembly.Overlaps.Count - 20} more"));
+        }
+    }
+
+    // Which parts overlap is worked out after the assembly is there: said to be looked for only once that has taken a moment, as most take a few milliseconds and
+    // the words would only flash. Blank until then, never "none".
+    private Control OverlapsLine(AssemblyValue assembly)
+    {
+        if (!assembly.Checking)
+        {
+            _lookingSince = null;
+            return Property("Overlaps", assembly.ClashesSaid);
+        }
+
+        _lookingSince ??= Environment.TickCount64;
+        var left = 250 - (Environment.TickCount64 - _lookingSince.Value);
+        var line = Property("Overlaps", left <= 0 ? assembly.ClashesSaid : "");
+        if (left > 0 && ((Grid)line).Children[^1] is TextBlock words)
+        {
+            Avalonia.Threading.DispatcherTimer.RunOnce(() => words.Text = assembly.ClashesSaid, TimeSpan.FromMilliseconds(left));
+        }
+
+        return line;
+    }
+
+    private long? _lookingSince;
+
+    // A bill of materials: a line for each kind, as its CSV has them.
+    private void BillProperties(BillValue bill)
+    {
+        var settings = S.Graph.Settings;
+        _properties.Children.Add(Property("Parts", $"{bill.Rows.Sum(r => r.Parts.Count).ToString(CultureInfo.InvariantCulture)}, of {bill.Rows.Count} {(bill.Rows.Count == 1 ? "kind" : "kinds")}"));
+        foreach (var row in bill.Rows.Take(50))
+        {
+            var (volume, size) = (row.Measured.Volume, row.Measured.Size);
+            _properties.Children.Add(Property($"{row.Parts.Count} × {row.Name}",
+                $"{(volume is { } v ? settings.Volume(v) + (row.Measured.Confirmed ? "" : " (not confirmed)") : "volume not known")}, {(size is { } s ? settings.Size(s.X, s.Y, s.Z) : "size not known")}, {row.Colour}"));
+        }
+
+        if (bill.Rows.Count > 50)
+        {
+            _properties.Children.Add(Property("…", $"and {bill.Rows.Count - 50} more"));
+        }
     }
 
     // What the node found of what it made (a sweep's turn, a loft's bulge), a line each.

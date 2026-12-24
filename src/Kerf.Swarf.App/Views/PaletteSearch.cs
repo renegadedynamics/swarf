@@ -68,7 +68,8 @@ public sealed record PaletteResult(IReadOnlyList<PaletteFound> Found, PaletteAbs
 /// letters: short words are too near too many others ("hollow" is one from "follow").</para>
 /// <para><b>What isn't there</b> (<see cref="PaletteAbsent"/>): if a word typed is one Swarf knows it lacks, and no
 /// title or synonym matches the search without a typing error, the palette says so plainly and lists only the ways
-/// round it, never a near-match ("spline" is two typing errors from Split) as if it were the answer.</para>
+/// round it, never a near-match ("spline" is two typing errors from Split) as if it were the answer. A word that finds something and is for something
+/// Swarf lacks too ("mate" finds Assembly) lists what it finds and says what is lacking.</para>
 /// </remarks>
 public static class PaletteSearch
 {
@@ -120,7 +121,7 @@ public static class PaletteSearch
             return new([.. ways.Select(i => new PaletteFound(i, PaletteTier.Title, null))], absent);
         }
 
-        return new([.. scored.OrderBy(s => s.Found.Tier).ThenBy(s => s.Total).ThenBy(s => s.Order).Select(s => s.Found)], null);
+        return new([.. scored.OrderBy(s => s.Found.Tier).ThenBy(s => s.Total).ThenBy(s => s.Order).Select(s => s.Found)], catalogue ? PaletteAbsent.AlongWith(words) : null);
     }
 
     /// <summary>Whether every word typed is in the item's title, category or synonyms as typed, not only with a typing

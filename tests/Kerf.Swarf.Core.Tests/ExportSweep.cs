@@ -207,6 +207,19 @@ internal static partial class ExportSweep
     public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned, IReadOnlyList<IReadOnlyDictionary<string, object?>>? arguments = null,
                                       List<string>? strays = null, List<IReadOnlyList<string>>? words = null)
     {
+        // So many at a time: one assembly holds only so much text of its programs' own (CS8103), and each carries Swarf's classes as text.
+        const int Most = 200;
+        if (programs.Count > Most)
+        {
+            var all = new List<object?>();
+            for (var from = 0; from < programs.Count; from += Most)
+            {
+                all.AddRange(Build([.. programs.Skip(from).Take(Most)], warned, arguments is null ? null : [.. arguments.Skip(from).Take(Most)], strays, words));
+            }
+
+            return all;
+        }
+
         var trees = programs.Select((code, i) => Marked(CSharpSyntaxTree.ParseText(Namespaced(code, i), new CSharpParseOptions(LanguageVersion.Latest)))).ToList();
         var compilation = CSharpCompilation.Create($"Sweep{Guid.NewGuid():N}", trees, References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
@@ -238,7 +251,7 @@ internal static partial class ExportSweep
             if (!progress)
             {
                 throw new InvalidOperationException("The sweep's programs don't compile, and no one program is to blame: " +
-                                                    string.Join("; ", emitted.Diagnostics.Take(3)));
+                                                    string.Join("; ", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(3)));
             }
         }
 
@@ -428,6 +441,7 @@ internal static partial class ExportSweep
         NumberValue n => ["number", n.Number],
         BooleanValue b => ["yes or no", b.Boolean],
         TextValue t => ["text", t.Text],
+        BillValue bill => ["text", bill.Csv(NumberUnit.Millimetre)],
         ChoiceValue c => ["text", c.Choice],
         VectorValue v => ["vector", v.X, v.Y, v.Z],
         PlaneValue p => Framed(p.Plane),

@@ -35,6 +35,9 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
     /// <summary>In degrees.</summary>
     public required double Angle { get; init; }
 
+    /// <summary>The parts it is meant to overlap, by name, as the maker wrote them (<see cref="Clashes"/>); empty for none.</summary>
+    public string Meant { get; init; } = "";
+
     /// <summary>Whether its joints put it where it is (its Placed by); its own offset, axis and angle are then unused.</summary>
     public bool ByJoints { get; init; }
 
@@ -73,7 +76,7 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
     // look through both at every level would look through the innermost twice as often for each.
     public bool Equals(PlacedValue? other) =>
         other is not null && Shape.Equals(other.Shape) && (Shape is AssemblyValue ? Place.Frame.Equals(other.Place.Frame) : Placed.Equals(other.Placed)) && Grounded == other.Grounded && Colour == other.Colour && ByJoints == other.ByJoints && By == other.By &&
-        Offset.Equals(other.Offset) && Axis.Equals(other.Axis) && Angle == other.Angle;
+        Offset.Equals(other.Offset) && Axis.Equals(other.Axis) && Angle == other.Angle && Meant == other.Meant;
 
     public override int GetHashCode() => HashCode.Combine(Shape, Shape is AssemblyValue ? Place.Frame.GetHashCode() : Placed.GetHashCode(), Grounded, Colour);
 }
@@ -189,6 +192,9 @@ public sealed record AssemblyPart(NodeId Node, string Name, PlacedValue Placed, 
     /// <summary>Its colour, <c>#rrggbb</c>: its own, or the view's for its kind, so parts of one shape have one colour. An inner assembly with none
     /// chosen has none: each part in it has its own.</summary>
     public string Colour => Placed.Colour ?? PartColours.Of(Math.Max(Kind, 0));
+
+    /// <summary>Whether <see cref="Name"/> is a name of its own; else it is only its place in the list, and is no way to it.</summary>
+    public bool IsNamed { get; init; } = true;
 }
 
 /// <summary>
@@ -207,8 +213,19 @@ public sealed record AssemblyLeaf(ISchematiqList<NodeId> Way, AssemblyPart Part,
     /// <summary>What it is called in the assembly it is straight in, however deep that is: "pin", of "left hinge.pin".</summary>
     public required string Own { get; init; }
 
+    /// <summary>The way to the first part on its way with no name of its own, as it is called ("left hinge.part 2"); null where each has one, so that its whole name leads to it.</summary>
+    public string? Bare { get; init; }
+
     /// <summary>The assembly's own part it is, or is in.</summary>
     public NodeId Top => Way[0];
+}
+
+/// <summary>Two parts of an assembly that overlap, or that it couldn't be told of: their places in <see cref="AssemblyValue.Every"/>, what they share, and whether
+/// one says it is meant to.</summary>
+public sealed record PartOverlap(int A, int B, Clashes.Shared Shared, bool Meant)
+{
+    /// <summary>Whether they are one shape in one place, which is said as that.</summary>
+    public bool Together { get; init; }
 }
 
 /// <summary>
@@ -276,7 +293,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
         {
             if (part.Placed is not { Placed: AssemblyValue moved, Inner: { } inner })
             {
-                leaves.Add(new AssemblyLeaf([part.Node], part with { Kind = KindOf(part.Placed.Shape) }, Placement.Identity) { Own = part.Name });
+                leaves.Add(new AssemblyLeaf([part.Node], part with { Kind = KindOf(part.Placed.Shape) }, Placement.Identity) { Own = part.Name, Bare = part.IsNamed ? null : part.Name });
                 continue;
             }
 
@@ -286,7 +303,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
                 {
                     Name = $"{part.Name}.{leaf.Part.Name}", Kind = KindOf(leaf.Part.Placed.Shape),
                     Placed = part.Placed.Colour is { } colour ? leaf.Part.Placed with { Colour = colour } : leaf.Part.Placed,
-                }, drawn.Part.Placed.Place) { Own = leaf.Own });
+                }, drawn.Part.Placed.Place) { Own = leaf.Own, Bare = !part.IsNamed ? part.Name : leaf.Bare is { } bare ? $"{part.Name}.{bare}" : null });
             }
         }
 
@@ -334,6 +351,40 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
 
     /// <summary>The parts it was made without, as they are suppressed or their shapes are, by name; an inner assembly's too, by the whole of it.</summary>
     public ISchematiqList<string> LeftOut { get; init; } = SchematiqList.Empty<string>();
+
+    /// <summary>The pairs of shapes that overlap, and those it couldn't be told of, whether or not they are meant to (<see cref="Clashes"/>), those of an
+    /// assembly in it among them. Worked out from the parts, so never part of what the value is.</summary>
+    public IReadOnlyList<PartOverlap> Overlaps { get; init; } = [];
+
+    /// <summary>Whether which of its parts overlap is still being worked out, so <see cref="Overlaps"/> and its warnings say nothing of it yet: only ever while a run
+    /// goes, and never in what a run gives when it is done. Part of what the value is, so that nothing made of it then is taken for what is made of it after.</summary>
+    public bool Checking { get; init; }
+
+    /// <summary>What was found of parts in one place, in a line: "none", or "2 pairs overlap, 1 of them meant to".</summary>
+    public string ClashesSaid
+    {
+        get
+        {
+            if (Checking)
+            {
+                return "still looking for any";
+            }
+
+            var overlap = Overlaps.Where(o => o.Shared.Is == Clashes.Verdict.Overlap).ToList();
+            var (meant, unknown) = (overlap.Count(o => o.Meant), Overlaps.Count - overlap.Count);
+            static string Pairs(int n) => n == 1 ? "1 pair" : $"{n} pairs";
+            var said = overlap.Count == 0 ? "none" : $"{Pairs(overlap.Count)} overlap{(overlap.Count == 1 ? "s" : "")}" +
+                (meant == 0 ? "" : meant == overlap.Count ? ", as meant" : $", {meant} of them meant to");
+            return unknown == 0 ? said : overlap.Count == 0 ? $"not known of {Pairs(unknown)}" : $"{said}; not known of {Pairs(unknown)}";
+        }
+    }
+
+    /// <summary>One pair of <see cref="Overlaps"/>, in a line, in a document's unit: "pin and base share 12.3 mm³, as meant".</summary>
+    public string Said(PartOverlap pair, NumberUnit unit) => InWords.In(
+        $"{Every[pair.A].Part.Name} and {Every[pair.B].Part.Name} " +
+        (pair.Shared.Is == Clashes.Verdict.Unknown ? pair.Shared.Near ? "come too close to tell whether they overlap" : "couldn't be compared"
+            : pair.Shared.Much is { } volume ? $"share {volume}" : "overlap") +
+        (pair.Meant ? ", as meant" : ""), unit);
 
     /// <summary>What else in its block has a name (a Number), reached from outside with a dot: <c>box.gap</c>.</summary>
     public ISchematiqDictionary<string, Value> Named { get; init; } = SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal);
@@ -444,6 +495,16 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
         _ => false,
     };
 
+    /// <summary>Where a part is, to what a millionth of a millimetre and of a turn tell apart: by the place itself, as a full turn, or a turn
+    /// about another axis, may come to the same.</summary>
+    internal static string Where(PlacedValue placed)
+    {
+        var frame = placed.Place.Frame;
+        static double R(double x) => Math.Round(x, 6) + 0.0;
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{R(frame.Origin.X)} {R(frame.Origin.Y)} {R(frame.Origin.Z)} {R(frame.XDirection.X)} {R(frame.XDirection.Y)} {R(frame.XDirection.Z)} {R(frame.ZDirection.X)} {R(frame.ZDirection.Y)} {R(frame.ZDirection.Z)}");
+    }
+
     /// <summary>A part's shape as the view shows it.</summary>
     internal static ModelShape ShownOf(Value shape) => shape switch
     {
@@ -454,7 +515,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
 
     public bool Equals(AssemblyValue? other) =>
         other is not null && (ReferenceEquals(this, other) ||
-                              Node == other.Node && Parts.SequenceEqual(other.Parts) && Grounded == other.Grounded && WhyNotGrounded == other.WhyNotGrounded &&
+                              Node == other.Node && Checking == other.Checking && Parts.SequenceEqual(other.Parts) && Grounded == other.Grounded && WhyNotGrounded == other.WhyNotGrounded &&
                               LeftOut.SequenceEqual(other.LeftOut) && Joints.SequenceEqual(other.Joints) && Named.Count == other.Named.Count &&
                               Named.All(n => other.Named.TryGetValue(n.Key, out var value) && n.Value.Equals(value)));
 

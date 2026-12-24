@@ -33,10 +33,11 @@ public static class PaletteSynonyms
         ["part.wedge"] = ["ramp", "triangular prism", "prism", "slope"],
 
         // ----- Assemblies
-        ["asm.assembly"] = ["assemble", "components", "several parts", "put together", "product", "subassembly", "sub-assembly", "assembly in an assembly"],
+        ["asm.assembly"] = ["mate", "assemble", "components", "several parts", "put together", "product", "subassembly", "sub-assembly", "assembly in an assembly"],
         ["asm.frame"] = ["mate connector", "joint origin", "coordinate system", "datum", "connector", "attachment point"],
         ["asm.joint"] = ["mate", "constraint", "constrain", "hinge", "slider", "slide", "pivot", "revolute", "ball joint", "attach", "connect parts", "fasten", "mechanism", "motion"],
-        ["asm.part"] = ["component", "instance", "occurrence", "place a part", "copy of a part"],
+        ["asm.part"] = ["component", "instance", "occurrence", "place a part", "copy of a part", "press fit", "interference fit"],
+        ["asm.bom"] = ["bom", "parts list", "part list", "cut list", "count parts", "how many parts", "csv", "spreadsheet"],
 
         // ----- Placing
         // The old names of the operations merged with D12 (docs/format-4.md), so a maker who types one still finds it.
