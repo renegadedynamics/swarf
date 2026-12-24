@@ -35,6 +35,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **An assembly warns of parts that overlap,** naming both and the volume they share. For a press fit, or a plain rod standing in for a
   thread, write the other part's name in **Meant to overlap**. If that name stops excusing anything, it says so. Where it can't tell whether two parts
   overlap, it says that too, and why. Shapes in an assembly inside it count too, by the way to them (`left hinge.pin`).
+  A big assembly shows at once when you change it, and its **Overlaps** line says "still looking for any" until they are worked out.
 - **Check fit gives the volume shared with a mesh.** A solid's curved face too near a mesh to tell is said to be, with how near that is: 0.01 mm
   for most faces, more for a few that are harder to follow.
 - **Bill of materials.** Lists an assembly's parts: each kind, how many, its volume, its size and its colour. Export it as CSV for a spreadsheet, from

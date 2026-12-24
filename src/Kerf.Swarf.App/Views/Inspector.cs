@@ -1266,7 +1266,7 @@ public sealed partial class Inspector : UserControl
         var box = assembly.Box;
         _properties.Children.Add(Property("Size", box.Known is { } b ? S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(box, S.Graph.Settings)
                                                   : $"unknown: {box.Said}"));
-        _properties.Children.Add(Property("Overlaps", assembly.ClashesSaid));
+        _properties.Children.Add(OverlapsLine(assembly));
         foreach (var pair in assembly.Overlaps.Take(20))
         {
             _properties.Children.Add(Property("", assembly.Said(pair, S.Graph.Settings.Length)));
@@ -1277,6 +1277,29 @@ public sealed partial class Inspector : UserControl
             _properties.Children.Add(Property("…", $"and {assembly.Overlaps.Count - 20} more"));
         }
     }
+
+    // Which parts overlap is worked out after the assembly is there: said to be looked for only once that has taken a moment, as most take a few milliseconds and
+    // the words would only flash. Blank until then, never "none".
+    private Control OverlapsLine(AssemblyValue assembly)
+    {
+        if (!assembly.Checking)
+        {
+            _lookingSince = null;
+            return Property("Overlaps", assembly.ClashesSaid);
+        }
+
+        _lookingSince ??= Environment.TickCount64;
+        var left = 250 - (Environment.TickCount64 - _lookingSince.Value);
+        var line = Property("Overlaps", left <= 0 ? assembly.ClashesSaid : "");
+        if (left > 0 && ((Grid)line).Children[^1] is TextBlock words)
+        {
+            Avalonia.Threading.DispatcherTimer.RunOnce(() => words.Text = assembly.ClashesSaid, TimeSpan.FromMilliseconds(left));
+        }
+
+        return line;
+    }
+
+    private long? _lookingSince;
 
     // A bill of materials: a line for each kind, as its CSV has them.
     private void BillProperties(BillValue bill)

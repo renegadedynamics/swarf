@@ -266,11 +266,58 @@ public sealed class Evaluator
             OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded,
         };
         ForgetGone(graph);
-        await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
+        run = await WithOverlaps(run, () => new Scope { Nodes = graph.Nodes }, onResult, told => new Run(this, graph, cancellationToken, told) { OnCall = onCall, Showing = showing }).ConfigureAwait(false);
         Trim(run.Number);
         var results = new Dictionary<NodeId, Value>(run.Results);
         PartsAgain(graph, results, onResult, run);
         return results;
+    }
+
+    /// <summary>
+    /// A run in two parts (C33): first everything but which parts of an assembly overlap, so that the assembly is there as soon as its parts are placed, saying
+    /// that they are still being looked for (<see cref="AssemblyValue.Checking"/>); then those, where any aren't known already. The second goes through the
+    /// graph again with the first's results in the cache, as what is found travels: to an assembly round that one, out of a loop or a call. What it changes is told,
+    /// the graph's own nodes as each is known and those in blocks at the end, and nothing else is told twice. It is the second's results that count, and
+    /// nobody has them until it is done.
+    /// </summary>
+    private async Task<Run> WithOverlaps(Run first, Func<Scope> scope, Action<NodeResult>? onResult, Func<Action<NodeResult>, Run> again)
+    {
+        await first.Block(scope()).ConfigureAwait(false);
+        if (!first.LeftOverlaps)
+        {
+            return first;
+        }
+
+        var whole = scope();
+        var own = whole.Nodes.Select(n => n.Id).ToHashSet();
+        bool Changed(NodeId node, Value value) => !first.Results.TryGetValue(node, out var before) || !before.Equals(value) || !before.Warnings.SequenceEqual(value.Warnings);
+        var second = again(r =>
+        {
+            if (own.Contains(r.Node) && Changed(r.Node, r.Value))
+            {
+                onResult?.Invoke(r);
+            }
+        });
+        (second.Number, second.LooksForOverlaps) = (first.Number, true);
+        await second.Block(whole).ConfigureAwait(false);
+        foreach (var (node, value) in second.Results)
+        {
+            if (!own.Contains(node) && Changed(node, value))
+            {
+                onResult?.Invoke(new NodeResult(node, value, false, TimeSpan.Zero));
+            }
+        }
+
+        return second;
+    }
+
+    // Whether a result is in the cache.
+    private bool Has(CacheKey key)
+    {
+        lock (_lock)
+        {
+            return _cache.ContainsKey(key);
+        }
     }
 
     /// <summary>
@@ -409,11 +456,11 @@ public sealed class Evaluator
         // under a way of their own; nested calls and passes are instances under it, as in the graph's run.
         var previewed = way ?? Ways.Defaults(function.Id);
         ForgetGone(graph);
-        await run.Block(new Scope
+        run = await WithOverlaps(run, () => new Scope
         {
             Nodes = function.Body, Inputs = inputs, Way = previewed,
             Within = way is null ? $" in {function.Name}, with its defaults" : $" in {function.Name}, {Ways.Named(graph, way)}",
-        }).ConfigureAwait(false);
+        }, onResult, told => new Run(this, graph, cancellationToken, told) { Showing = showing }).ConfigureAwait(false);
         Trim(run.Number);
         // While a function is edited its body's own Lists are said on their items, where the maker answers them (a call
         // says only where: the answer changes every call of the function).
@@ -481,7 +528,15 @@ public sealed class Evaluator
         private const int MaxDepth = MaxBlocks;
 
         /// <summary>This run's number, in the order runs start: the cache marks what each run uses with it.</summary>
-        public long Number { get; } = Interlocked.Increment(ref evaluator._runs);
+        public long Number { get => _number == 0 ? _number = Interlocked.Increment(ref evaluator._runs) : _number; set => _number = value; }
+
+        private long _number;
+
+        /// <summary>Whether it works out which parts of an assembly overlap; else it takes only what is known already (<see cref="WithOverlaps"/>).</summary>
+        public bool LooksForOverlaps { get; set; }
+
+        /// <summary>Whether it left any of that to be worked out.</summary>
+        public bool LeftOverlaps { get; private set; }
 
         // Every node's latest result: for a node in a loop's block, the last pass's (C8).
         public System.Collections.Concurrent.ConcurrentDictionary<NodeId, Value> Results { get; } = new();
@@ -1564,6 +1619,7 @@ public sealed class Evaluator
             var asked = new List<(int A, int B, Task<(Value Value, bool FromCache)> Judged)>();
             // One assembly placed twice in one place is said whole (Assembled), and each of its shapes is on its own copy.
             var whole = assembly.Parts.ToDictionary(p => p.Node, p => (p.Kind, AssemblyValue.Where(p.Placed)));
+            var toAsk = new List<(int A, int B, CacheKey Key)>();
             for (var a = 0; a < parts.Count; a++)
             {
                 for (var b = a + 1; b < parts.Count; b++)
@@ -1580,13 +1636,24 @@ public sealed class Evaluator
                     }
                     else if (whole[leaves[a].Top] != whole[leaves[b].Top] && Clashes.MayMeet(one.Box, other.Box))
                     {
-                        asked.Add((a, b, evaluator.Compute(new CacheKey("asm.assembly clash", 1, [parts[a].Placed.Shape, parts[b].Placed.Shape, new TextValue(Between(parts[a].Placed, parts[b].Placed))]),
-                                                           "Assembly", () => new ClashValue(ClashBodies.Judge(one, other)), Number, token)));
+                        toAsk.Add((a, b, new CacheKey("asm.assembly clash", 1, [parts[a].Placed.Shape, parts[b].Placed.Shape, new TextValue(Between(parts[a].Placed, parts[b].Placed))])));
                     }
                 }
             }
 
             await Task.WhenAll(asked.Select(p => p.Judged)).ConfigureAwait(false);
+            if (!LooksForOverlaps && (assembly.Parts.Any(p => p.Placed.Inner is { Checking: true }) || toAsk.Exists(k => !evaluator.Has(k.Key))))
+            {
+                LeftOverlaps = true;
+                return assembly with { Checking = true };
+            }
+
+            foreach (var (a, b, key) in toAsk)
+            {
+                var (one, other) = (bodies[a], bodies[b]);
+                asked.Add((a, b, evaluator.Compute(key, "Assembly", () => new ClashValue(ClashBodies.Judge(one, other)), Number, token)));
+            }
+
             var (pairs, kerfs) = (new List<Clashes.Pair>(), new List<(Notice Notice, int A, int B)>());
             foreach (var (a, b, judged) in asked)
             {

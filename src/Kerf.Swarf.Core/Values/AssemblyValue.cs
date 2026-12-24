@@ -356,11 +356,20 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
     /// assembly in it among them. Worked out from the parts, so never part of what the value is.</summary>
     public IReadOnlyList<PartOverlap> Overlaps { get; init; } = [];
 
+    /// <summary>Whether which of its parts overlap is still being worked out, so <see cref="Overlaps"/> and its warnings say nothing of it yet: only ever while a run
+    /// goes, and never in what a run gives when it is done. Part of what the value is, so that nothing made of it then is taken for what is made of it after.</summary>
+    public bool Checking { get; init; }
+
     /// <summary>What was found of parts in one place, in a line: "none", or "2 pairs overlap, 1 of them meant to".</summary>
     public string ClashesSaid
     {
         get
         {
+            if (Checking)
+            {
+                return "still looking for any";
+            }
+
             var overlap = Overlaps.Where(o => o.Shared.Is == Clashes.Verdict.Overlap).ToList();
             var (meant, unknown) = (overlap.Count(o => o.Meant), Overlaps.Count - overlap.Count);
             static string Pairs(int n) => n == 1 ? "1 pair" : $"{n} pairs";
@@ -506,7 +515,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
 
     public bool Equals(AssemblyValue? other) =>
         other is not null && (ReferenceEquals(this, other) ||
-                              Node == other.Node && Parts.SequenceEqual(other.Parts) && Grounded == other.Grounded && WhyNotGrounded == other.WhyNotGrounded &&
+                              Node == other.Node && Checking == other.Checking && Parts.SequenceEqual(other.Parts) && Grounded == other.Grounded && WhyNotGrounded == other.WhyNotGrounded &&
                               LeftOut.SequenceEqual(other.LeftOut) && Joints.SequenceEqual(other.Joints) && Named.Count == other.Named.Count &&
                               Named.All(n => other.Named.TryGetValue(n.Key, out var value) && n.Value.Equals(value)));
 
