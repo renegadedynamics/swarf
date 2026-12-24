@@ -656,7 +656,9 @@ solver #139 (13), removing, moving and offsetting faces #140, wall thickness and
 
 *Found by designing models with Kerf 0.13.0 (24 December 2026), and put straight on Kerf's GitHub, where each has its example:* STEP out and back losing a dome revolved to the axis
 #148, the mesh of a hollowed loft 0.07 mm off at any deflection #149 (the overlap check has to allow for it), a face left with an open wire where a block is flush with a round boss
-#150, `Thicken` refusing exact network surfaces #151, their fillets' limit given too low #152, `DistanceTo` slow beside a spoked wheel #153, and the guide's `SurfaceLoft` example #154.
+#150, `Thicken` refusing exact network surfaces #151, their fillets' limit given too low #152, `DistanceTo` slow beside a spoked wheel #153, the guide's `SurfaceLoft` example #154, a solid mirrored twice
+read back from BREP with a negative volume #155 (Swarf turns it round as it reads it), a bowl shelled outside closed by a tolerance of 18.8 mm and called valid #156, and the one corner
+of a single closed curve, which can't be rounded #157.
 
 ### 140. Distance misses that a shape is inside a compound
 
