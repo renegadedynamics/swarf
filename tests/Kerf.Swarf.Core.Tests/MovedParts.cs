@@ -151,8 +151,8 @@ internal static class MovedParts
             return $"rim {Side([0, 0, at[2]], [0, 0, p.Z], half)}{(at[2] - p.Z > (p.H / 2) + 1e-6 ? "+" : "")} of {Of(p, at)}";
         }
 
-        // Inside the plate's outline, a line is where a round wall meets itself.
-        var inside = Math.Abs(at[0] - p.X) < half[0] && Math.Abs(at[1] - p.Y) < half[1] && !p.Flat;
+        // Inside the plate's outline, or on a post above it that may stand past its edge, a line is where a round wall meets itself.
+        var inside = !p.Flat && ((Math.Abs(at[0] - p.X) < half[0] && Math.Abs(at[1] - p.Y) < half[1]) || Math.Abs(at[2] - p.Z) > (p.H / 2) + 1e-6);
         return inside && p.Things.Any(t => Of(p, at, true) == t.Id) ? $"seam of {Of(p, at, true)}" : $"line {Side(at, middle, half)}";
     }
 
@@ -269,7 +269,10 @@ internal static class MovedParts
     {
         var edges = shape.Edges().Where(e => !shape.Faces().Any(f => e.IsSeam(f))).Select(e => (Of: e, At: e.GeometryKind == GeometryKind.Circle && e.IsClosed ? e.ArcCenter!.Value : e.PositionAt(0.5))).ToArray();
         var (x, y, z) = moved && edges.Length > 0 ? (edges.Average(e => e.At.X), edges.Average(e => e.At.Y), edges.Average(e => e.At.Z)) : (0, 0, 0);
-        return string.Join("|", edges.Select(e => FormattableString.Invariant($"{Math.Round(e.At.X - x, 3) + 0.0},{Math.Round(e.At.Y - y, 3) + 0.0},{Math.Round(e.At.Z - z, 3) + 0.0},{Math.Round(e.Of.Length, 3)}")).Order(StringComparer.Ordinal));
+        return string.Join("|", edges.Select(e => FormattableString.Invariant($"{Near(e.At.X - x)},{Near(e.At.Y - y)},{Near(e.At.Z - z)},{Near(e.Of.Length)}")).Order(StringComparer.Ordinal));
+
+        // To a thousandth, and never halfway between two: 0.5625, a hair either side, is one figure.
+        static double Near(double at) => Math.Round(at + 1.7e-4, 3) + 0.0;
     }
 
     // ----- A graph written in code

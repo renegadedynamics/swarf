@@ -16,6 +16,11 @@ namespace Kerf.Swarf.App.Tests;
 /// store, up to six of them, each worked out before the next. What was selected and what is are told apart by name
 /// (<see cref="Core.Tests.MovedParts"/>). A <b>silent change</b> is a selection of other things than when it was last chosen with nothing
 /// said; a <b>false alarm</b>, one of the very same things that warns. Once either is counted the selection is remembered, and the walk goes on.
+/// <para>
+/// The other walks are those where selections miss edits: two to four at a time made while the selectors are <c>suppressed</c>, while their part
+/// is in error (<c>broken</c>), or each before the last is worked out (<c>overtaken</c>); and one where nothing said is ever answered
+/// (<c>unanswered</c>), whose selections are held to what was first chosen.
+/// </para>
 /// </summary>
 [Kerf.Swarf.Tests.RunsLong(120, "some hundreds of small parts, each edited through the app's store.")]
 public sealed class MovedSelectionWalkTests(ITestOutputHelper output)
@@ -25,10 +30,10 @@ public sealed class MovedSelectionWalkTests(ITestOutputHelper output)
     private static NodeId Selecting(int rule) => new($"rule{rule}");
 
     // The part's nodes, a last one that every selector is of, and the selectors as the graph before the edit has them.
-    private static Graph Drawn(Plate plate, Graph? before)
+    private static Graph Drawn(Plate plate, Graph? before, bool broken = false)
     {
         var nodes = Nodes(plate);
-        var tail = Node.Create("op.move", 1, ("shape", new NodeReference(nodes[^1].Id)), ("by", Literals.Vector(0, 0, 0))) with { Id = Tail };
+        var tail = Node.Create("op.move", 1, ("shape", new NodeReference(nodes[^1].Id)), ("by", broken ? new Missing("by", "what it moved by") : Literals.Vector(0, 0, 0))) with { Id = Tail };
         var selectors = Rules.Select((r, i) => before?.Find(Selecting(i))?.Node ??
             Node.Create(r.Faces ? "select.faces" : "select.edges", 1, ("select", r.Faces ? Sel.Faces(new NodeReference(Tail), r.Rule) : Sel.Edges(new NodeReference(Tail), r.Rule))) with { Id = Selecting(i) });
         return Graph.Of([.. nodes, tail, .. selectors]);
@@ -53,16 +58,45 @@ public sealed class MovedSelectionWalkTests(ITestOutputHelper output)
         _ => "",
     };
 
-    [Fact]
-    public async Task A_walk_of_edits_one_at_a_time_says_every_selection_that_moved()
+    // Whether some of these look just alike though turned or mirrored otherwise, so that the part was turned onto itself: no one could say which
+    // of its like things is which after that, whatever else was done.
+    private static async Task<bool> OntoItself(IReadOnlyList<Plate> plates)
     {
-        var walks = int.TryParse(Environment.GetEnvironmentVariable("SWARF_WALKS"), CultureInfo.InvariantCulture, out var n) ? n : 20;
-        var (silent, falsely) = (new List<string>(), new List<string>());
+        var looks = new Dictionary<string, Plate>(StringComparer.Ordinal);
+        foreach (var plate in plates)
+        {
+            var store = new PumpedStore();
+            store.Dispatch(_ => Commands.Opened(Drawn(plate, null), "walk.swarf"));
+            await store.Settle();
+            if (!looks.TryAdd(Looks(store.State), plate) && !looks[Looks(store.State)].Motion.SequenceEqual(plate.Motion))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static Plate? Allowed(Plate? next) =>
+        next is null || next.Things.Select(t => t.Id).Distinct().Count() < next.Things.Length || next.Motion.Length > 4 || Overlapping(next) ? null : next;
+
+    [Theory]
+    [InlineData("plain", 20)]
+    [InlineData("suppressed", 5)]
+    [InlineData("broken", 5)]
+    [InlineData("overtaken", 5)]
+    [InlineData("unanswered", 5)]
+    public async Task A_walk_of_edits_says_every_selection_that_moved(string how, int walks)
+    {
+        walks = int.TryParse(Environment.GetEnvironmentVariable("SWARF_WALKS"), CultureInfo.InvariantCulture, out var n) ? n : walks;
+        var seed = int.TryParse(Environment.GetEnvironmentVariable("SWARF_SEED"), CultureInfo.InvariantCulture, out var given) ? given : 1000;
+        NodeId[] selectors = [.. Rules.Select((_, i) => Selecting(i))];
+        var (silent, falsely, onto) = (new List<string>(), new List<string>(), new List<string>());
         var (same, changed, alike, steps) = (0, 0, 0, 0);
         var plates = Plates();
         await Parallel.ForEachAsync(Enumerable.Range(0, plates.Length * walks), new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = TestContext.Current.CancellationToken }, async (k, _) =>
         {
-            var random = new Random(1000 + k);
+            var random = new Random(seed + k);
             var plate = plates[k % plates.Length];
             var store = new PumpedStore();
             store.Dispatch(_ => Commands.Opened(Drawn(plate, null), "walk.swarf"));
@@ -71,24 +105,60 @@ public sealed class MovedSelectionWalkTests(ITestOutputHelper output)
             var looks = Rules.Select(_ => Looks(store.State)).ToArray();
             var lost = new bool[Rules.Length];
             var walked = new List<string>();
+            var gone = Rules.Select(_ => new List<Plate> { plate }).ToArray();
             for (var length = 2 + random.Next(5); length > 0; length--)
             {
-                var edits = Edits(plate).ToArray();
-                var (what, made) = edits[random.Next(edits.Length)];
-                if (made(plate) is not { } next || next.Things.Select(t => t.Id).Distinct().Count() < next.Things.Length || next.Motion.Length > 4 || Overlapping(next))
+                // One edit; or, where the selections are to miss some, two to four.
+                var next = plate;
+                var several = new List<(string What, Plate Plate)>();
+                for (var more = how is "plain" or "unanswered" ? 1 : 2 + random.Next(3); more > 0; more--)
+                {
+                    var edits = Edits(next).ToArray();
+                    var (what, made) = edits[random.Next(edits.Length)];
+                    if (Allowed(made(next)) is { } then)
+                    {
+                        several.Add((what, next = then));
+                    }
+                }
+
+                if (several.Count == 0)
                 {
                     continue;
                 }
 
-                store.Dispatch(s => Commands.Edit(s, Drawn(next, s.Graph)));
-                await store.Settle();
-                walked.Add(what);
+                async Task Hide(bool off)
+                {
+                    if (how == "suppressed")
+                    {
+                        store.Dispatch(s => Commands.Edit(s, s.Graph.ReplaceAll([.. selectors.Select(r => s.Graph[r] with { Suppressed = off })])));
+                    }
+                    else if (how == "broken")
+                    {
+                        store.Dispatch(s => Commands.Edit(s, Drawn(off ? plate : next, s.Graph, broken: off)));
+                    }
+
+                    await store.Settle();
+                }
+
+                await Hide(true);
+                foreach (var (what, made) in several)
+                {
+                    store.Dispatch(s => Commands.Edit(s, Drawn(made, s.Graph, how == "broken")));
+                    walked.Add(what);
+                    if (how != "overtaken")
+                    {
+                        await store.Settle();
+                    }
+                }
+
+                await Hide(false);
                 if (store.State.ResultOf(Tail) is null or ErrorValue)
                 {
                     return; // nothing is there, and that is said
                 }
 
                 plate = next;
+                Array.ForEach(gone, g => g.AddRange(several.Select(e => e.Plate)));
                 var now = Looks(store.State);
                 var answered = new List<SelectorPlace>();
                 for (var i = 0; i < Rules.Length; i++)
@@ -101,6 +171,7 @@ public sealed class MovedSelectionWalkTests(ITestOutputHelper output)
                     }
 
                     var said = value!.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged)?.Message;
+                    var turned = said is null && !then.SequenceEqual(isNow) && looks[i] != now && gone[i].Count > 2 && await OntoItself(gone[i]);
                     var here = $"{plate.Name}: {string.Join(", then ", walked)}: {Rules[i].Rule}";
                     lock (silent)
                     {
@@ -117,6 +188,10 @@ public sealed class MovedSelectionWalkTests(ITestOutputHelper output)
                         {
                             alike++; // turned onto itself: nothing there to tell
                         }
+                        else if (turned)
+                        {
+                            onto.Add(here); // turned onto itself on the way, and nothing said of what else was done
+                        }
                         else
                         {
                             changed++;
@@ -128,6 +203,12 @@ public sealed class MovedSelectionWalkTests(ITestOutputHelper output)
                     }
 
                     lost[i] = false;
+                    if (how == "unanswered")
+                    {
+                        continue;
+                    }
+
+                    gone[i] = [plate];
                     looks[i] = now;
                     chosen[i] = isNow;
                     if (said is not null || !then.SequenceEqual(isNow))
@@ -144,11 +225,11 @@ public sealed class MovedSelectionWalkTests(ITestOutputHelper output)
             }
         });
 
-        var counted = string.Create(CultureInfo.InvariantCulture, $"{steps} edits; {silent.Count} silent of {changed} real changes, {silent.Count(x => x.StartsWith('('))} of them once the rule had found nothing for a while; {falsely.Count} false alarms of {same} unchanged; {alike} looked the same");
+        var counted = string.Create(CultureInfo.InvariantCulture, $"{steps} edits; {silent.Count} silent of {changed} real changes, {silent.Count(x => x.StartsWith('('))} of them once the rule had found nothing for a while; {falsely.Count} false alarms of {same} unchanged; {alike} looked the same; {onto.Count} turned onto itself on the way ({how}, {seed})");
         output.WriteLine(counted);
         if (Environment.GetEnvironmentVariable("SWARF_WALK_TO") is { } file)
         {
-            await File.WriteAllLinesAsync(file, [counted, .. silent.Order(StringComparer.Ordinal).Select(s => $"SILENT {s}"), .. falsely.Order(StringComparer.Ordinal).Select(s => $"FALSE {s}")], TestContext.Current.CancellationToken);
+            await File.WriteAllLinesAsync($"{file}-{how}-{seed}.txt", [counted, .. silent.Order(StringComparer.Ordinal).Select(s => $"SILENT {s}"), .. falsely.Order(StringComparer.Ordinal).Select(s => $"FALSE {s}"), .. onto.Order(StringComparer.Ordinal).Select(s => $"ONTO ITSELF {s}")], TestContext.Current.CancellationToken);
         }
 
         Assert.True(silent.Count == 0, $"{counted}\n{string.Join("\n", silent.Take(40))}");
