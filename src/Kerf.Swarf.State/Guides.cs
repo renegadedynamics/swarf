@@ -46,7 +46,7 @@ public static class Guides
     public static Part? Mark(AppState s, NodeId node, ModelShape shown)
     {
         if (s.Graph.Find(node)?.Node is not { } n || s.ResultOf(node) is not { } result ||
-            !(result is CurveValue or JointFrameValue || result is VectorValue && BuiltIn.IsPoint(n.Operation)))
+            !(result is CurveValue or JointFrameValue or JointValue || result is VectorValue && BuiltIn.IsPoint(n.Operation)))
         {
             return null;
         }
@@ -64,8 +64,8 @@ public static class Guides
         };
 
         // Kept for the result while its curve and the shape it is shown on are the same: the mark is sized by that shape, and
-        // a selection may come in after the point that was taken from it.
-        if (!Marks.TryGetValue(result, out var kept) || !ReferenceEquals(kept.Along, along) || !ReferenceEquals(kept.On, shown))
+        // a selection may come in after the point that was taken from it. A joint's two parts are put together afresh each time they are shown.
+        if (!Marks.TryGetValue(result, out var kept) || !ReferenceEquals(kept.Along, along) || !ReferenceEquals(kept.On, shown) && result is not JointValue)
         {
             kept = new Marked(Safely(() => Marking(n, result, along, shown)), along, shown);
             Marks.AddOrUpdate(result, kept);
@@ -109,12 +109,94 @@ public static class Guides
             }
         }
 
+        if (result is JointValue joint)
+        {
+            parts.AddRange(JointMarks(joint, thin));
+        }
+
         if (result is VectorValue at)
         {
             parts.Add((Shape)(Placement.Translation(at.ToVector()) * (Part)new Sphere(5 * thin)).Shape);
         }
 
         return new Part(parts);
+    }
+
+    // A joint, where its parts are: the axis it moves by, an arrow for where a turn is counted from on the part it is held to and a shorter one
+    // on the part that moves, and from nought to each value a row of dots round the axis or a rod along it, with a tick at each limit.
+    private static IEnumerable<Shape> JointMarks(JointValue joint, double thin)
+    {
+        static Vector3D V(Direction3D d) => new(d.X, d.Y, d.Z);
+        static Vector3D Round(Vector3D v, Vector3D axis, double degrees)
+        {
+            var (x, y, z) = RigidTransform.Rotation((0, 0, 0), (axis.X, axis.Y, axis.Z), degrees).Apply((v.X, v.Y, v.Z));
+            return new(x, y, z);
+        }
+
+        var (full, half) = (5 * Arrow * thin, 2.5 * Arrow * thin);
+        var (held, moved) = ((joint.Against.Place * Placement.FromFrame(joint.Held)).Frame, joint.Move.Shown);
+        var (z, x, y) = (V(held.ZDirection), V(held.XDirection), V(held.YDirection));
+        Shape Ball(Point3D at, double r) => (Shape)(Placement.Translation(new Vector3D(at.X, at.Y, at.Z)) * (Part)new Sphere(r)).Shape;
+        Part Rod(Point3D from, Vector3D way, double length) => Placement.FromFrame(Frame3D.At(from + way * (length / 2), zDirection: way)) * (Part)new Cylinder(thin, length);
+        IEnumerable<Shape> Pointing(Point3D from, Vector3D way, double length) => WithArrow(Rod(from, way, length), from + way * length, way, thin, head: true).Solids().Select(s => (Shape)s);
+
+        yield return Ball(held.Origin, 4 * thin);
+        foreach (var s in joint.Type is Joints.Rigid or Joints.Ball ? Pointing(held.Origin, z, full) : Pointing(held.Origin + z * -full, z, 2 * full))
+        {
+            yield return s;
+        }
+
+        var part = V(moved.XDirection);
+        foreach (var s in Pointing(moved.Origin, part, half))
+        {
+            yield return s;
+        }
+
+        // Where nought is: the part's X with its angle taken off. The same way as the part's, it would only thicken it.
+        var angle = joint.Figures.FirstOrDefault(f => f.Input == "angle");
+        var zero = Round(part, z, -(angle?.Figure ?? 0));
+        foreach (var s in Pointing(moved.Origin, joint.Type == Joints.Ball ? x : zero, 1.5 * half))
+        {
+            yield return s;
+        }
+
+        if (angle is not null)
+        {
+            var turn = Math.Sign(angle.Figure) * Math.Min(Math.Abs(angle.Figure), 360);
+            var dots = (int)Math.Ceiling(Math.Abs(turn) / 10);
+            for (var k = 1; k <= dots; k++)
+            {
+                yield return Ball(moved.Origin + Round(zero, z, turn * k / dots) * half, 1.5 * thin);
+            }
+
+            foreach (var limit in new[] { angle.Least, angle.Most }.OfType<double>())
+            {
+                var way = Round(zero, z, limit);
+                yield return (Shape)Rod(moved.Origin + way * (0.9 * half), way, 0.4 * half).Shape;
+            }
+        }
+
+        foreach (var (input, way, from) in new[] { ("along", z, held.Origin), ("across-x", x, held.Origin), ("across-y", y, held.Origin + x * (joint.Figures.FirstOrDefault(f => f.Input == "across-x")?.Figure ?? 0)) })
+        {
+            if (joint.Figures.FirstOrDefault(f => f.Input == input) is not { } figure)
+            {
+                continue;
+            }
+
+            if (Math.Abs(figure.Figure) > 2 * Arrow * thin)
+            {
+                foreach (var s in Pointing(from, way * Math.Sign(figure.Figure), Math.Abs(figure.Figure)))
+                {
+                    yield return s;
+                }
+            }
+
+            foreach (var limit in new[] { figure.Least, figure.Most }.OfType<double>())
+            {
+                var across = input == "along" ? x : z;
+                yield return (Shape)Rod(from + way * limit + across * (-0.2 * half), across, 0.4 * half).Shape;
+            }
+        }
     }
 
     // A guide that Kerf refuses to build (a path it can't sweep a tube along) is left undrawn: it is only a picture of an

@@ -54,6 +54,9 @@
                 "shape": {
                   "node": "7q9igxdwku"
                 },
+                "placed-by": {
+                  "choice": "offset"
+                },
                 "offset": {
                   "call": "value.vector",
                   "arguments": {

@@ -53,7 +53,7 @@ public sealed class ChainTests
         // Primitives, Sketch, Text, Helix, Number, Vector, groups and lists: sources.
         ["part.box"] = ("-", "-", "-"), ["part.cylinder"] = ("-", "-", "-"), ["part.sphere"] = ("-", "-", "-"), ["part.cone"] = ("-", "-", "-"),
         ["part.torus"] = ("-", "-", "-"), ["part.wedge"] = ("-", "-", "-"), ["sketch.drawn"] = ("-", "-", "-"), ["sketch.text"] = ("-", "-", "-"),
-        ["asm.frame"] = ("-", "-", "-"), ["import.step"] = ("-", "-", "-"), ["import.freecad"] = ("-", "-", "-"), ["import.brep"] = ("-", "-", "-"), ["import.mesh"] = ("-", "-", "-"), ["import.drawing"] = ("-", "-", "-"), ["mesh.solid"] = ("mesh", "-", "-"), ["import.image"] = ("-", "-", "-"),
+        ["asm.frame"] = ("-", "-", "-"), ["asm.joint"] = ("-", "-", "-"), ["import.step"] = ("-", "-", "-"), ["import.freecad"] = ("-", "-", "-"), ["import.brep"] = ("-", "-", "-"), ["import.mesh"] = ("-", "-", "-"), ["import.drawing"] = ("-", "-", "-"), ["mesh.solid"] = ("mesh", "-", "-"), ["import.image"] = ("-", "-", "-"),
         ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.choice"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
         ["value.group"] = ("-", "-", "-"), ["value.list"] = ("-", "-", "-"),
         // An assembly is made of its parts, and goes in no step; a part takes the shape it places, and hands on none.

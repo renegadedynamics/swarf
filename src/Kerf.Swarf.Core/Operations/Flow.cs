@@ -64,7 +64,7 @@ public static class Flow
         var id when id.StartsWith(Function.Prefix, StringComparison.Ordinal) => true,
         // What it makes, as its operation states it (Operation.Makes): a Move or a Join makes a shape whatever it is given.
         _ => operation(node.Operation)?.Makes.Any(kind => kind is not (ValueKind.Number or ValueKind.Boolean or ValueKind.Text or ValueKind.Choice
-            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group or ValueKind.Plane or ValueKind.Axis or ValueKind.Picture or ValueKind.JointFrame)) ?? true,
+            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group or ValueKind.Plane or ValueKind.Axis or ValueKind.Picture or ValueKind.JointFrame or ValueKind.Joint)) ?? true,
     };
 
     /// <summary>A sketch (C20; docs/sketch-nodes.md): one block of its geometry, constraints and dimensions, and any
@@ -78,6 +78,9 @@ public static class Flow
     /// <summary>A frame taken from a part, for a joint to hold it by (step 17): in an assembly with its part, and nowhere else.</summary>
     public const string JointFrame = "asm.frame";
 
+    /// <summary>A joint between two parts, by a frame on each: in their assembly, and nowhere else.</summary>
+    public const string Joint = "asm.joint";
+
     /// <summary>Whether an operation is run as blocks by the evaluator, and written as statements by the exporter.</summary>
     public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory || operation.Id is Sketch or Assembly;
 
@@ -87,14 +90,14 @@ public static class Flow
 
     /// <summary>
     /// Why a node of an operation can't go in a block of <paramref name="owner"/>'s (null for the graph itself, or a function's
-    /// body), as an assembly has it, or null where it can: an assembly holds Parts, their Joint frames and Numbers and nothing else, and
-    /// the first two go only in an assembly. The one rule, which the file check, every move and paste, and the palette ask.
+    /// body), as an assembly has it, or null where it can: an assembly holds Parts, their Joint frames, Joints and Numbers and nothing else, and
+    /// the first three go only in an assembly. The one rule, which the file check, every move and paste, and the palette ask.
     /// </summary>
     public static string? Misplaced(Operation operation, string? owner) =>
-        operation.Id is Part or JointFrame ? owner == Assembly ? null : $"{operation.DisplayName} ({operation.Id}) goes only in an assembly"
+        operation.Id is Part or JointFrame or Joint ? owner == Assembly ? null : $"{operation.DisplayName} ({operation.Id}) goes only in an assembly"
         : owner != Assembly || operation.Id == "value.number" ? null
         : operation.Id == Assembly ? "an assembly can't go in another yet: place the shapes of both in one"
-        : $"an assembly holds only parts and numbers: put the {operation.DisplayName} ({operation.Id}) before the assembly, and give its result to a part";
+        : $"an assembly holds only parts, their joints and frames, and numbers: put the {operation.DisplayName} ({operation.Id}) before the assembly, and give its result to a part";
 
     /// <summary>A switch's case blocks are named "case " and the value; the rest go to "default".</summary>
     public const string CasePrefix = "case ", Default = "default";

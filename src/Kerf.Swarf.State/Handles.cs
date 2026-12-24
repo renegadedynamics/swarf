@@ -125,7 +125,7 @@ public static class Handles
         }
 
         var handles = new List<Handle>();
-        Value? Input(string name) => InputOf(s, registry, node, op, name);
+        Value? Input(string name) => name == GripsOf.JointSize ? JointSize(s, node) : InputOf(s, registry, node, op, name);
         var inputs = new GripInputs(Input);
         foreach (var p in op.Parameters)
         {
@@ -289,7 +289,7 @@ public static class Handles
             (VectorValue v, "z") => v.Z,
             _ => null,
         };
-        var value = PartOf(now, grip.Part);
+        var value = PartOf(now, grip.Part) ?? (argument is null ? grip.Stands : null);
         var second = grip.Kind == GripKind.Plane ? PartOf(now, grip.Second) : null;
         if (value is not { } shown || grip.Kind == GripKind.Plane && second is null)
         {
@@ -317,6 +317,9 @@ public static class Handles
 
         switch (written)
         {
+            // Left out, and standing where it is shown all the same: a drag writes it in.
+            case null when grip.Stands is not null:
+                return handle;
             case Literal { Value: NumberValue } literal:
                 return handle with { Unit = literal.Written.Unit ?? natural };
             // A plain Number the parameter, or one part of a vector, takes (a Move by (1 mm, step, 0 mm)): that number is what
@@ -336,6 +339,24 @@ public static class Handles
                     Unavailable = $"{Called(s.Graph, node.Id)}'s {name} is worked out ({source}), so it has no handle: change it in the inspector, or what it is worked out from.",
                 };
         }
+    }
+
+    // How big a joint's handles are drawn (GripsOf.JointSize): null where either part isn't placed.
+    private static NumberValue? JointSize(AppState s, Node joint)
+    {
+        var least = double.PositiveInfinity;
+        foreach (var input in new[] { "move", "against" })
+        {
+            if (joint.Arguments.GetValueOrDefault(input) is not NodeReference { Node: var frame } || s.ResultOf(frame) is not JointFrameValue { Part: { } part } ||
+                s.ResultOf(part) is not PlacedValue { Shape: var shape })
+            {
+                return null;
+            }
+
+            least = Math.Min(least, GripsOf.SizeOf(shape));
+        }
+
+        return new NumberValue(Math.Max(least / 2, 1), Dimension.Length);
     }
 
     /// <summary>One of a node's inputs as the evaluator gave it, for its handles: a value written in, a reference's result,

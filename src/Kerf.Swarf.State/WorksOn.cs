@@ -33,7 +33,7 @@ public sealed record WorksOn(AppState State, Chains.Candidate? On = null, ValueK
     public static WorksOn For(AppState s, Registry registry, Operation op, Func<string, bool>? given = null, bool after = false)
     {
         // A sketch's own nodes go in the sketch, and a part in its assembly, by rules of their own.
-        if (SketchNodes.InSketchOnly(op.Id) || op.Id is Flow.Part or Flow.JointFrame)
+        if (SketchNodes.InSketchOnly(op.Id) || op.Id is Flow.Part or Flow.JointFrame or Flow.Joint)
         {
             return new(s);
         }

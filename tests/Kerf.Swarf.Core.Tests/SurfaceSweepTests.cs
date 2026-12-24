@@ -202,6 +202,18 @@ public sealed class SurfaceSweepTests(ITestOutputHelper output)
             }
         }
 
+        if (operation.Id == Flow.Joint)
+        {
+            // A joint's frames, by the only way out of an assembly there is: taken as frames, so what is given is what is refused.
+            var held = Asm.Part("held", Ref(box));
+            var frames = Asm.Assembly("frames", held, Jointed.Frame("on it", held, Jointed.Top));
+            before.Add(frames);
+            foreach (var input in new[] { "move", "against" })
+            {
+                arguments[input] = Asm.Path(frames, "on it");
+            }
+        }
+
         reached ??= Ref(given[^1]);
         arguments[parameter.Name] = selected is null ? reached : selected(reached);
         var node = Node(operation.Id, [.. arguments.Select(a => (a.Key, a.Value))]);

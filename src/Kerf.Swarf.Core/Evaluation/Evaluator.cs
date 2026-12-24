@@ -469,6 +469,10 @@ public sealed class Evaluator
         public string? Call { get; init; }
 
         public int Depth { get; init; }
+
+        /// <summary>For an assembly with joints in it: its parts', frames' and joints' results as they were worked out, not told yet, since where
+        /// each stands is known only once every joint is (<see cref="Run.Jointed"/>). Null for any other block.</summary>
+        public System.Collections.Concurrent.ConcurrentDictionary<NodeId, (bool FromCache, TimeSpan Elapsed)>? Waiting { get; init; }
     }
 
     /// <summary>One evaluation of one graph.</summary>
@@ -698,7 +702,11 @@ public sealed class Evaluator
                 Ran.GetOrAdd(call, _ => new()).TryAdd(node.Id, 0);
             }
 
-            if (scope.Shows)
+            if (scope.Waiting is { } waiting && node.Operation is Flow.Part or Flow.JointFrame or Flow.Joint)
+            {
+                waiting[node.Id] = (result.FromCache, clock.Elapsed);
+            }
+            else if (scope.Shows)
             {
                 Results[node.Id] = result.Value;
                 onResult?.Invoke(new NodeResult(node.Id, result.Value, result.FromCache, clock.Elapsed));
@@ -837,6 +845,7 @@ public sealed class Evaluator
             // shows every pass's result, not the last alone.
             Scope Inner(Block? block, Task<Value>? start, int pass = 0, bool condition = false) => new()
             {
+                Waiting = operation.Id == Flow.Assembly && block?.Nodes.Any(n => n.Operation == Flow.Joint || n.Arguments.ContainsKey("placed-by")) == true ? new() : null,
                 Condition = condition,
                 Nodes = block?.Nodes ?? SchematiqList.Empty<Node>(), Parent = scope, ParentIndex = index, Seed = start,
                 Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported, Within = scope.Within,
@@ -1031,7 +1040,23 @@ public sealed class Evaluator
                         results[i] = await block.Tasks[i].ConfigureAwait(false);
                     }
 
-                    return Assembled(block.Nodes, results);
+                    if (block.Waiting is null)
+                    {
+                        return Assembled(block.Nodes, results);
+                    }
+
+                    var (stands, unplaced) = await Jointed(node.Id, block, results).ConfigureAwait(false);
+                    for (var i = 0; i < stands.Length; i++)
+                    {
+                        if (scope.Shows && block.Waiting.TryGetValue(block.Nodes[i].Id, out var how))
+                        {
+                            Results[block.Nodes[i].Id] = stands[i];
+                            onResult?.Invoke(new NodeResult(block.Nodes[i].Id, stands[i], how.FromCache, how.Elapsed));
+                        }
+                    }
+
+                    // What failed of its own is said before what couldn't be placed for it.
+                    return Failing(block.Nodes, results) ?? unplaced ?? Assembled(block.Nodes, stands);
                 }
 
                 case Flow.List:
@@ -1270,11 +1295,109 @@ public sealed class Evaluator
             });
         }
 
+        // The results of an assembly's nodes with every part where it stands (Joints.Places), and why its joints can't place them, where they
+        // can't: each part they were to place then says it didn't run, and is never shown where it was drawn.
+        private async Task<(Value[] Results, ErrorValue? Problem)> Jointed(NodeId assembly, Scope block, Value[] results)
+        {
+            var (nodes, stands) = (block.Nodes, (Value[])results.Clone());
+            var on = Enumerable.Range(0, nodes.Count).Where(i => results[i] is PlacedValue).ToList();
+            var ties = AssemblyShapes.Ties(graph, nodes, Offs);
+            (ErrorValue Error, string Why)? stopped = null;
+            if (ties.FirstOrDefault(t => results[t.At] is ErrorValue) is { } failed)
+            {
+                stopped = ((ErrorValue)results[failed.At], $"the joint {failed.Name}");
+            }
+            else if (Enumerable.Range(0, nodes.Count).Where(i => nodes[i].Operation == Flow.Part && results[i] is ErrorValue).Take(1).ToList() is [var broken])
+            {
+                stopped = ((ErrorValue)results[broken], $"the part {AssemblyShapes.Called(nodes, broken)}");
+            }
+
+            (Kerf.Topology.Placement Place, int By)[] places = [];
+            ErrorValue? problem = null;
+            var live = ties.Where(t => results[t.At] is JointValue).ToList();
+            if (stopped is null)
+            {
+                try
+                {
+                    places = Joints.Places([.. on.Select(i => (AssemblyShapes.Called(nodes, i), results[i] is PlacedValue { ByJoints: false } still ? still.Place : (Kerf.Topology.Placement?)null))],
+                        [.. live.Select(t => (t.Name, on.IndexOf(t.Moves), on.IndexOf(t.Against), ((JointValue)results[t.At]).Between))],
+                        [.. ties.Where(t => t.Off is not null).Select(t => (on.IndexOf(t.Moves), on.IndexOf(t.Against), t.Off!))]);
+                }
+                catch (Refused refused)
+                {
+                    problem = ErrorValue.Of(refused) with { Cause = assembly };
+                    stopped = (problem, "placing the assembly's parts by its joints");
+                }
+            }
+
+            for (var k = 0; k < on.Count; k++)
+            {
+                if (results[on[k]] is not PlacedValue { ByJoints: true } part)
+                {
+                    continue;
+                }
+
+                if (stopped is var (error, why))
+                {
+                    stands[on[k]] = ErrorValue.NotRun(why, error, assembly);
+                    continue;
+                }
+
+                // One copy for a shape and a place, so a part no joint has moved is the same value and isn't drawn again.
+                var place = places[k].Place;
+                var (moved, _) = await evaluator.Compute(new CacheKey("assembly: a part where its joints put it", 1, [Bare(part.Shape), new PlaneValue(place.Frame)]), "Placing a part by its joints",
+                    () => BuiltIn.Held(Bare(part.Shape), place), Number, token).ConfigureAwait(false);
+                stands[on[k]] = moved is ErrorValue unmade ? unmade : part with { Place = place, Placed = moved, By = live[places[k].By].Name };
+            }
+
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                stands[i] = stands[i] switch
+                {
+                    JointFrameValue frame => WhereItIs(frame),
+                    JointValue joint => joint with
+                    {
+                        Move = WhereItIs(joint.Move), Against = WhereItIs(joint.Against),
+                        Places = stopped is null && Array.FindIndex(places, p => p.By >= 0 && live[p.By].At == i) is >= 0 and var placed ? AssemblyShapes.Called(nodes, on[placed]) : null,
+                    },
+                    var other => other,
+                };
+            }
+
+            return (stands, problem);
+
+            JointFrameValue WhereItIs(JointFrameValue frame) =>
+                nodes.ToList().FindIndex(n => n.Id == frame.Part) is >= 0 and var at && stands[at] is PlacedValue there ? frame with { Place = there.Place } : frame;
+        }
+
+        // Why an assembly fails with one of its nodes; null where none has failed that it needs. A joint always is: a part may stand where it does by it.
+        private static ErrorValue? Failing(IReadOnlyList<Node> nodes, Value[] results)
+        {
+            // A joint that didn't run is said by what failed before it.
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (results[i] is ErrorValue failed && (nodes[i].Operation is Flow.Part or Flow.Joint || nodes[i].Name is not null))
+                {
+                    var what = nodes[i].Operation switch { Flow.Part => "part", Flow.Joint => "joint", Flow.JointFrame => "joint frame", _ => "node" };
+                    return Within(failed, $"Its {what} \"{nodes[i].Name ?? AssemblyShapes.Called(nodes, i)}\" failed: {failed.Message}");
+                }
+            }
+
+            return null;
+        }
+
         // An assembly of what its nodes gave, or why there is none.
         private Value Assembled(IReadOnlyList<Node> nodes, Value[] results)
         {
+            if (Failing(nodes, results) is { } fails)
+            {
+                return fails;
+            }
+
             var parts = new List<AssemblyPart>();
             var shapes = new List<Value>();
+            var joints = new List<AssemblyJoint>();
+            var carried = new List<Notice>();
             var (leftOut, named) = (new List<string>(), SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
             var (grounded, off) = (new List<AssemblyPart>(), new List<(string Name, string Why, bool Asked)>());
             string? firstOff = null;
@@ -1282,13 +1405,19 @@ public sealed class Evaluator
             {
                 var (inner, called) = (nodes[i], AssemblyShapes.Called(nodes, i));
                 var isPart = inner.Operation == Flow.Part;
-                if (results[i] is ErrorValue failed && (isPart || inner.Name is not null))
-                {
-                    return Within(failed, $"Its {(isPart ? "part" : "node")} \"{(isPart ? called : inner.Name)}\" failed: {failed.Message}");
-                }
-
                 if (!isPart)
                 {
+                    // What a frame or a joint warns of is the assembly's too: the parts beyond it stand where it puts them.
+                    if (inner.Operation is Flow.JointFrame or Flow.Joint)
+                    {
+                        carried.AddRange(Travelling(results[i]).Where(w => !carried.Contains(w)));
+                    }
+
+                    if (results[i] is JointValue joint)
+                    {
+                        joints.Add(new AssemblyJoint(inner.Id, called, joint));
+                    }
+
                     named = inner.Name is { } name ? named.SetItem(name, results[i]) : named;
                     continue;
                 }
@@ -1297,7 +1426,7 @@ public sealed class Evaluator
                 {
                     // Off, as it is suppressed or its shape is. It still says whether it is the grounded one, as far as it is written in it.
                     var why = AssemblyShapes.Off(nodes, i);
-                    firstOff ??= parts.Count == 0 && off.Count == 0 ? why : null;
+                    firstOff ??= !AssemblyShapes.ByJoints(inner) && off.Count == 0 && parts.TrueForAll(p => p.Placed.ByJoints) ? why : null;
                     leftOut.Add(called);
                     off.Add((called, why, inner.Arguments.GetValueOrDefault("grounded") is Literal { Value: BooleanValue { Boolean: true } }));
                     continue;
@@ -1332,8 +1461,8 @@ public sealed class Evaluator
             var notGrounded = grounded.Count > 0 ? null : off.FirstOrDefault(o => o.Asked).Why ?? firstOff;
             var assembly = new AssemblyValue(parts.ToSchematiqList())
             {
-                Grounded = grounded.Count > 0 ? grounded[0].Node : notGrounded is null && parts.Count > 0 ? parts[0].Node : null,
-                WhyNotGrounded = notGrounded, LeftOut = leftOut.ToSchematiqList(), Named = named,
+                Grounded = grounded.Count > 0 ? grounded[0].Node : notGrounded is null ? parts.Find(p => !p.Placed.ByJoints)?.Node : null,
+                WhyNotGrounded = notGrounded, LeftOut = leftOut.ToSchematiqList(), Named = named, Joints = joints.ToSchematiqList(), Warnings = [.. carried],
             };
             // One shape twice in one place looks like one part, and is two in every file and every count.
             var together = parts.GroupBy(p => (p.Kind, Where(p.Placed))).Where(g => g.Count() > 1).ToList();
@@ -1343,10 +1472,11 @@ public sealed class Evaluator
                 {
                     Warnings =
                     [
+                        .. assembly.Warnings,
                         .. together.Select(g => new Notice(BuiltIn.SamePlace, $"{AssemblyValue.Listed(g.Select(p => p.Name))} are {(g.Count() == 2 ? "both" : "all")} " +
                             $"{g.First().ShapeName ?? "the same shape"} in the same place, so they look like one part.")
                         {
-                            Try = $"Give {(g.Count() == 2 ? "one of them" : "all but one")} another Offset or Angle, or delete {(g.Count() == 2 ? "one" : "them")}.",
+                            Try = $"Give {(g.Count() == 2 ? "one of them" : "all but one")} another {(g.Any(p => p.Placed.ByJoints) ? "place" : "Offset or Angle")}, or delete {(g.Count() == 2 ? "one" : "them")}.",
                         }),
                     ],
                 };
@@ -1583,7 +1713,7 @@ public sealed class Evaluator
             }
 
             // Which part a frame is taken from, likewise.
-            if (AssemblyShapes.FrameProblem(graph, operation, scope.Nodes[index]) is { } unheld)
+            if ((AssemblyShapes.FrameProblem(graph, operation, scope.Nodes[index]) ?? AssemblyShapes.JointProblem(graph, operation, scope.Nodes[index])) is { } unheld)
             {
                 return (unheld, false);
             }

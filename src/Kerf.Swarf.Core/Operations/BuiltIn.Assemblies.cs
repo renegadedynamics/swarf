@@ -36,7 +36,8 @@ public static partial class BuiltIn
         yield return new Operation
         {
             Id = Flow.Part, DisplayName = "Part", Category = AssembliesCategory, Icon = "box", NameStem = "part",
-            Documentation = "One part of an assembly: a shape made above it, in its place. It is turned first, about an axis through the assembly's origin, " +
+            Documentation = "One part of an assembly: a shape made above it, in its place. It is fixed by its own Offset and Angle, or placed by joints that hold it to other parts. " +
+                            "A fixed part is turned first, about an axis through the assembly's origin, " +
                             "then offset; with neither, it is where it was drawn. The same shape may be in as many parts as there are of it. " + Turning,
             Parameters =
             [
@@ -47,24 +48,30 @@ public static partial class BuiltIn
                     Instead = InsteadOfPart,
                     Documentation = "The solid or the mesh it places, made above the assembly. A solid of several bodies is one part.",
                 },
+                ChoiceOf("placed-by", "Placed by", [new(FixedPart, "Offset and turn"), new(JointedPart, "Joints")], FixedPart) with
+                {
+                    Documentation = "What puts it where it is. Offset and turn: its own figures, and it stays there. Joints: the joints that reach it from a part that is fixed; " +
+                                    "its own Offset and Angle are then kept and not used.",
+                },
                 new Parameter("offset", "Offset", ValueKind.Vector)
                 {
-                    Default = new VectorValue(0, 0, 0), Grips = GripsOf.PartOffset,
+                    Default = new VectorValue(0, 0, 0), Grips = GripsOf.PartOffset, OnlyWhen = Fixed,
                     Documentation = "How far it goes along X, Y and Z from where it was drawn, after it is turned.",
                 },
                 AxisInput("axis", "Axis", "Z") with
                 {
+                    OnlyWhen = Fixed,
                     Documentation = "The axis it turns about: X, Y or Z through the assembly's origin, an axis node, a straight edge or a round face, where that was drawn.",
                 },
                 new Parameter("angle", "Angle", ValueKind.Number)
                 {
-                    Dimension = Dimension.Angle, Default = new NumberValue(0, Dimension.Angle), Grips = GripsOf.PartTurn,
+                    Dimension = Dimension.Angle, Default = new NumberValue(0, Dimension.Angle), Grips = GripsOf.PartTurn, OnlyWhen = Fixed,
                     Documentation = "How far it turns, before it is offset: positive is anticlockwise, seen from the axis's tip; negative, the other way.",
                 },
                 new Parameter("grounded", "Grounded", ValueKind.Boolean)
                 {
                     Default = new BooleanValue(false),
-                    Documentation = "Whether this is the part that stays still, which the others move about (in an exploded view). Where no part says so, the first does.",
+                    Documentation = "Whether this is the part that stays still, which the others move about (in an exploded view). Where no part says so, the first that is fixed does. A part placed by joints can't be.",
                 },
                 ChoiceOf("colour", "Colour", [new(AutomaticColour, "Automatic"), new(CustomColour, "Custom")], AutomaticColour) with
                 {
@@ -84,7 +91,14 @@ public static partial class BuiltIn
             Export = PlacedCode,
         };
         yield return JointFrame();
+        yield return Joint();
     }
+
+    /// <summary>The keys of a Part's Placed by.</summary>
+    public const string FixedPart = "offset", JointedPart = "joints";
+
+    // What only a fixed part has.
+    private static UsedWhen Fixed => new("placed-by", [FixedPart]);
 
     // What to do with what isn't one solid, in a part's own terms.
     private static string? InsteadOfPart(ValueKind kind) => kind switch
@@ -112,6 +126,25 @@ public static partial class BuiltIn
             }
         }
 
+        var grounded = ((BooleanValue)i["grounded"]).Boolean;
+        if (i.Choice("placed-by") == JointedPart)
+        {
+            try
+            {
+                Joints.NotGrounded("It", grounded);
+            }
+            catch (Refused refused)
+            {
+                return RefusedAt(refused, "placed-by");
+            }
+
+            // Where it was drawn, until its assembly has worked out where its joints put it.
+            return new PlacedValue(i["shape"], Placement.Identity, i["shape"], false, colour)
+            {
+                Offset = new VectorValue(0, 0, 0), Axis = new AxisValue(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), Angle = 0, ByJoints = true,
+            };
+        }
+
         var (offset, axis, angle) = (i.Vector("offset"), i.Axis("axis"), i.Number("angle"));
         var place = PlaceOf(offset.ToVector(), axis, angle);
         // Where it was drawn, it is the very shape, so nothing is made or drawn again.
@@ -124,14 +157,23 @@ public static partial class BuiltIn
             (_, PartValue solid) => new PartValue((Part)(place * solid.Part)),
             var (_, other) => throw new InvalidOperationException($"A part places a solid or a mesh, not {other.Kind}."),
         };
-        return new PlacedValue(i["shape"], place, placed, ((BooleanValue)i["grounded"]).Boolean, colour) { Offset = offset, Axis = (AxisValue)i["axis"], Angle = angle };
+        return new PlacedValue(i["shape"], place, placed, grounded, colour) { Offset = offset, Axis = (AxisValue)i["axis"], Angle = angle };
     }
+
+    /// <summary>A part's shape where its joints put it: the very shape where that is where it was drawn. Always a solid, as a frame is taken from nothing else.</summary>
+    internal static Value Held(Value shape, Placement place) => place.IsIdentity ? shape
+        : shape is PartValue solid ? new PartValue((Part)(place * solid.Part)) : throw new InvalidOperationException($"A joint holds a solid, not {shape.Kind}.");
 
     // The same as C#: the shape turned and offset, by its name and in its colour, as the files have it. A colour the program works out
     // is read as it runs, and one that isn't a colour is refused there.
     private static string PlacedCode(ExportInputs e)
     {
         var (name, automatic) = e.InAssembly ?? throw new Export.ExportException(Export.ExportException.Unwritten, "A part goes only in an assembly.");
+        if (e.Literal("placed-by") is ChoiceValue { Choice: JointedPart })
+        {
+            return Look(e, name, automatic, $"({e.HeldAt ?? throw new Export.ExportException(Joints.NotHeld, $"{name} is placed by joints, and none is written for it.")} * {e["shape"]})");
+        }
+
         // Only what moves it: no turn of 0, nor an offset of nothing, where they are written in.
         var offset = e["offset"] is "new Vector3D(0.0, 0.0, 0.0)" ? null : $"Placement.Translation({e["offset"]})";
         var turn = e.Literal("angle") is NumberValue { Number: 0 } ? null : $"{e["axis"]}, Angle.FromDegrees({e["angle"]})";
@@ -147,6 +189,12 @@ public static partial class BuiltIn
             shape = $"({string.Join(" * ", new[] { offset, turn is null ? null : $"Placement.Rotation({turn})", shape }.OfType<string>())})";
         }
 
+        return Look(e, name, automatic, shape);
+    }
+
+    // A shape in its place, by its part's name and in its colour.
+    private static string Look(ExportInputs e, string name, string automatic, string shape)
+    {
         var colour = e.Literal("colour") is ChoiceValue { Choice: CustomColour }
             ? e.Literal("custom") is TextValue { Text: var own }
                 ? PartColours.Read(own.Trim()) is { } read ? ColourCode(read)

@@ -119,6 +119,7 @@ public static class Exports
         AssemblyValue => "an assembly",
         PlacedValue => "a part of an assembly",
         JointFrameValue => "a joint's frame",
+        JointValue => "a joint",
         ListValue => "a list with nothing in it to export",
         GroupValue => "a group with nothing in it to export",
         _ => value.Summary,

@@ -392,8 +392,8 @@ public sealed class AssemblyTests
             Assert.Contains(says, Assert.Throws<GraphFileException>(() => GraphFile.Read(GraphFile.Write(Graph.Of(nodes)))).Message, StringComparison.Ordinal);
         Refused("goes only in an assembly", pin, Part("a", Ref(pin)));
         Refused("goes only in an assembly", pin, Node("value.group").WithBlocks(Block.Of("nodes", Part("a", Ref(pin)))));
-        Refused("holds only parts and numbers", Assembly("box", Box(1, 1, 1)));
-        Refused("holds only parts and numbers", pin, Assembly("box", Node("value.group").WithBlocks(Block.Of("nodes"))));
+        Refused("holds only parts, their joints and frames, and numbers", Assembly("box", Box(1, 1, 1)));
+        Refused("holds only parts, their joints and frames, and numbers", pin, Assembly("box", Node("value.group").WithBlocks(Block.Of("nodes"))));
         Refused("can't go in another yet", pin, Assembly("box", Assembly("inner", Part("a", Ref(pin)))));
     }
 }
