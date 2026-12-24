@@ -337,7 +337,8 @@ public static class Program
 
             await File.WriteAllTextAsync(output, code).ConfigureAwait(false);
             return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "") +
-                   (Core.Operations.BuiltIn.FilesNamed(workspace.State.Graph) is { } files ? $"\nWARNING {files} (swarf.export-reads-files)" : "");
+                   (Core.Operations.BuiltIn.FilesNamed(workspace.State.Graph) is { } files ? $"\nWARNING {files} (swarf.export-reads-files)" : "") +
+                   (Suppressing.Uncoloured(workspace.State) is { } colours ? $"\nWARNING {colours} (swarf.export-not-worked-out)" : "");
         }
 
         if (AssistantTools.Format(format) is null)

@@ -316,9 +316,11 @@ public sealed class SubAssemblyAppTests
         Assert.Contains("4 parts, 2 of them assemblies", NodeText.Describe(s.Graph, Assembled.Registry, Box));
         Assert.Contains("6 parts", s.ResultOf(Box.Id)!.Summary);
 
-        // A new part of an assembly made after the hinge takes the hinge, the nearest shape above it.
+        // Two new parts of an assembly made after the hinge take the plate, as a solid goes first, and then the hinge.
         var empty = Assembled.Assembly("outer");
         s = await Assembled.Evaluated(Graph.Of(Plate, Hinge, empty), empty.Id);
+        s = Commands.AddNode(s, Assembled.Registry, Flow.Part);
+        Assert.Equal(new NodeReference(Plate.Id), s.SelectedNode!.Arguments["shape"]);
         s = Commands.AddNode(s, Assembled.Registry, Flow.Part);
         Assert.Equal(new NodeReference(Hinge.Id), s.SelectedNode!.Arguments["shape"]);
 
@@ -326,6 +328,124 @@ public sealed class SubAssemblyAppTests
         var outer = Assembled.Assembly("outer", Assembled.Part("one", group), Assembled.Part("two", group, Assembled.At(50, 0, 0)));
         s = await Assembled.Evaluated(Graph.Of(Plate, group, outer), outer.Id);
         Assert.Equal(["one.leaf", "one.flap", "two.leaf", "two.flap"], Bodies.Of(s, Shown.For(s)).Bodies.Select(b => b.Name));
+    }
+
+    // ----- Names, and what they lead to
+
+    // Two parts read alike before: one with no name, and one named as it was shown. The other's shape is as tall, so only the joint tells which was picked.
+    [Fact]
+    public async Task The_part_picked_inside_is_the_one_joined_to_whatever_the_others_are_called()
+    {
+        var first = Assembled.N(Flow.Part, ("shape", Assembled.Ref(Plate)));
+        var second = Assembled.Part("part 1", Plate, Assembled.At(0, 0, 40));
+        var hinge = Assembled.Assembly("hinge", first, second) with { Id = Hinge.Id };
+        foreach (var (part, top) in new[] { (first, 4.0), (second, 44.0) })
+        {
+            var s = await Assembled.Evaluated(Graph.Of(Plate, Door, Post, hinge, Box), Box.Id);
+            var names = ((AssemblyValue)s.ResultOf(Box.Id)!).Every.Select(l => l.Part.Name).ToList();
+            Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            var up = Shown.For(s)!.Items.Single(i => i.Id == At(Left, part));
+            var face = ((PartValue)((AssemblyValue)s.ResultOf(Box.Id)!).Every.Single(l => l.Id == up.Id).Part.Placed.Shape).Part.Faces().Select((f, i) => (N: f.NormalAt(), i)).First(f => f.N.Z > 0.99).i;
+            s = await Again(Commands.AddJoint(s with { Picked = new PickList([Face(s, "panel", -Vector3.UnitZ), new(up.Id, ElementKind.Face, face)]) }, Assembled.Registry, Joints.Rigid));
+            Assert.Equal(top, Named(s, "panel").Part.Placed.Place.Frame.Origin.Z, 6);
+
+            // And the one before it deleted, it is on the same part still.
+            if (part == second)
+            {
+                s = await Again(Commands.DeleteNode(s, first.Id, Assembled.Registry));
+                Assert.Equal(top, Named(s, "panel").Part.Placed.Place.Frame.Origin.Z, 6);
+            }
+        }
+    }
+
+    private static string Question(AppState s, NodeId node) => Deleting.Question(s.Graph, Assembled.Registry, Deleting.Plan(s.Graph, Assembled.Registry, node)!);
+
+    [Fact]
+    public async Task Deleting_what_an_outer_joint_or_the_inner_one_needs_names_what_loses_it()
+    {
+        // The panel on the left hinge's flap, and in the hinge the flap on its leaf, held by nothing else.
+        var hung = Flap.WithArgument("placed-by", new Literal(new ChoiceValue("joints")));
+        var s = await Assembled.Evaluated(Graph.Of(Plate, Door, Post, Assembled.Assembly("hinge", Leaf, Flap) with { Id = Hinge.Id }, Box), Hinge.Id);
+        s = await Again(Commands.AddJoint(s with { Picked = new PickList([InHinge(s, Flap, -Vector3.UnitZ), InHinge(s, Leaf, Vector3.UnitZ)]) }, Assembled.Registry, Joints.Rigid));
+        var inner = s.Selected!.Value;
+        Assert.Equal(hung.Arguments["placed-by"], s.Graph[Flap.Id].Arguments.GetValueOrDefault("placed-by"));
+        s = await Again(Commands.AddJoint(s with { Selected = Box.Id, Picked = new PickList([Face(s, "panel", -Vector3.UnitZ), Face(s, "left.flap", Vector3.UnitZ)]) }, Assembled.Registry, Joints.Rigid));
+        var against = ((NodeReference)s.SelectedNode!.Arguments["against"]).Node;
+        var frame = s.Graph[against].Name!;
+
+        var plan = Deleting.Plan(s.Graph, Assembled.Registry, Flap.Id)!;
+        Assert.True(plan.Asks);
+        var asked = Question(s, Flap.Id);
+        Assert.DoesNotContain("Nothing", asked);
+        Assert.Contains(frame, asked);
+        var after = Commands.DeleteNode(s, Flap.Id, Assembled.Registry);
+        Assert.Contains(frame, Telling.Text(after.Graph, Assembled.Registry, plan.Told)!);
+
+        // The hinge's own joint: nothing uses it, but its flap stands by it.
+        plan = Deleting.Plan(s.Graph, Assembled.Registry, inner)!;
+        Assert.True(plan.Asks);
+        asked = Question(s, inner);
+        Assert.Contains("flap will have no joint to hold it, so hinge can't be made until it has one", asked);
+        Assert.Contains("flap has no joint to hold it", Telling.Text(Commands.DeleteNode(s, inner, Assembled.Registry).Graph, Assembled.Registry, plan.Told)!);
+        var without = await Assembled.Evaluated(Commands.DeleteNode(s, inner, Assembled.Registry).Graph, Box.Id);
+        Assert.IsType<ErrorValue>(without.ResultOf(Hinge.Id));
+
+        // Suppressing either asks nothing and claims nothing; what is off with it can be said, the outer frame among it.
+        var off = Commands.Suppress(s, Flap.Id, true);
+        Assert.DoesNotContain("Nothing", off.Told is { } said ? Telling.Text(off.Graph, Assembled.Registry, said) ?? "" : "");
+        var evaluated = await Assembled.Evaluated(off.Graph, Box.Id);
+        Assert.IsNotType<AssemblyValue>(evaluated.ResultOf(against));
+    }
+
+    [Fact]
+    public async Task A_STEP_tells_the_whole_way_to_an_assembly_it_had_to_rename()
+    {
+        // Two bays, each with a hinge of its own called "hinge", which aren't the same thing.
+        var other = Assembled.Assembly("other", Assembled.Part("leaf", Plate));
+        var near = Assembled.Assembly("near bay", Assembled.Part("hinge", Hinge));
+        var far = Assembled.Assembly("far bay", Assembled.Part("hinge", other));
+        var whole = Assembled.Assembly("whole", Assembled.Part("near", near), Assembled.Part("far", far, Assembled.At(100, 0, 0)), Assembled.Part("further", far, Assembled.At(200, 0, 0)));
+        var s = await Assembled.Evaluated(Graph.Of(Plate, Hinge, other, near, far, whole), whole.Id);
+        var file = Exports.Write(s, ShapeFormat.Step, cancellationToken: Token);
+        var said = Assert.Single(file.Warnings, n => n.Message.Contains("hinge 2", StringComparison.Ordinal)).Message;
+        Assert.Contains("the assemblies far.hinge and further.hinge are written as hinge 2, as something else in the file has the name hinge", said, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_new_part_takes_the_nearest_solid_before_any_assembly()
+    {
+        var empty = Assembled.Assembly("outer");
+        var s = await Assembled.Evaluated(Graph.Of(Post, Plate, Hinge, Door, Assembled.Assembly("spare"), empty), empty.Id);
+        var took = new List<string?>();
+        for (var k = 0; k < 5; k++)
+        {
+            s = Commands.AddNode(s, Assembled.Registry, Flow.Part);
+            took.Add(s.Graph[((NodeReference)s.SelectedNode!.Arguments["shape"]).Node].Name);
+        }
+
+        Assert.Equal(["door panel", "plate", "post", "spare", "hinge"], took);
+    }
+
+    [Fact]
+    public async Task Pasted_into_itself_an_assembly_never_holds_itself()
+    {
+        var s = await Start(Hinge.Id);
+        var whole = Clip.Of(s.Graph, Hinge.Id)!;
+        // The assembly itself, with one of its parts selected: beside it, or refused, but not in it.
+        var (into, refused) = Commands.Paste(s with { Selected = Flap.Id }, Assembled.Registry, whole);
+        Assert.True(refused is not null || into.Graph[Hinge.Id].Blocks[0].Nodes.Count == 2);
+
+        // The part that places it, pasted in it: it can't see the hinge from there, so its shape is taken off and said, and nothing goes round.
+        var (after, no) = Commands.Paste(s with { Selected = Hinge.Id }, Assembled.Registry, Clip.Of(s.Graph, Left.Id)!);
+        Assert.Null(no);
+        GraphFile.Read(GraphFile.Write(after.Graph));
+        var pasted = after.Graph[after.Selected!.Value];
+        Assert.Equal(Hinge.Id, after.Graph.Find(pasted.Id)!.Owners[^1].Owner.Id);
+        Assert.False(pasted.Arguments.ContainsKey("shape"));
+        Assert.Contains($"1 input is missing, as what it used can't be seen where it was pasted: {pasted.Name}", Telling.Text(after.Graph, Assembled.Registry, after.Told!)!);
+        var evaluated = await Assembled.Evaluated(after.Graph, Box.Id);
+        Assert.IsType<ErrorValue>(evaluated.ResultOf(Hinge.Id));
+        Assert.IsType<ErrorValue>(evaluated.ResultOf(Box.Id));
     }
 
     // ----- The window
@@ -372,6 +492,30 @@ public sealed class SubAssemblyAppTests
         view.Store.Dispatch(s => Commands.View(s, v => v with { Exploded = (shown.Node, 1f) }));
         await Settle(view);
         Assert.False(view.Model.GetVisualDescendants().OfType<Slider>().Single(c => c.Name == "Explode").IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task Exported_as_CSharp_straight_after_a_change_it_waits_for_the_colours_the_model_shows()
+    {
+        var files = new FakeFiles();
+        var view = new MainView(new AppStore(OnUi.Post()), files);
+        new Window { Width = 1440, Height = 900, Content = view }.Show();
+        await view.OpenExampleAsync(Model, "Example");
+        await Settle(view);
+        view.Store.Dispatch(s => Commands.SetArgument(s, Left.Id, "offset", Literals.Vector(0, 61, 0), view.Store.Registry));
+        Assert.False(view.Store.Idle.IsCompleted);
+        var exporting = view.ExportAsync();
+        await Settle(view);
+        await exporting;
+        var straight = Encoding.UTF8.GetString(files.Exported!);
+        await view.ExportAsync();
+        Assert.Equal(Encoding.UTF8.GetString(files.Exported!), straight);
+        Assert.DoesNotContain("Exported before the model was worked out", straight);
+        Assert.Equal(Suppressing.CSharp(view.Store.State, "Model", view.Store.Registry), straight);
+
+        // Written of a model not worked out, as a caller with no evaluator might, it says so in the program and beside it.
+        var bare = AppState.Empty with { Graph = view.Store.State.Graph };
+        Assert.Contains("// Exported before the model was worked out: the shapes in left and right have", Suppressing.CSharp(bare, "Model", view.Store.Registry));
     }
 
     [AvaloniaTheory]

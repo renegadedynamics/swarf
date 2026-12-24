@@ -85,6 +85,9 @@ public sealed record Told
     /// <summary>After a delete: the inputs left with nothing, each saying what it needs.</summary>
     public IReadOnlyList<InputChange> Missing { get; init; } = [];
 
+    /// <summary>After a delete: the parts of an assembly a joint placed that none does now, so the assembly isn't made until one does.</summary>
+    public IReadOnlyList<NodeId> Unheld { get; init; } = [];
+
     /// <summary>After a delete: what the handed-on inputs now use, as the deleted node used it.</summary>
     public Argument? Base { get; init; }
 
@@ -340,6 +343,11 @@ public static class Telling
                 var why = told.Pasted ? $"as what {(labels.Count == 1 ? "it" : "they")} used can't be seen where {(labels.Count == 1 ? "it was" : "they were")} pasted"
                     : $"as {told.Deleted ?? "a node"} {(told.DeletedCount > 1 ? "were" : "was")} {told.Gone}";
                 sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "is" : "are")} missing, {why}: {string.Join(", ", labels.Select(l => l.Label))}.");
+            }
+
+            if (told.Unheld.Count > 0)
+            {
+                sentences.Add(NothingHolds(graph, told.Unheld, now: true) + ".");
             }
 
             if (told.Case is { } @case && Case(graph, @case, now: true) is { } changed)
@@ -605,6 +613,11 @@ public static class Telling
                 : done ? $"{Input(change, parameter)} is now missing{was}" : $"{Input(change, parameter)} will be missing{was}");
         }
 
+        if (told.Unheld.Count > 0)
+        {
+            sentences.Add(NothingHolds(graph, told.Unheld, done));
+        }
+
         if (told.Case is { } @case && Case(graph, @case, now: done) is { } changed)
         {
             sentences.Add(changed);
@@ -622,6 +635,14 @@ public static class Telling
 
         string Input(InputChange change, Parameter? parameter) =>
             $"{Name(graph, change.Node)}'s {parameter?.DisplayName.ToLowerInvariant() ?? change.Parameter}";
+    }
+
+    // What a delete left with no joint: "flap will have no joint to hold it, so hinge can't be made".
+    private static string NothingHolds(Graph graph, IReadOnlyList<NodeId> parts, bool now)
+    {
+        var made = Core.Values.AssemblyValue.Listed(parts.Select(p => graph.Find(p)).OfType<NodePlace>().Select(p => Name(graph, p.Owners[^1].Owner.Id)).Distinct());
+        return $"{Core.Values.AssemblyValue.Listed(parts.Select(p => Name(graph, p)))} {(now ? parts.Count == 1 ? "has" : "have" : "will have")} no joint to hold {(parts.Count == 1 ? "it" : "them")}, " +
+               $"so {made} can't be made until {(parts.Count == 1 ? "it has" : "they have")} one";
     }
 
     /// <summary>A verb as a node does it: "rounds", "copies", "cuts from".</summary>
