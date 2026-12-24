@@ -10791,6 +10791,18 @@ nothing of it. A Fillet or Chamfer warns where a face its edges don't touch is g
 (`swarf.offset-lost-piece`). Neither measures the result, so neither doubts a right one. Kerf's other silent faults aren't
 tested for: no test of them is both cheap and sure.
 
+*Settled* that it is an error (owner, 24 December 2026), *proposed* where the line is: **a shell whose wall stops short of an opening is refused**
+(`Shells`, C9; `swarf.shell-stops-short`). Where a side leans and the wall is thick, Kerf may stop the wall below the opening's plane and close the
+gap by holding its edges to within that gap: valid, 0.15 to 37% short of its volume, with only `offset.tolerance-grown`. How loosely the edges are held
+doesn't tell the right from the wrong: a vase 3 mm inside is right (1.3 parts in 10,000 off) with a quarter of its wall, and a bowl leaning 7° is wrong with an eighth.
+Where the wall ends does. So the edges of the shell's faces in a flat opening's plane are measured off that plane, beyond what the solid's own stand
+off it: on some 160 bowls, vases and lofts, against volumes worked apart from Kerf, every right shell was within 10⁻¹⁴ of its wall and every wrong one an eighth
+of it or more, and the line is a hundredth. An opening that isn't flat has no plane to measure from, so a shell there is refused where its edges are held to more
+than a third of the wall (right ones reach a quarter, most wrong ones half), and warned of below that. A shell that reaches keeps Kerf's warning, in
+words that no longer call it likely wrong. **The same measure finds one Kerf says nothing of:** a solid whose edges round the opening were rounded
+before it was shelled (a box rounded all over, its top left open). Kerf 0.12.1 and 0.13.0 leave the opening's face there, whole, with a face of the inside lying on
+it: valid, the right volume, and closed over. It was built until now; it is refused, saying to round those edges after the shell. The exported C# refuses by the same code.
+
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
 

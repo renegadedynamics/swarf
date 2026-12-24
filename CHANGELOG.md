@@ -157,6 +157,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Changed
 
+- **A shell that doesn't really close is an error.** A wall too thick for the curve of a bowl or a vase stopped short of the opening,
+  and the solid was made with only a warning. Swarf now measures whether the wall reaches each open face and refuses if it doesn't, with how far short it
+  stops. A shell that closes to within its tolerance still builds.
+- **A shell opened through a face whose edges were rounded first is an error.** Kerf left it closed over, and said nothing. Shell
+  the solid, then round its rim.
 - **An edit elsewhere no longer starts a slow step again.** A long loft or Boolean the edit doesn't touch carries on, where
   each quick edit stopped it and began another, and several copies could run at once and slow each other.
 - **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, an

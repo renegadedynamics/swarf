@@ -121,7 +121,7 @@ changed in Swarf:*
   where it would come to a point first; `ProjectLines` of faces given one by one fails `engine.out-of-range`; the one corner of an outline that is one closed curve
   isn't rounded, though the same curve in two halves is; a bowl leaning out, shelled 35 to 45 mm outside, has a wall that stops
   short of the rim, closed by a tolerance of half its thickness (`offset.tolerance-grown`, a warning, where it should be
-  refused). Each was so on 0.12.1 too.
+  refused; Swarf refuses it itself since 24 December 2026, `swarf.shell-stops-short`). Each was so on 0.12.1 too.
 
 ## Taking Kerf 0.12.1
 

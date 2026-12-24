@@ -454,16 +454,24 @@ public static partial class BuiltIn
         // An outward wall over a free-form face is warned, as Kerf extends it to the opening approximately (OffsetChecks);
         // the volume of a solid with offset faces is measured finer wherever it is shown (Volumes).
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
-            solid => OffsetChecks.Rim(
-                Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
-                    new Kerf.Modeling.ModelOffsetOptions
-                    {
-                        Openings = [.. i.Faces("openings").Faces],
-                        Join = i.Choice("corners") == SharpCorners ? JoinKind.Intersection : JoinKind.Arc,
-                    })),
-                solid, i.Faces("openings").Faces, i.Choice("side") == "outside")),
-        Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
-                      $"new ModelOffsetOptions {{ Openings = [.. {e["openings"]}]{((e.Literal("corners") as ChoiceValue)?.Choice == SharpCorners ? ", Join = JoinKind.Intersection" : "")} }})).Value",
+            solid =>
+            {
+                var (openings, thickness) = (i.Faces("openings").Faces, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"));
+                var shelled = Kerf.Modeling.Operations.Offset(solid, thickness, new Kerf.Modeling.ModelOffsetOptions
+                {
+                    Openings = [.. openings],
+                    Join = i.Choice("corners") == SharpCorners ? JoinKind.Intersection : JoinKind.Arc,
+                });
+                return Shells.StopsShort(shelled, solid, openings, thickness) is { } refused
+                    ? Refusal(refused)
+                    : OffsetChecks.Rim(Results.From(shelled), solid, openings, thickness > 0);
+            }),
+        Export = e =>
+        {
+            var thickness = (e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]);
+            var sharp = (e.Literal("corners") as ChoiceValue)?.Choice == SharpCorners ? ", Join = JoinKind.Intersection" : "";
+            return $"Shells.Hollowed({e.Of("openings")}, {thickness}, new ModelOffsetOptions {{ Openings = [.. {e["openings"]}]{sharp} }})";
+        },
     };
 
     /// <summary>How an offset's new sides turn a corner that opens out (proposed, 22 December 2026), by key: rounded, as a
