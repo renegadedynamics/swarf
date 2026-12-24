@@ -141,8 +141,9 @@ public static partial class Commands
         // Before any of that, an edge or a face the edit gives where an axis goes is written in with the way it runs (AxisWays), so
         // its selector is where it will stay.
         (graph, var owed) = AxisWays.Edited(s, graph, Registry.Default);
+        var gave = Takings.Gave(s);
         // First, what each node remembers of its own rule (Takings): there, and afresh where its own inputs were chosen anew.
-        graph = Takings.Kept(s.Graph, graph, Registry.Default, Takings.Gave(s));
+        graph = Takings.Kept(s.Graph, graph, Registry.Default, gave);
         graph = Cases.Kept(graph, shown: s.ShownInstances);
         told = Accounted(told, graph);
 
@@ -173,6 +174,9 @@ public static partial class Commands
         // picks), and ends with any other, keeping the rule shown (Choose.AfterEdit); the choice's own puts it back
         // (Choose.Rule).
         var choosing = Choose.AfterEdit(s, graph);
+        // Last, what each selector remembers brought up to the graph before this edit (C14, Followings): it is no part of what the edit
+        // did, so nothing above is told of it.
+        graph = Followings.Kept(s.Graph, graph, gave);
         return s with
         {
             Graph = graph,
@@ -1177,7 +1181,7 @@ public static partial class Commands
             told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid, Rows = differ };
         }
 
-        return (Selected(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copies), null);
+        return (Selected(Edit(s, Followings.Pasted(s.Graph, Names.OnDemand(settled, registry), ids.Values), copy.Id, told), copies), null);
 
         // What a call of a function in the clip's graph calls here: the same function, brought if this graph hasn't it,
         // or brought under a free name if this graph's of that name is another; null if the clip's graph hasn't it either.
@@ -2402,7 +2406,8 @@ public static partial class Commands
     /// <summary>
     /// "Remember this selection": a selector (see <see cref="SetSteps"/> for which) is given what it selects now as what
     /// it selected when made, so it warns only if that changes again. A deliberate act, the maker's or an assistant's,
-    /// and an edit like any other; nothing else ever replaces what a selector remembers. What it selects now is what
+    /// and an edit like any other; nothing else ever accepts a selection that changed (one that didn't is brought along by each edit,
+    /// <see cref="Followings"/>). What it selects now is what
     /// the graph's own evaluation said it gave (<see cref="Selectors.Selection"/>): in a loop's body, the last pass's.
     /// Nothing changes where that isn't known or isn't a selection (<see cref="CanRemember"/> says which, and why).
     /// </summary>
@@ -2769,7 +2774,7 @@ public sealed record Clip(Node Node, Graph From)
     /// <summary>A node of a graph, copied; null if it isn't there.</summary>
     public static Clip? Of(Graph graph, NodeId id) => graph.Find(id) is { } place ? new Clip(place.Node, graph) : null;
 
-    /// <summary>Several nodes of the graph a state shows, copied together, their frames remembering what they do now
+    /// <summary>Several nodes of the graph a state shows, copied together, their frames and selectors remembering what they do now
     /// (<see cref="Takings.Followed"/>): the part may be changed before they are pasted.</summary>
     public static Clip? Of(AppState s, IReadOnlyList<NodeId> ids) => Of(Takings.Followed(s, Registry.Default), ids);
 
