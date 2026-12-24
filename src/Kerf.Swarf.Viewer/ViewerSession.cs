@@ -1259,13 +1259,26 @@ public sealed partial class ViewerSession
     public void FitAll(bool animate = true)
     {
         // The pictures to draw over too (they are never items): a picture brought in to draw over is in view once fitted.
-        var all = _scene.Bounds;
+        var all = ToFit;
         foreach (var corner in _pictures.SelectMany(p => p.Corners))
         {
             all = all.Including(corner);
         }
 
         Fit(all, animate);
+    }
+
+    // What a fit brings into view: the items where they're drawn, and not the marks drawn through them (Ghost.Through). A joint's far
+    // limit is a mark, and with it in view the parts would be a speck; it may run off the view.
+    private Bounds ToFit
+    {
+        get
+        {
+            var marks = _scene.Items.Where(i => _ghosts.GetValueOrDefault(i.Id)?.Through == true).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+            var all = marks.Count == 0 ? _scene.Bounds
+                : _scene.Items.Where(i => !marks.Contains(i.Id)).Aggregate(Bounds.Empty, (b, i) => b.Union(i.Bounds.Moved(_scene.OffsetOf(i.Id))));
+            return all.IsEmpty ? _scene.Bounds : all;
+        }
     }
 
     /// <summary>Looks at a box (for instance the selection's) from the current direction.</summary>
@@ -1659,7 +1672,7 @@ public sealed partial class ViewerSession
     private CameraPose Fitting(Vector3 direction)
     {
         var (yaw, pitch) = Camera.Looking(direction);
-        return Camera.Fitting(_scene.Bounds, yaw, pitch, Aspect);
+        return Camera.Fitting(ToFit, yaw, pitch, Aspect);
     }
 
     // ----- From the head

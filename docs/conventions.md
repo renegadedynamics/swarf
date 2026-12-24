@@ -7661,6 +7661,9 @@ translation of it.
 - **A copied part with no joint of its own** is placed by its own Offset and Angle, and it is said, so a copy never fails the assembly.
 - **The view** shows a selected joint's two parts and ghosts the rest. It draws the axis with a + the way that is positive, zero, the values and the limits, each labelled
   (`Guides.Joint`), over the parts; the size said is the parts' own. A handle drags a value; on a free one it drags where it is shown, so it stays free. A value with no handle, or whose ring is seen edge on, is a label.
+  A turn's nought and pointer are drawn on the side of the axis its part is on (`Handles.JointSide`), a quarter turn at a time from the frame's X, so at a hinge the pointer lies along the lid;
+  the value, its limits and the file are as they were. No label covers another or a handle: one that would is drawn beside its point, with a line to it (`Note.GivesWay`). A fit is to the
+  parts, never the marks, so a far limit may run off the view (*proposed*, 23 December 2026).
 - **A drag or an arrow key stops at a limit** and gives it (`Handles.Past`); a figure typed past it is still the error.
 - **In C#,** a part whose Placed by is worked out from something else isn't written (`Unwritten`); everything else is, and refuses as the graph does.
 - *Not said by anything:* two parts passing through each other (Check fit says, and step 18 will); and that "the top face" of a part turned over is its other face, where the two look alike (C34).
