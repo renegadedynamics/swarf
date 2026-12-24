@@ -102,6 +102,22 @@ public sealed class ChamferAndScaleTests
         Assert.Equal(ball.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(Export.CSharpExport.Export(graph))).Volume, 1e-9);
     }
 
+    // The faces beside are 20 wide and 10 fits, all round the top; round the wide rim of a cone, 63.4° between its faces, the bevel can reach the 20 to
+    // the middle, which a ball of 20 × tan 31.7° does.
+    [Theory]
+    [InlineData("box", 10.1, "10")]
+    [InlineData("cone", 14, "12.36")]
+    public async Task A_ball_too_large_is_told_by_Kerfs_words_and_no_figure_that_isnt_its_radius(string shape, double radius, string most)
+    {
+        var solid = shape == "box" ? Box(20, 20, 20) : Node("part.cone", ("diameter", Mm(20)), ("tip", Mm(40)), ("height", Mm(20)));
+
+        var large = ErrorOf(await Last(solid, Node("op.chamfer", ("edges", Select("select.edges", Ref(solid), Top)), ("kind", Choice(BuiltIn.ByBall)), ("radius", Mm(radius)))));
+        TestContext.Current.TestOutputHelper?.WriteLine($"{large.Message} | {large.Try} | {large.Detail}");
+        Assert.Contains($"ball of radius {radius} mm is too large", large.Message, StringComparison.Ordinal);
+        Assert.Equal("Make the radius smaller. Where Kerf can tell the most that fits, its words below say it.", large.Try);
+        Assert.Contains($"the most that fits is a ball of radius {most}", large.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_chamfer_by_a_ball_that_cant_be_made_says_so_by_its_radius_and_what_to_choose_instead()
     {

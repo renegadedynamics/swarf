@@ -1196,10 +1196,16 @@ public static class Explain
     // A fillet or chamfer Kerf finds too large, by Kerf's figure where it carries one.
     private static (string Message, string? Try) TooLarge(Case c)
     {
-        // What was asked, and the input that says it: a chamfer by a ball is given its radius, and Kerf's limit is of that.
-        var ball = ByBall(c);
-        var size = c.Operation == "op.fillet" || ball ? "radius" : "length";
-        var asked = c.Operation == "op.fillet" ? "A fillet of radius " : ball ? "A chamfer by a ball of radius " : "A chamfer of ";
+        // By a ball, the figure Kerf carries, where it carries one, is of how far the bevel reaches along the faces, which is the radius only where they
+        // meet square; the most radius that fits is in its words alone. No face's width is it either.
+        if (ByBall(c))
+        {
+            return ($"A chamfer by a ball of radius {c.Mm("radius")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+                "Make the radius smaller. Where Kerf can tell the most that fits, its words below say it.");
+        }
+
+        var size = c.Operation == "op.fillet" ? "radius" : "length";
+        var asked = c.Operation == "op.fillet" ? "A fillet of radius " : "A chamfer of ";
         return c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
         ? ($"{asked}{c.MmBeside(size, most)} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
            $"{Room(most, size, "a {0} under {1} fits")}.",
