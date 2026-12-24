@@ -347,10 +347,11 @@ public sealed class RevolvedSplineShellTests
     [Fact]
     public async Task A_solid_with_no_offset_face_shows_Kerfs_usual_volume_to_the_bit()
     {
-        // A box, filleted and shelled inside: its faces are planes, cylinders and spheres, measured in closed form, so the
-        // figure shown is Kerf's usual one, bit for bit, and no finer measure is made.
+        // A box, its upright edges filleted, and shelled inside: its faces are planes and cylinders, measured in closed
+        // form, so the figure shown is Kerf's usual one, bit for bit, and no finer measure is made. (Until 24 December 2026 every edge
+        // was rounded: a shell Kerf leaves closed over, which is refused now, in ShellTests.)
         var box = Box(40, 30, 20);
-        var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), "")), ("radius", Mm(3)));
+        var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".ParallelTo(Axis.Z)")), ("radius", Mm(3)));
         var shell = Node("op.shell", ("openings", Select("select.faces", Ref(round), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(2)), ("side", Choice("inside")));
         var results = await new Evaluator().Evaluate(await Filled(Graph.Of(box, round, shell)), Token);
         var made = Assert.IsType<PartValue>(results[shell.Id]);

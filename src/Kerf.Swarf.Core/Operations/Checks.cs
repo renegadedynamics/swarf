@@ -530,6 +530,52 @@ public static class Checks
         return Warned.Kept(Kerf.Modeling.Operations.Draft(solid, faces, plane, Angle.FromDegrees(angle))).Value;
     }
 
+    /// <summary>The code of a shell Kerf left closed over at an open face.</summary>
+    public const string ClosedOver = "swarf.shell-stops-short";
+
+    /// <summary>A solid shelled, as the Shell node shells it: refused where Kerf left an open face closed over.</summary>
+    public static Part Shell(Part solid, double thickness, ModelOffsetOptions options)
+    {
+        var shelled = Kerf.Modeling.Operations.Offset(solid, thickness, options);
+        return LeftClosed(shelled, options.Openings, thickness) is { } refused ? throw refused : Warned.Kept(shelled).Value;
+    }
+
+    /// <summary>
+    /// The refusal of a shell that doesn't open; null where it does, or wasn't made. Where the edges round an open face were rounded first,
+    /// the inside's walls run level under it and never reach it, and Kerf 0.12.1 leaves the solid closed over there: it calls it valid, says nothing and gives an open
+    /// one's volume, and an STL of it has a lid as thick as the wall. The sign of it is a face of the inside given the opening's plane while its edges are a wall's thickness off it.
+    /// </summary>
+    public static Refused? LeftClosed(global::Kerf.Result<Part> shelled, System.Collections.Generic.IEnumerable<Kerf.Topology.Face> openings, double thickness)
+    {
+        if (!shelled.TryGetValue(out var made))
+        {
+            return null;
+        }
+
+        foreach (var opening in openings)
+        {
+            if (opening.GeometryKind != GeometryKind.Plane)
+            {
+                continue;
+            }
+
+            var (on, square) = (opening.Center(), opening.NormalAt());
+            double Off(Kerf.Geometry.Point3D p) => System.Math.Abs(((p.X - on.X) * square.X) + ((p.Y - on.Y) * square.Y) + ((p.Z - on.Z) * square.Z));
+            foreach (var face in made.Faces())
+            {
+                if (face.GeometryKind == GeometryKind.Plane && Off(face.PositionAt(0.2, 0.3)) < 1e-6 && Off(face.PositionAt(0.7, 0.6)) < 1e-6 && Off(face.PositionAt(0.3, 0.8)) < 1e-6 &&
+                    System.Linq.Enumerable.Any(face.Edges(), e => Off(e.PositionAt(0.5)) > System.Math.Abs(thickness) / 2))
+                {
+                    return new Refused(ClosedOver,
+                        "The shell doesn't open: the solid curves smoothly into an open face, as where the edges round it are rounded, so the walls never reach it and Kerf leaves it closed over.",
+                        "Round those edges after the shell, not before it; or leave another face open.");
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The code of a point Kerf couldn't place inside or outside a shape.</summary>
     public const string Undecided = "swarf.point-undecided";
 

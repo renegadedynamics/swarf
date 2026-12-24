@@ -76,11 +76,13 @@ public sealed class TravelFileTests
     // The files' figures held. Text only. The same five moved on 22 December 2026 (release/prep-0.12.0): Expectation no
     // longer names Swarf's own namespace, which a program compiled without Swarf hasn't got, and the program writes its
     // Checks after the comparison of selections, which now takes them by name. The files' figures held. Text only.
+    // The enclosure's moved on 24 December 2026: its Shell is written through Checks.Shell, which refuses one Kerf leaves closed
+    // over. The files' figures held, and what it builds is as it was. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
         ["bracket"] = ("2E19878A856A0BB7", "5D93CFE40FF88987"),
         ["constrained-link"] = ("4868D5322838EC2D", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "AB33BC087A1D2077"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "7F243632003FF06A"),
         ["flange, the bolt holes suppressed"] = ("", "05EFC066E35C91A5"),
         ["hole-plate"] = ("271681622E0CE613", "BA1B67B57DC4831D"),
         ["sketched-link"] = ("D594243C5B0E3BD1", "3E7C47CE9BB53724"),

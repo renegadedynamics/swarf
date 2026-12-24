@@ -42,6 +42,8 @@ inside corners follow.
 
 - **"The shell couldn't be made with walls 21 mm thick"** means the walls are too thick for the shape: in this 40 mm wide
   box, walls over 20 mm leave no room for a cavity. Make the walls thinner.
+- **"The shell doesn't open"** means the edges round the open face were rounded before the Shell node. The walls then never
+  reach the opening, so it would be closed over. Round the rim after the Shell node instead.
 - **Nodes below say "Not run"** when the Shell node fails. Fix the Shell node and they work again.
 - **A selector warning** ("picked by number") means no selector picks exactly those faces, so the faces are stored by
   number. After a change above, the numbers can mean other faces; check the openings after changing the box.

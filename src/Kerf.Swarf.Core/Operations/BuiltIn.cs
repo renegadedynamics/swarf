@@ -440,12 +440,16 @@ public static partial class BuiltIn
         // An outward wall over a free-form face is warned, as Kerf extends it to the opening approximately (OffsetChecks);
         // the volume of a solid with offset faces is measured finer wherever it is shown (Volumes).
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
-            solid => OffsetChecks.Rim(
-                Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
-                    new Kerf.Modeling.ModelOffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
-                solid, i.Faces("openings").Faces, i.Choice("side") == "outside")),
-        Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
-                      $"new ModelOffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",
+            solid =>
+            {
+                var (openings, thickness) = (i.Faces("openings").Faces, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"));
+                var shelled = Kerf.Modeling.Operations.Offset(solid, thickness, new Kerf.Modeling.ModelOffsetOptions { Openings = [.. openings] });
+                return Checks.LeftClosed(shelled, openings, thickness) is { } refused
+                    ? Refusal(refused)
+                    : OffsetChecks.Rim(Results.From(shelled), solid, openings, thickness > 0);
+            }),
+        Export = e => $"Checks.Shell({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
+                      $"new ModelOffsetOptions {{ Openings = [.. {e["openings"]}] }})",
     };
 
     // ----- Selectors (C14; D4 of docs/format-4.md). A selector is an argument of its own kind (Graphs.Selector), worked

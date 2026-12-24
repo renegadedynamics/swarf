@@ -16,6 +16,11 @@ means a development build or one of those candidates.
   apart, or only touch, when they overlap: two thin plates that overlap at a corner, for example. Don't rely on its
   answer for a mesh; look at the parts together as well. Solids aren't affected. To be fixed in 0.13.0.
 
+### Fixed since the third release candidate
+
+- **A shell opened through a face whose edges were rounded first is an error.** Kerf leaves it closed over and says nothing, so a
+  box rounded all over and then shelled with its top open would have printed with a lid on. Shell the solid, then round its rim.
+
 ### Kerf 0.12: changed since development builds on Kerf 0.11
 
 - **Sweep: Turn with the path is gone.** Kerf 0.12 has no Frenet frame for a sweep. For a thread's or a spring's
