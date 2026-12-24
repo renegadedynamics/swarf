@@ -2499,7 +2499,7 @@ centre geometry.point: {at=(0, 0, 0)}
 width dimension.length: 20 Length
 height dimension.length: 20 Length
 results for 17 nodes
-== kept 4/problems/loft-to-a-point-by-a-rail-off-its-corners.swarf: sketch 1
+== kept 4/forms/loft-to-a-point-by-a-rail.swarf: sketch 1
 sketch: sketch 1 faces, 4 edges, area 400, "sketch, 1 face, 400 mm²" parts [bottom={end=(10, -10, 0), length=20 Length, start=(-10, -10, 0)}, centre={at=(0, 0, 0)}, height=20 Length, left={end=(-10, -10, 0), length=20 Length, start=(-10, 10, 0)}, right={end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}, top={end=(-10, 10, 0), length=20 Length, start=(10, 10, 0)}, width=20 Length]
 bottom geometry.line: {end=(10, -10, 0), length=20 Length, start=(-10, -10, 0)}
 right geometry.line: {end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}

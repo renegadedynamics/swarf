@@ -1618,6 +1618,12 @@ public sealed class FileCompatibilityTests
             yield return ("loft-along-rails", Graph.Of(square, tower, bow, side, through, N("op.loft", ("sections", Ref(through)), ("follow", Choice("rails")),
                 ("rails", new ArgumentList([Ref(bow), Ref(side)])))));
 
+            // To a point by a rail from the middle of a side, which Kerf left out until 0.13.0 (its draft 4 file was a problem until then).
+            bow = Curve((10, 0, 0), (8, 0, 15), (0, 0, 30));
+            through = Through(At(square, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(30))));
+            yield return ("loft-to-a-point-by-a-rail", Graph.Of(square, bow, through, N("op.loft", ("sections", Ref(through)), ("follow", Choice("rails")),
+                ("rails", new ArgumentList([Ref(bow)])))));
+
             disc = Round(12);
             var bend = Core.Sketching.SketchNodes.Create("arc r (40, 0) (40, 40) (0, 0)\nfix r");
             var path = N("sketch.place", ("sketch", Ref(bend)), ("plane", new Literal(PlaneValue.Named("XZ")!)));
@@ -2449,7 +2455,7 @@ public sealed class FileCompatibilityTests
                 through = Through(At(named, 0), At(plain, 20));
                 yield return ("loft-with-a-name-missing", Graph.Of(named, plain, through, N("op.loft", ("sections", Ref(through)), ("joins", new Literal(new ChoiceValue("named"))))));
 
-                // What a loft follows (step 12b): a rail off its section, one Kerf 0.12.1 left out and later ones follow, sections askew to a centreline, and a
+                // What a loft follows (step 12b): a rail off its section, sections askew to a centreline, and a
                 // ring of two.
                 sheet = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
                 through = Through(At(sheet, 0), At(sheet, 30));
@@ -2458,9 +2464,6 @@ public sealed class FileCompatibilityTests
                 static Node Railed(Node through, Node rail) => N("op.loft", ("sections", Ref(through)), ("follow", new Literal(new ChoiceValue("rails"))), ("rails", new ArgumentList([Ref(rail)])));
                 var rail = Curve((10.01, 0, 0), (14, 0, 15), (10, 0, 30));
                 yield return ("loft-off-its-rail", Graph.Of(sheet, rail, through, Railed(through, rail)));
-                rail = Curve((10, 0, 0), (8, 0, 15), (0, 0, 30));
-                var pointed = Through(At(sheet, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(30))));
-                yield return ("loft-to-a-point-by-a-rail-off-its-corners", Graph.Of(sheet, rail, pointed, Railed(pointed, rail)));
                 var slanted = N("curve.line", ("start", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)), ("end", Kerf.Swarf.Core.Operations.Literals.Vector(10, 0, 30)));
                 yield return ("loft-askew-to-its-centreline", Graph.Of(sheet, slanted, through, N("op.loft", ("sections", Ref(through)),
                     ("follow", new Literal(new ChoiceValue("centreline"))), ("centreline", Ref(slanted)))));
