@@ -151,7 +151,8 @@
             "shape": {"centre": [100, 0, 15], "size": [6, 6, 30], "mean": [103, 0, 15]},
             "elements": [
               {"type": "cylinder", "at": [103, 0, 15], "size": [6, 6, 30], "measure": 565.4867, "facing": [[1, 0, 0]]}
-            ]
+            ],
+            "line": [0, 0, 1]
           }
         },
         "against": {
@@ -173,7 +174,8 @@
             "shape": {"centre": [0, 0, 5], "size": [40, 40, 10], "mean": [1.8, 0.6, 5]},
             "elements": [
               {"type": "cylinder", "at": [9, 3, 5], "size": [8, 8, 10], "measure": 251.3274, "facing": [[-1, 0, 0]]}
-            ]
+            ],
+            "line": [0, 0, 1]
           }
         },
         "how": {

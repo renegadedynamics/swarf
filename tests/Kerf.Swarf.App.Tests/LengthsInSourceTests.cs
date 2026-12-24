@@ -44,7 +44,7 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
         (APlace, "CSharpExport.cs", null, Code), (AQuote, "CSharpExport.cs", "Warned", Code), (AFigure, "Outlines.cs", "Svg", Code), (AFigure, "Boxes.cs", "Noted", Code),
         (AFigure, "Boxes.cs", "NotedAs", Written), (AFigure, "PrinterBed.cs", null, Written),
         (APlace, "Planes.cs", "Direction", Direction), (APlace, "PrintFace.cs", "Describe", Direction), (APlace, "Pictures.cs", "Sided", Direction),
-        (APlace, "JointFrames.cs", "Words", Direction), (APlace, "Selectors.cs", "Of", Direction), (APlace, "AssistantTools.cs", "D", Direction), (APlace, "Inspector.cs", "Along", Direction),
+        (APlace, "KeptWays.cs", "Words", Direction), (APlace, "Selectors.cs", "Of", Direction), (APlace, "AssistantTools.cs", "D", Direction), (APlace, "Inspector.cs", "Along", Direction),
         (APlace, "BuiltIn.Imports.cs", "Picture", "a place on a picture, in its pixels"),
         (APlace, "Crossings.cs", "At", "each of its figures has its unit"), (APlace, "AssistantTools.Sketch.cs", "P", "the list's heading says the unit"),
         (ALength, "ModelView.cs", "ModelView", Grid), (ALength, "ModelView.cs", "SurroundingsCommands", Grid),
