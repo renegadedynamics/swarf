@@ -442,10 +442,21 @@ public sealed record PartValue(Part Part) : Value
 /// <param name="Numbers">The numbers.</param>
 public sealed record Figure(string Name, string Said, params IReadOnlyList<NumberValue> Numbers)
 {
+    /// <summary>How sure Kerf is of a figure of its own (<see cref="Kerf.Figure.Basis"/>), said after the words wherever it is less than sure, so
+    /// that the most that was measured is never read as the most there is. Null for what is Swarf's own, whose words say it.</summary>
+    public FigureBasis? Basis { get; init; }
+
+
     /// <summary>Its words, each number in a document's unit, a length to about a hundredth of a millimetre or, where it is smaller than
     /// that shows, two figures (<see cref="Settings.ShowMeasured"/>).</summary>
     public string Text(Settings settings) => string.Format(CultureInfo.InvariantCulture, Said,
-        [.. Numbers.Select(n => n.Dimension == Dimension.Length ? settings.ShowMeasured(n.Number) : settings.Show(n))]);
+        [.. Numbers.Select(n => n.Dimension == Dimension.Length ? settings.ShowMeasured(n.Number) : settings.Show(n))]) + Basis switch
+        {
+            null or FigureBasis.Exact or FigureBasis.Proved => "",
+            FigureBasis.Measured => ", as measured",
+            FigureBasis.AtLeast => ", as measured, and may be more",
+            _ => ", as an estimate",
+        };
 }
 
 /// <summary>A sketch (C20): faces on a plane, as Kerf's Sketch. Equality by identity, as a solid's.</summary>
@@ -701,15 +712,11 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// fit (<c>bound</c>), for <see cref="Values.Explain"/> to say as numbers, never read from Kerf's words.</summary>
     internal IReadOnlyList<(string Code, string Name, double Value)> KerfValues { get; init; } = [];
 
-    /// <summary>Whether it was refused only because the time it was given ran out (a loft's proof, from Kerf's
-    /// <c>time-limit</c>; or Swarf's own limit, from <see cref="Refused.RanOutOfTime"/>, as an Extrude's overhangs on the way to
-    /// the next face): it says how busy the computer was, not what the inputs give, so it is never remembered as their
+    /// <summary>Whether it was refused only because the time it was given ran out (a limit of
+    /// Swarf's own, from <see cref="Refused.RanOutOfTime"/>: a loft's proof, a patch, an Extrude's overhangs on the way to the next face; Kerf has
+    /// none from 0.13.0): it says how busy the computer was, not what the inputs give, so it is never remembered as their
     /// result (C12; <see cref="Evaluation.Evaluator.ForgetRanOut"/>).</summary>
-    public bool RanOutOfTime
-    {
-        get => field || KerfValues.Any(v => v.Name == "time-limit") || KerfCodes.Contains("modeling.patch-timed-out"); // a patch's says "limit"
-        init;
-    }
+    public bool RanOutOfTime { get; init; }
 
     /// <summary>Whether the message is still the general one <see cref="From(Diagnostic)"/> gives, waiting for
     /// <see cref="Values.Explain"/> to say it for the operation.</summary>

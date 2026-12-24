@@ -92,7 +92,7 @@ public sealed class LoftToolsTests
         Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(1, Dimension.None) }],
         Output = ValueKind.Number, Chain = Chain.None, Export = e => e["tag"],
         Evaluate = i => quiet() ? i["tag"] : extrude ? ErrorValue.Of(new Core.Refused(FeatureDepth.NextOutOfTime, "Swarf ran out of time.") { RanOutOfTime = true })
-            : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20)),
+            : ErrorValue.Of(new Core.Refused(Lofts.OutOfTime, "The time ran out.") { RanOutOfTime = true }),
     }));
 
     [Theory]

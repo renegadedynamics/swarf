@@ -3,6 +3,9 @@ using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
+// Kerf has a Figure of its own from 0.13.0, a number and how sure it is; this is Swarf's, a line said to a maker.
+using Figure = Kerf.Swarf.Core.Values.Figure;
+
 /// <summary>Patch, a surface across a loop of edges, and Enclose, a solid of the faces round it (docs/kerf-features.md, step 14).</summary>
 public static partial class BuiltIn
 {
@@ -98,14 +101,15 @@ public static partial class BuiltIn
                 : made.Rise is not { } up ? new Figure("Shape", "curved")
                 : up == 0 ? new Figure("Shape", made.Wraps ? "curved, going more than half way round" : "curved, not rising past its edges")
                 : new Figure("Shape", "curved, rising about {0} past its edges", Length(Math.Round(up, 2) is > 0 and var rise ? rise : up)),
-            report.Deviation < 1e-7 ? new Figure("Off its edges", "nothing: it lies on them") : report.Deviation < 1e-4 ? new Figure("Off its edges", "less than {0}", new NumberValue(1e-4, Dimension.Length))
-                : new Figure("Off its edges", "as much as {0}", Length(Math.Ceiling(report.Deviation * 1e4) / 1e4)),
+            (report.Deviation.Value < 1e-7 ? new Figure("Off its edges", "nothing: it lies on them") : report.Deviation.Value < 1e-4 ? new Figure("Off its edges", "less than {0}", new NumberValue(1e-4, Dimension.Length))
+                : new Figure("Off its edges", "as much as {0}", Length(Math.Ceiling(report.Deviation.Value * 1e4) / 1e4))) with { Basis = report.Deviation.Basis },
         };
         if (report.TangentAngle is { } angle)
         {
             var (along, all) = (report.Edges.Count(e => e.TangentTo is not null), report.Edges.Length);
             var how = along == all ? (all == 1 ? "all round" : $"along all {all} edges") : $"along {along} of its {all} edges";
-            figures.Add(angle.Degrees < 0.001 ? new Figure("Carries on", $"the faces beside it, {how}") : new Figure("Carries on", $"the faces beside it, {how}, to within {{0}}", new NumberValue(Math.Ceiling(angle.Degrees * 1e3) / 1e3, Dimension.Angle)));
+            // Looked for all along each edge, and so the most that was found: Kerf gives an angle bare, with no basis.
+            figures.Add(angle.Degrees < 0.001 ? new Figure("Carries on", $"the faces beside it, {how}") : new Figure("Carries on", $"the faces beside it, {how}, to within {{0}}", new NumberValue(Math.Ceiling(angle.Degrees * 1e3) / 1e3, Dimension.Angle)) { Basis = Kerf.FigureBasis.Measured });
         }
 
         if (report.PointDeviations.Length > 0)

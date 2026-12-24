@@ -81,6 +81,9 @@ public static class Lofts
     /// <summary>The warning of a section or a rail that is off in the List it comes in, and so was left out.</summary>
     public const string ItemOff = "swarf.loft-item-off";
 
+    /// <summary>A loft that carries on a curvature, which took longer than it was given.</summary>
+    public const string OutOfTime = "swarf.loft-out-of-time";
+
     // <exported>
     // Kerf holds a tangent, leaning or curvature end within 1e-7 rad of what is asked, and a curvature within 1e-6 of its
     // size: a report past these is an end not made, whatever Kerf says of the rest.
@@ -112,14 +115,15 @@ public static class Lofts
     /// <param name="sectionsOff">Which items of the sections' List are off, counted from 1 (<see cref="LeftOut"/>).</param>
     /// <param name="railsOff">The same of the rails'.</param>
     /// <param name="gone">Gives the names a section's points lost on the way to it (PointNames.GoneFrom), for a loft at named points.</param>
+    /// <param name="seconds">How long it may take, where it carries on a curvature (<see cref="InTime"/>).</param>
     public static Part Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options, bool named = false, System.Collections.IEnumerable? rails = null,
         object? centreline = null, int[]? sectionsOff = null, int[]? railsOff = null,
-        System.Func<object, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>>? gone = null)
+        System.Func<object, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>>? gone = null, double seconds = 20)
     {
         System.Collections.Generic.IReadOnlyList<object> given = [.. items];
         var sections = SectionsOf(given, options.Closed);
         options = Following(options, rails, centreline);
-        var lofted = Warned.Value(Joining(given, sections, options, named));
+        var lofted = Warned.Value(InTime(options, seconds, o => Joining(given, sections, o, named)));
         Warned.Keep([.. Held(lofted, sections, options), .. named ? [] : Unjoined(given, sections)]);
         foreach (var words in new[] { LeftOut("sections", sectionsOff ?? []), LeftOut("rails", railsOff ?? []) }.OfType<string>())
         {
@@ -132,6 +136,35 @@ public static class Lofts
         }
 
         return lofted.Part;
+    }
+
+    /// <summary>A loft made in the time given it, where it is to carry on a curvature: the proof that it does can go on for minutes, and Kerf
+    /// has no limit of time of its own. Any other loft takes as long as it takes. The longer it may take, the more Kerf may do to prove it, as
+    /// Kerf counts its work out: else a loft refused for want of work would be refused again however long it was given.</summary>
+    /// <param name="seconds">How long; 20 is the usual, for the work Kerf allows itself.</param>
+    public static T InTime<T>(ModelLoftOptions options, double seconds, System.Func<ModelLoftOptions, T> made)
+    {
+        if (options.Start is not SectionCondition.Curvature && options.End is not SectionCondition.Curvature)
+        {
+            return made(options);
+        }
+
+        static string Said(double x) => x.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        var outer = global::Kerf.Cancellation.Current;
+        try
+        {
+            // Kerf takes no limit of nought.
+            using (global::Kerf.Cancellation.Within(System.TimeSpan.FromSeconds(System.Math.Max(1e-3, seconds))))
+            {
+                return made(options with { WorkLimitScale = System.Math.Max(1, seconds / 20) });
+            }
+        }
+        catch (System.OperationCanceledException) when (!outer.IsCancellationRequested)
+        {
+            throw new Refused("swarf.loft-out-of-time", $"The time ran out ({(seconds < 60 ? $"{Said(seconds)} seconds" : $"{Said(seconds / 60)} minutes")}) making the loft and proving that it bends as the faces do, so it was refused unfinished. Nothing was found wrong with it.",
+                seconds < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same loft tried again when it is quiet may build."
+                    : "Try the same loft again when the computer is quiet; or make that end Carry on faces, without their curvature, which needs no such proof.") { RanOutOfTime = true };
+        }
     }
 
     /// <summary>Kerf's loft with its corners joined as asked: at named points, or by itself; a ring joined by shape held to
@@ -824,7 +857,7 @@ public static class Lofts
         for (var n = 0; n < options.Rails.Length; n++)
         {
             var report = n < lofted.Report.Rails.Length ? lofted.Report.Rails[n] : null;
-            if (report is null || !(report.Deviation <= RailHeld) || !Along(options.Rails[n].Path, report.Crossings, lofted.Part))
+            if (report is null || !(report.Deviation.Value <= RailHeld) || !Along(options.Rails[n].Path, report.Crossings, lofted.Part))
             {
                 throw new Refused("swarf.loft-rail-missed", $"The loft was built away from rail {n + 1} between its sections, or couldn't be shown to run along it, so it was refused.",
                     // Kerf 0.12.1 leaves such a rail out and reports it followed exactly.
@@ -965,7 +998,7 @@ public static class Lofts
 
         var which = first ? "leaves its first section" : "arrives at its last section";
         if (end.AngleFromRequested is not { } off || !(off.Radians <= AngleHeld) ||
-            end.Requested is SectionCondition.Curvature && !(end.CurvatureFromRequested <= CurvatureHeld))
+            end.Requested is SectionCondition.Curvature && !(end.CurvatureFromRequested?.Value <= CurvatureHeld))
         {
             throw new Refused("swarf.loft-end-missed", $"The loft {which} otherwise than asked, by Kerf's own measure, so it was refused.",
                 "Make that end Free, or change its weight; and please report it, with the file.");

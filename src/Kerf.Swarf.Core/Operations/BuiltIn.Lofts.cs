@@ -107,7 +107,7 @@ public static partial class BuiltIn
             },
             .. LoftEnd("start", "Start", "leaves the first section"),
             .. LoftEnd("end", "End", "arrives at the last section"),
-            // Kerf times nothing but the proof of a curvature end.
+            // Only the proof of a curvature end can go on for minutes.
             TryForInput(new UsedWhen("start", [CurvatureEnd]) { Or = new UsedWhen("end", [CurvatureEnd]) },
                 "Kerf may take to prove that the loft bends as the faces do", "a loft"),
             .. Combining("loft"),
@@ -136,12 +136,12 @@ public static partial class BuiltIn
                 }
             }
 
+            var more = new List<string>();
             if (TryForSeconds(e) is { } seconds)
             {
-                set.Add($"TimeLimit = TimeSpan.FromSeconds({seconds})");
+                more.Add($"seconds: {seconds}");
             }
 
-            var more = new List<string>();
             foreach (var (name, given) in new[] { ("rails", e.Given("rails")), ("centreline", e.Given("centreline")) }.Where(x => x.Item2))
             {
                 more.Add($"{name}: {e[name]}");
@@ -279,7 +279,6 @@ public static partial class BuiltIn
                 Closed = i.Choice("ends") == RingLoft,
                 Start = EndOf(i, "start"),
                 End = EndOf(i, "end"),
-                TimeLimit = TimeSpan.FromSeconds(TryForSeconds(i)),
             };
             // Lofts.Made's steps, as the exported code runs them, but keeping Kerf's own refusal, and its infos, for the node.
             var shapes = Lofts.SectionsOf(sections, options.Closed);
@@ -294,7 +293,7 @@ public static partial class BuiltIn
             }
 
             var named = i.Choice("joins") == NamedJoins;
-            var made = Lofts.Joining(sections, shapes, options, named);
+            var made = Lofts.InTime(options, TryForSeconds(i), o => Lofts.Joining(sections, shapes, o, named));
             if (!made.TryGetValue(out var lofted))
             {
                 return ErrorValue.From(made);

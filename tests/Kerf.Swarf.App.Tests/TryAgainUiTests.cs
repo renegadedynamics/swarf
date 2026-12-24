@@ -37,7 +37,7 @@ public sealed class TryAgainUiTests
                     Go.Wait(TimeSpan.FromSeconds(30));
                     return Quiet ? new NumberValue(1, Dimension.None)
                         : extrude ? ErrorValue.Of(new Core.Refused(FeatureDepth.NextOutOfTime, "Swarf ran out of time.") { RanOutOfTime = true })
-                        : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20));
+                        : ErrorValue.Of(new Core.Refused(Lofts.OutOfTime, "The time ran out.") { RanOutOfTime = true });
                 },
             }));
             return new AppStore(OnUi.Post(), registry, new Evaluator(registry));

@@ -5,6 +5,9 @@ using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
 
+// Kerf has a Figure of its own from 0.13.0, a number and how sure it is; this is Swarf's, a line said to a maker.
+using Figure = Kerf.Swarf.Core.Values.Figure;
+
 /// <summary>One line a loft's sides meet along, or a surface's open side: from a point of one section to the point of the next
 /// it runs to, and on, as far as it goes.</summary>
 /// <param name="Line">The line, as places along the solid's own edges.</param>
@@ -230,7 +233,7 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
     internal const string NearestToFolding = "Bend nearest to folding";
 
     // Straying Kerf warns of, by its own measure: past this share for a Smooth loft, and at all for one meant to keep between.
-    private bool KerfSaysItStrays => report.Overshoot is { Largest: var largest } &&
+    private bool KerfSaysItStrays => report.Overshoot is { Largest.Value: var largest } &&
         largest > (options.Interpolation == LoftInterpolation.Smooth ? 0.05 : 1e-6);
 
     /// <summary>

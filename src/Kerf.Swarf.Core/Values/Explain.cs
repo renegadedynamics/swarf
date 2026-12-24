@@ -377,10 +377,6 @@ public static class Explain
         new(["op.patch"], ["modeling.patch-region-ambiguous"], _ =>
             ("The loop lies on a ball, or another round shape, and which side of the loop to fill can't be told.",
              "Move the loop off the middle of the ball, or put a point under Through points on the side to fill.")),
-        // The time Kerf names is what was left for its last try, not what the maker chose, so it isn't said.
-        new(["op.patch"], ["modeling.patch-timed-out"], _ =>
-            ("Kerf ran out of time making the patch, so it was refused unfinished. Nothing was found wrong with it.",
-             "Choose a longer Try for (under More options); or try again when the computer is quiet.")),
         new(["op.patch"], ["modeling.patch-failed", "construction.fill-*"], _ =>
             ("Kerf couldn't make a surface across this loop.", "Fill it in parts, each with four edges or fewer; and take out points that are close together.")),
         new(["op.enclose"], ["modeling.enclose-not-manifold"], _ =>
@@ -396,8 +392,7 @@ public static class Explain
 
         // A loft or sweep.
         // How a loft leaves its first section and arrives at its last (Kerf 0.12's SectionCondition), and its nose at a point.
-        // Asked before the rest: each says one end's trouble, where the general words blame the sections. A curvature end Kerf
-        // ran out of time to prove is the computer's speed, not the maker's shape, so its way out is more time.
+        // Asked before the rest: each says one end's trouble, where the general words blame the sections.
         // A surface's, where a solid's words would be wrong of it.
         new([SurfaceLoft], ["modeling.loft-direction-ambiguous"], c =>
             ($"Which end of {(c.Value("modeling.loft-direction-ambiguous", "section") is { } n ? $"section {Math.Round(n) + 1:0}'s curve" : "one curve")} joins which end of the one before it can't be told: it is as near one way round as the other.",
@@ -411,10 +406,13 @@ public static class Explain
         new([SurfaceLoft], ["modeling.loft-failed"], _ =>
             ("The curves can't be lofted through.", "Check each is in a place of its own, in order along the surface, with none lying on another.")),
         new(["op.loft"], ["modeling.loft-not-proved"], c =>
-            c.Value("modeling.loft-not-proved", "time-limit") is { } limit
-                ? ($"Kerf ran out of time ({(limit < 60 ? $"{limit:0} seconds" : $"{limit / 60:0} minutes")}) proving that the loft bends as the faces do {AtSection(c, "modeling.loft-not-proved")}, so it was refused rather than shown unproved. Nothing was found wrong with it.",
-                   limit < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same loft tried again when it is quiet may build."
-                               : "Try the same loft again when the computer is quiet; or make that end Carry on faces, without their curvature, which needs no such proof.")
+            c.Value("modeling.loft-not-proved", "work-limit") is not null
+                // Kerf counts its work, and stops at the same step on every computer (its decision 3696): Try for lets it do more (Lofts.InTime).
+                ? Ends.Any(e => TryInput(c, e.Key) is ChoiceValue { Choice: "curvature" })
+                    ? ("Kerf did all the work it was allowed on proving the loft sound, and hadn't finished, so it was refused rather than shown unproved. Nothing was found wrong with it.",
+                       "Choose a longer Try for (under More options), which allows it more; or make the end that carries on a curvature Carry on faces, without it, which needs less proving.")
+                    : ("Kerf did all the work it is allowed on proving that the loft doesn't fold through itself, and hadn't finished, so it was refused rather than shown unproved. Nothing was found wrong with it.",
+                       "Give it less to prove: fewer sections, or outlines drawn with fewer points; or make it in two lofts that share a section.")
                 : Lighter(c, "modeling.loft-not-proved") is { } lighter
                     ? ("The loft goes on too far before it turns, so it may fold through itself, and it was refused.", lighter)
                 : c.Value("modeling.loft-not-proved", "section") is not null

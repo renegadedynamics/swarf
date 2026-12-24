@@ -658,12 +658,11 @@ public static class FeatureDepth
         public T Within<T>(string named, System.Func<T> cuts)
         {
             var outer = global::Kerf.Cancellation.Current;
-            using var limit = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(outer);
             _spent.Start();
-            limit.CancelAfter(System.TimeSpan.FromSeconds(System.Math.Max(0, seconds - _spent.Elapsed.TotalSeconds)));
             try
             {
-                using (global::Kerf.Cancellation.Use(limit.Token))
+                // Kerf takes no limit of nought.
+                using (global::Kerf.Cancellation.Within(System.TimeSpan.FromSeconds(System.Math.Max(1e-3, seconds - _spent.Elapsed.TotalSeconds))))
                 {
                     return cuts();
                 }
@@ -678,7 +677,7 @@ public static class FeatureDepth
             }
         }
 
-        // Asked between cuts too: a web app on one thread has no timer until its work is done.
+        // Asked between cuts too, which Swarf's own work is.
         public void Check(string named)
         {
             global::Kerf.Cancellation.Current.ThrowIfCancellationRequested();

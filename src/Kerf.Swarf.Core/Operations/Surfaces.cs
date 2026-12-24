@@ -24,11 +24,12 @@ public static class Surfaces
     /// <summary>The surface through a list's items, as the exported code makes it: Kerf's warnings and Swarf's kept.</summary>
     /// <param name="sectionsOff">Which items of the sections' List are off, counted from 1, as a loft of a solid says.</param>
     /// <param name="gone">Gives the names a section's points lost on the way to it (PointNames.GoneFrom), for one at named points.</param>
+    /// <param name="seconds">How long it may take, where it carries on a curvature (<see cref="Lofts.InTime"/>).</param>
     public static Assembly Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options, bool named = false, int[]? sectionsOff = null,
-        System.Func<object, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>>? gone = null)
+        System.Func<object, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>>? gone = null, double seconds = 20)
     {
         System.Collections.Generic.IReadOnlyList<object> given = [.. items];
-        var made = new Assembly((Shape)Loft(given, options, named));
+        var made = new Assembly((Shape)Loft(given, options, named, seconds));
         if (Lofts.LeftOut("sections", sectionsOff ?? []) is { } off)
         {
             Warned.Add("swarf.loft-item-off", off);
@@ -44,7 +45,8 @@ public static class Surfaces
 
     /// <summary>The surface through a list's items: Kerf's loft through curves, which are the sections' edges alone.</summary>
     /// <param name="named">Join corners is At named points.</param>
-    public static Shell Loft(System.Collections.Generic.IReadOnlyList<object> items, ModelLoftOptions options, bool named = false)
+    /// <param name="seconds">How long it may take, where it carries on a curvature (<see cref="Lofts.InTime"/>).</param>
+    public static Shell Loft(System.Collections.Generic.IReadOnlyList<object> items, ModelLoftOptions options, bool named = false, double seconds = 20)
     {
         var sections = SectionsOf(items);
         var open = sections.Any(s => s.Type != ShapeKind.Vertex && !IsClosed(s));
@@ -59,7 +61,7 @@ public static class Surfaces
             options = AtNames(items, sections, options, open);
         }
 
-        var lofted = Warned.Value(Lofted(sections, options));
+        var lofted = Warned.Value(Lofts.InTime(options, seconds, o => Lofted(sections, o)));
         Warned.Keep([.. Lofts.Held(lofted.Report, sections),
             .. named || items.Where((_, n) => sections[n].Type != ShapeKind.Vertex).Any(i => i is not Sketch) ? [] : Lofts.Unjoined(items, sections)]);
         if (lofted.Surface.Shells() is not [var shell])

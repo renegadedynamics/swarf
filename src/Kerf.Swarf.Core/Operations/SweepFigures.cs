@@ -2,6 +2,9 @@ using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
+// Kerf has a Figure of its own from 0.13.0, a number and how sure it is; this is Swarf's, a line said to a maker.
+using Figure = Kerf.Swarf.Core.Values.Figure;
+
 /// <summary>
 /// What a sweep through sections, or beside a rail, says of itself in a maker's words: how far it turned, how nearly it bends
 /// sharper than its profile can go round, where its sections are and how near the rail comes. Only what can be acted on, and only
