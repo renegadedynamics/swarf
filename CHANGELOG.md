@@ -132,6 +132,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   until you choose the largest or the one nearest a point. Faces that close all round, and a solid, are said to have none.
 - **Bridge: a curve that joins two others smoothly,** with no corner and bending as each does, to sweep along, to follow as a loft's
   rail, or as a Patch's free edge.
+- **Curve on faces** lays a curve on faces, straight along a direction or square to them. **Curve where faces meet** follows the line
+  where one face passes through another. **Curve from two views** makes one curve in space from a plan and an elevation. Each says how
+  near it lies to where it should, and stops at its **Try for**.
 - **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
   List, and Enclose makes a solid of them, or joins it to a target or cuts it from one. A gap is an error that says where it is and how wide.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges

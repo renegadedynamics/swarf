@@ -1625,6 +1625,14 @@ public sealed class FileCompatibilityTests
                 var far = Straight(30, 0, 60, 40, 0, 60);
                 yield return ("bridge-from-part-way-round-a-rim", Graph.Of(can, lip, far, N("curve.bridge", ("from", Ref(lip)), ("from-where", Choice("part")), ("from-part", Number(0.25)),
                     ("from-other-way", new Literal(new BooleanValue(true))), ("to", Ref(far)), ("to-where", Choice("start")), ("to-reach", Number(1.5)))));
+
+                var line = Straight(-8, -20, 10, 8, -20, 20);
+                yield return ("curve-on-a-can", Graph.Of(can, line, N("curve.on-faces", ("curve", Ref(line)), ("faces", Faces(can, ".Where(GeomType.Cylinder)")), ("direction", Vector(0, 1, 0)),
+                    ("which", Choice("near")), ("near", Vector(0, -10, 15)), ("try-for", Choice("10-minutes")))));
+                yield return ("where-a-can-meets-a-plate", Graph.Of(can, plate, N("curve.where-faces-meet", ("first", Faces(can, ".Where(GeomType.Cylinder)")), ("second", Faces(plate, ".GroupBy(Axis.Z).Last()")))));
+
+                var (plan, elevation) = (N("curve.spline", ("points", new ArgumentList([Vector(0, 0, 0), Vector(20, 8, 0), Vector(40, 0, 0)]))), Straight(0, 0, 0, 40, 0, 10));
+                yield return ("curve-from-a-plan-and-an-elevation", Graph.Of(plan, elevation, N("curve.from-views", ("first", Ref(plan)), ("second", Ref(elevation)))));
             }
 
             // What a loft follows (step 12b): rails given as nodes in a written list, a bend in a sketch as its centreline, both

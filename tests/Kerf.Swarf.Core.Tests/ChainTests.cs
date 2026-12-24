@@ -64,7 +64,7 @@ public sealed class ChainTests
         ["axis.along"] = ("-", "-", "-"), ["axis.of-sketch"] = ("-", "-", "-"),
         ["point.along"] = ("-", "-", "-"), ["point.meeting"] = ("-", "-", "-"),
         ["curve.line"] = ("-", "-", "-"), ["curve.polyline"] = ("-", "-", "-"), ["curve.spline"] = ("-", "-", "-"), ["curve.of-edges"] = ("-", "-", "-"),
-        ["curve.opening"] = ("-", "-", "-"), ["curve.bridge"] = ("-", "-", "-"),
+        ["curve.opening"] = ("-", "-", "-"), ["curve.bridge"] = ("-", "-", "-"), ["curve.on-faces"] = ("-", "-", "-"), ["curve.where-faces-meet"] = ("-", "-", "-"), ["curve.from-views"] = ("-", "-", "-"),
     };
 
     [Fact]

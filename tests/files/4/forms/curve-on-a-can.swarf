@@ -1,0 +1,175 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "hc5wkv644e",
+      "name": "can",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 40,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "gn79x2pkna",
+      "operation": "curve.line",
+      "arguments": {
+        "start": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": -8,
+              "unit": "mm"
+            },
+            "y": {
+              "number": -20,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 10,
+              "unit": "mm"
+            }
+          }
+        },
+        "end": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 8,
+              "unit": "mm"
+            },
+            "y": {
+              "number": -20,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 20,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "e72d2vyfwf",
+      "operation": "curve.on-faces",
+      "arguments": {
+        "curve": {
+          "node": "gn79x2pkna"
+        },
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "hc5wkv644e"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": 1,
+            "elements": [
+              {"type": "cylinder", "at": [10, 0, 20], "size": [20, 20, 40], "measure": 2513.2741, "facing": [[1, 0, 0]], "middle": [0, 0, 20]}
+            ],
+            "others": [],
+            "line": [0, 0, 1]
+          }
+        },
+        "direction": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        },
+        "which": {
+          "choice": "near"
+        },
+        "near": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": -10,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 15,
+              "unit": "mm"
+            }
+          }
+        },
+        "try-for": {
+          "choice": "10-minutes"
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "made"
+          ],
+          "shape": {"centre": [0, 0, 0], "size": [0, 0, 0], "mean": [0, 0, 0]},
+          "places": [],
+          "chosen": 0,
+          "run": [],
+          "corners": [],
+          "on": []
+        }
+      }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 20],
+      "size": [20, 20, 40],
+      "mean": [10, 0, 20],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, 0, 40], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [0, 0, 0], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
+    }
+  ]
+}

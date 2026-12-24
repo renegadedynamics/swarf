@@ -10581,6 +10581,16 @@ all that takes a curve takes them. Their rules are `FaceCurves`, run by the node
   (`swarf.bridge-either-end`). From an end it carries on outwards; part-way along a curve it goes the curve's way, or the other way if told. From a corner it carries on the
   leg it leaves. Start, End and Part-way along are refused for edges picked on a solid (`swarf.bridge-picked-edges`), as which end is the start may change with the solid:
   a Curve from edges between remembers it, and warns.
+- **Curve on faces** (`curve.on-faces`) is moved straight along a direction, both ways along it, or square to the faces. Where only part of it falls on them, that is warned of
+  (`swarf.curve-part-missed`). With edges picked on a solid it remembers their start, as a Curve from edges does; so does the first of two views. Its corners stay corners: Kerf lays a path of several legs as
+  one edge, so Swarf parts it where it turns by more than a third of a degree, and a sweep, a Patch or copies along it find the legs that were drawn.
+- **Curve where faces meet** (`curve.where-faces-meet`) takes one face each. It runs by the rule edges picked on a solid have, as nobody drew it.
+- **Curve from two views** (`curve.from-views`) takes a sketch, a curve or picked edges for each, and the direction each is seen along, given and not read from its plane, as a straight line has none. A view seen edge
+  on is refused (`swarf.view-end-on`).
+- **How near is Kerf's own measure:** within a hundred-thousandth of the size of the curve and faces, or refused. The node always says it, as measured, and warns past 0.001 mm (`swarf.curve-off`).
+  Swarf also asks for itself: that a bridge runs between the two places, and that places along a curve on faces lie on them.
+- **They stop at their Try for,** 2 minutes unless chosen, as a Patch does (`swarf.curve-out-of-time`): Kerf takes up to 15 seconds for one on a freeform body. They run off the app's
+  thread, and an edit stops one.
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**

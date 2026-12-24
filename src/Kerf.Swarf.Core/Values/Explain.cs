@@ -404,6 +404,16 @@ public static class Explain
             ("One of the curves goes no one way where the bridge is to join it, or doesn't bend there: it comes to a stop, or has a corner.", "Choose another end, or a place a little along the curve; or set Meets them to Smoothly.")),
         new(["curve.bridge"], ["modeling.bridge-not-continuous"], _ =>
             ("The bridge doesn't carry on from its curves as closely as it must, so it was refused.", "Set From reach and To reach nearer 1, or Meets them to Smoothly.")),
+        new(["curve.on-faces"], ["modeling.projection-misses"], _ =>
+            ("The curve doesn't fall on the faces anywhere.", "Check the Direction, and that the faces picked are the ones above or below the curve that way.")),
+        new(["curve.from-views"], ["modeling.projection-misses"], _ =>
+            ("The two views don't overlap, so no curve looks like both.", "Draw both along the same stretch: seen from above and from the side, the curve must start and end at the same places.")),
+        new(["curve.where-faces-meet"], ["modeling.intersection-count"], _ =>
+            ("The faces don't meet.", "A face ends at its edges, and isn't carried on past them. Make one larger, or pick the face that does reach the other.")),
+        new(["curve.where-faces-meet"], ["modeling.intersection-tangent"], _ =>
+            ("The faces only touch, or lie on each other, so there is no one curve where they meet.", "Move one so that it passes through the other.")),
+        new(["curve.on-faces", "curve.where-faces-meet", "curve.from-views"], ["modeling.curve-inexact"], _ =>
+            ("Kerf couldn't trace the curve closely enough, so it was refused rather than shown as right.", "Use fewer faces, or a shorter curve; or one that doesn't run along the very edge of a face.")),
         new(["op.enclose"], ["modeling.enclose-not-manifold"], _ =>
             ("Three or more of the faces meet along one edge, so they don't close round one solid.", "Take out the face that isn't part of the outside: one across the inside, or one given twice.")),
         new(["op.enclose"], ["modeling.enclose-self-intersects"], _ =>

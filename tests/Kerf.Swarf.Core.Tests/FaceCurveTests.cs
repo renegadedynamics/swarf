@@ -297,6 +297,156 @@ public sealed class FaceCurveTests
         CurveOf(await Last(a, ring, Bridge(a, ring, ("to-where", Choice("part")), ("to-part", Plain(0.25)))));
     }
 
+    // ----- On faces
+
+    private static Node OnFaces(Node curve, Argument faces, params (string, Argument)[] given) => Node("curve.on-faces", [("curve", Ref(curve)), ("faces", faces), .. given]);
+
+    [Fact]
+    public async Task A_line_laid_on_a_can_lies_on_it_and_looks_like_the_line()
+    {
+        var (can, line) = (Can(), Line("line", -8, -20, -5, 8, -20, 5));
+        var way = ("direction", (Argument)Vector(0, 1, 0));
+        var several = ErrorOf(await Last(can, line, OnFaces(line, Faces(can, Round), way)), "swarf.several-curves");
+        Assert.True(several.Message.Contains("2 separate curves", StringComparison.Ordinal), several.Message);
+        Assert.Equal("which", several.Input);
+        var made = CurveOf(await Last(can, line, OnFaces(line, Faces(can, Round), way, ("which", Choice("near")), ("near", Vector(0, -10, 0)))));
+        Assert.All(Places(made), p =>
+        {
+            Assert.Equal(100, (p.X * p.X) + (p.Y * p.Y), 0.002);
+            Assert.Equal(p.X * 5 / 8, p.Z, 0.0001);
+            Assert.True(p.Y < 0);
+        });
+        Assert.True(made.Start.DistanceTo(new Point3D(-8, -6, -5)) < 1e-4 && made.End.DistanceTo(new Point3D(8, -6, 5)) < 1e-4);
+        Assert.Empty(Said(made));
+        Assert.Contains("0.0001 mm", Figure(made, "Off the faces"), StringComparison.Ordinal);
+        // A longer line falls past the can's sides, and that is said.
+        var wide = Line("wide", -30, -20, 0, 30, -20, 0);
+        var part = CurveOf(await Last(can, wide, OnFaces(wide, Faces(can, Round), way, ("which", Choice("near")), ("near", Vector(0, -10, 0)))));
+        Assert.Equal(["swarf.curve-part-missed"], Said(part));
+        Assert.Equal(10 * Math.PI, part.Length, 0.001);
+        // Square to it: a line beside it, up its axis, goes straight in.
+        var up = Line("up", 14, 0, -9, 14, 0, 9);
+        var square = CurveOf(await Last(can, up, OnFaces(up, Faces(can, Round), ("way", Choice("square")))));
+        Assert.All(Places(square), p => Assert.True(Math.Abs(p.X - 10) < 1e-5 && Math.Abs(p.Y) < 1e-5));
+        ErrorOf(await Last(can, up, OnFaces(up, Faces(can, Round), ("direction", Vector(0, 1, 0)))), "modeling.projection-misses");
+        // One of its faces switched off is said, in the graph: the code, as a Patch's, has no such item to say it of.
+        var both = Listed(PickFaces(can, Round), PickFaces(can, Top) with { Suppressed = true }).Named("both");
+        var without = Linked(can, up, both, OnFaces(up, Ref(both), ("way", Choice("square"))));
+        Assert.Equal(["swarf.curve-item-off"], Said((await new Evaluator().Evaluate(without, Token))[without.Nodes[^1].Id]));
+        ErrorOf(await Last(can, up, OnFaces(up, Faces(can, Round), ("direction", Vector(0, 0, 0)))), "swarf.no-direction");
+    }
+
+    // A path with corners keeps them where it is laid, as places a sweep turns.
+    [Fact]
+    public async Task A_path_with_corners_laid_on_faces_keeps_its_corners()
+    {
+        var disc = Can(100, 20);
+        var bent = Node("curve.polyline", ("points", new ArgumentList([Vector(-20, 0, 40), Vector(0, 5, 40), Vector(20, 0, 40)]))).Named("bent");
+        var laid = CurveOf(await Last(disc, bent, OnFaces(bent, Faces(disc, Top))));
+        Assert.Equal(2, laid.Segments.Count);
+        Assert.True(laid.Segments[0].PositionAt(1).DistanceTo(new Point3D(0, 5, 10)) < 1e-5);
+        Assert.True(laid.Start.DistanceTo(new Point3D(-20, 0, 10)) < 1e-6);
+        var thin = Sketch("circle c (0, 0) 1\nfix c").Named("thin");
+        var path = OnFaces(bent, Faces(disc, Top)).Named("laid");
+        var pipe = await Last(disc, bent, path, thin, Node("op.sweep", ("path", Ref(path)), ("sketch", Ref(thin)), ("result", Choice("new"))));
+        Assert.Equal(129.5245, (pipe as PartValue ?? throw new Xunit.Sdk.XunitException(Words(pipe))).Part.Volume, 0.001);
+        // Round a corner of a box, and on a curved wall.
+        var box = Block20();
+        var rim = Node("curve.of-edges", ("edges", Edges(box, Top))).Named("rim");
+        var round = CurveOf(await Last(box, rim, OnFaces(rim, Faces(box, Bottom))));
+        Assert.True(round.Closed);
+        Assert.Equal(4, round.Segments.Count);
+        Assert.Equal(80, round.Length, 6);
+        // All that takes a curve finds them: a patch across it, and a bead round it as round the edges themselves.
+        var under = OnFaces(rim, Faces(box, Bottom)).Named("under");
+        Assert.Equal(400, SurfaceOf(await Last(box, rim, under, Patch())).Area, 6);
+        var bit = Sketch("circle c (0, 0) 1\nfix c").Named("bit");
+        double Bead(Value v) => (v as PartValue ?? throw new Xunit.Sdk.XunitException(Words(v))).Part.Volume;
+        var about = Bead(await Last(box, rim, under, bit, Node("op.sweep", ("path", Ref(under)), ("sketch", Ref(bit)), ("result", Choice("new")))));
+        Assert.Equal(Bead(await Last(box, bit, Node("op.sweep", ("path", Edges(box, Bottom)), ("sketch", Ref(bit)), ("result", Choice("new"))))), about, 4);
+        var can = Can();
+        var zig = Node("curve.polyline", ("points", new ArgumentList([Vector(-6, -20, 0), Vector(0, -20, 5), Vector(6, -20, 0)]))).Named("zig");
+        var on = CurveOf(await Last(can, zig, OnFaces(zig, Faces(can, Round), ("direction", Vector(0, 1, 0)), ("which", Choice("near")), ("near", Vector(0, -10, 5)))));
+        Assert.Equal(2, on.Segments.Count);
+        Assert.True(on.Segments[0].PositionAt(1).DistanceTo(new Point3D(0, -10, 5)) < 1e-4);
+    }
+
+    private static Node Meet(Argument first, Argument second, params (string, Argument)[] given) => Node("curve.where-faces-meet", [("first", first), ("second", second), .. given]);
+
+    [Fact]
+    public async Task Where_two_faces_meet_lies_on_both()
+    {
+        var can = Can();
+        var ball = Node("part.sphere", ("diameter", Mm(40)), ("align", Choice("centre"))).Named("ball");
+        var aside = Node("op.move", ("shape", Ref(can)), ("by", Vector(10, 0, 0))).Named("aside");
+        const string skin = ".Where(GeomType.Sphere)";
+        ErrorOf(await Last(can, ball, aside, Meet(Faces(aside, Round), Faces(ball, skin))), "swarf.several-curves");
+        var made = CurveOf(await Last(can, ball, aside, Meet(Faces(aside, Round), Faces(ball, skin), ("which", Choice("near")), ("near", Vector(0, 0, 20)))));
+        Assert.All(Places(made, 20), p =>
+        {
+            Assert.Equal(20, (p - new Point3D(0, 0, 0)).Magnitude, 5);
+            Assert.Equal(10, Math.Sqrt(((p.X - 10) * (p.X - 10)) + (p.Y * p.Y)), 5);
+            Assert.True(p.Z > -1e-4);
+        });
+        var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(60)), ("height", Mm(5))).Named("plate");
+        var round = CurveOf(await Last(can, plate, Meet(Faces(can, Round), Faces(plate, Bottom))));
+        Assert.True(round.Closed);
+        Assert.Equal(20 * Math.PI, round.Length, 6);
+        Assert.True(round.Start.DistanceTo(new Point3D(10, 0, 0)) < 1e-6);
+        Assert.Equal("nothing: it lies on them", Figure(round, "Off both faces"));
+        ErrorOf(await Last(can, plate, Meet(Faces(can, Round), Faces(can, Round))), "modeling.intersection-tangent");
+        ErrorOf(await Last(can, plate, Meet(Faces(can, Top), Faces(plate, Top))), "modeling.intersection-count");
+        ErrorOf(await Last(can, plate, Meet(Faces(can, Round), Faces(plate, ""))), "swarf.one-face");
+        // Two apart, and a point as near one as the other, and nearly so: neither is taken.
+        var within = Node("op.move", ("shape", Ref(can)), ("by", Vector(5, 0, 0))).Named("within");
+        foreach (var z in new[] { 0, 0.5 })
+        {
+            Assert.Equal("near", ErrorOf(await Last(can, ball, within, Meet(Faces(within, Round), Faces(ball, skin), ("which", Choice("near")), ("near", Vector(0, 0, z)))), "swarf.curve-either").Input);
+        }
+
+        Assert.Equal(["swarf.nearest-is-far"], Said(await Last(can, ball, within, Meet(Faces(within, Round), Faces(ball, skin), ("which", Choice("near")), ("near", Vector(0, 0, 200))))));
+    }
+
+    private static Node Views(Node first, Node second, params (string, Argument)[] given) => Node("curve.from-views", [("first", Ref(first)), ("second", Ref(second)), .. given]);
+
+    [Fact]
+    public async Task A_curve_from_a_plan_and_an_elevation_looks_like_each()
+    {
+        // A plan that is part of a circle of radius 25 about (20, -15), and an elevation that rises evenly.
+        var plan = Sketch("arc a (20, -15) (40, 0) (0, 0)\nfix a").Named("plan");
+        var side = Line("side", 0, 0, 0, 40, 0, 10);
+        var made = CurveOf(await Last(plan, side, Views(plan, side)));
+        Assert.All(Places(made), p =>
+        {
+            Assert.Equal(25, Math.Sqrt(((p.X - 20) * (p.X - 20)) + ((p.Y + 15) * (p.Y + 15))), 0.001);
+            Assert.Equal(p.X / 4, p.Z, 0.001);
+        });
+        Assert.Empty(Said(made));
+        var shorter = Line("shorter", 10, 0, 0, 60, 0, 10);
+        Assert.Equal(["swarf.curve-part-missed"], Said(await Last(plan, shorter, Views(plan, shorter))));
+        var apart = Line("apart", 50, 0, 0, 60, 0, 10);
+        ErrorOf(await Last(plan, apart, Views(plan, apart)), "modeling.projection-misses");
+        ErrorOf(await Last(plan, side, Views(plan, side, ("second-along", Vector(0, 0, 2)))), "swarf.views-one-way");
+        ErrorOf(await Last(plan, side, Views(plan, side, ("first-along", Vector(1, 0, 0)))), "swarf.view-end-on");
+    }
+
+    [Fact]
+    public void A_curve_that_runs_out_of_time_is_refused_as_that()
+    {
+        var wall = new Cylinder(10, 40).Faces().OrderByDescending(f => f.Area).Take(1).ToList();
+        System.Collections.Immutable.ImmutableList<Curve> line = [new Line(new Point3D(-8, -20, -5), new Point3D(8, -20, 5))];
+        var refused = Assert.Throws<Refused>(() => FaceCurves.OnFaces(line, wall, new Vector3D(0, 1, 0), null, 0));
+        Assert.Equal(FaceCurves.OutOfTime, refused.Code);
+        Assert.True(refused.RanOutOfTime);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        using (Kerf.Cancellation.Use(stop.Token))
+        {
+            // Stopped from outside, it is stopped, and never said to be out of time.
+            Assert.ThrowsAny<OperationCanceledException>(() => FaceCurves.OnFaces(line, wall, new Vector3D(0, 1, 0), null, 60));
+        }
+    }
+
     // What the curves are for: a pipe along a bridge, and a patch with bridges for its free edges.
     [Fact]
     public async Task A_pipe_runs_along_a_bridge()

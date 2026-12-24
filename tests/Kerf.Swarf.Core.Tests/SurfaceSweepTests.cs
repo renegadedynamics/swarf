@@ -20,7 +20,7 @@ public sealed class SurfaceSweepTests(ITestOutputHelper output)
     private static readonly string[] Taking =
     [
         "op.split.plane", "op.thicken.faces", "op.move.shape", "op.rotate.shape", "op.mirror.shape",
-        "op.patch.edges", "op.patch.faces", "op.enclose.faces", "curve.opening.faces",
+        "op.patch.edges", "op.patch.faces", "op.enclose.faces", "curve.opening.faces", "curve.on-faces.faces", "curve.where-faces-meet.first", "curve.where-faces-meet.second",
         "flow.if.from", "flow.repeat.from", "flow.switch.from", "flow.switch.value", "flow.until.from", "flow.while.from",
         "list.count.list", "list.push.item", "list.push.list", "value.is-error.value",
     ];

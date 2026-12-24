@@ -6,8 +6,8 @@ namespace Kerf.Swarf.Core.Operations;
 using Figure = Kerf.Swarf.Core.Values.Figure;
 
 /// <summary>
-/// Curves taken from faces and from other curves (steps 25 and 27 of docs/kerf-features.md): the opening left in faces, a bridge
-/// between two curves. Each gives the curve a Helix gives
+/// Curves taken from faces and from other curves (steps 25 to 27 of docs/kerf-features.md): the opening left in faces, a bridge
+/// between two curves, a curve laid on faces, where two faces meet, and one from two views. Each gives the curve a Helix gives
 /// (<see cref="CurveValue"/>), so a sweep, a loft's rail, a pattern or a Patch takes it with nothing of its own. Their rules are
 /// <see cref="FaceCurves"/>, which the C# export writes with them.
 /// </summary>
@@ -69,7 +69,7 @@ public static partial class BuiltIn
         },
     };
 
-    public const string BridgeId = "curve.bridge";
+    public const string BridgeId = "curve.bridge", OnFacesId = "curve.on-faces", FacesMeetId = "curve.where-faces-meet", ViewsId = "curve.from-views";
 
     private const string PartWay = "part";
 
@@ -148,5 +148,146 @@ public static partial class BuiltIn
 
             return $"FaceCurves.Kept(FaceCurves.Bridge({End("from")}, {End("to")}{((Chosen(e.Literal("meets")) ?? "bending") == "bending" ? "" : ", curvature: false")}))";
         },
+    };
+
+    private static Parameter WhichCurve(string where) => ChoiceOf("which", "Which", [new(OnlyOne, "The only one"), new(NearestOne, "Nearest a point")], OnlyOne) with
+    {
+        Documentation = $"Which curve, where {where}. With The only one, several are an error that lists them.",
+    };
+
+    // Kerf may take many seconds on a freeform surface of many control points, so longer is usual, as for a Patch.
+    private static Parameter TryForCurve() => TryForInput(null, "Kerf may take to trace the curve", "a curve", TryForLonger);
+
+    private static string CurveSeconds(ExportInputs e) => $", {Results.CSharp(SecondsOf(e.Given(TryFor) && Chosen(e.Literal(TryFor)) is { } chosen ? chosen : TryForLonger))}";
+
+    private static string NearGiven(ExportInputs e) => (Chosen(e.Literal("which")) ?? OnlyOne) == NearestOne ? $", {e["near"]}" : ", null";
+
+    private static Kerf.Geometry.Vector3D? NearGiven(Inputs i) => i.Choice("which") == NearestOne ? i.Vector("near").ToVector() : null;
+
+    private static ErrorValue RefusedCurve(Refused refused, string input) => RefusedAt(refused, refused.Code switch { "swarf.several-curves" => "which", "swarf.curve-either" => "near", _ => input });
+
+    private static Operation CurveOnFaces() => new()
+    {
+        Id = OnFacesId, DisplayName = "Curve on faces", Category = CurvesCategory, Icon = "pen-line", NameStem = "oncurve",
+        Documentation = "A curve laid on faces, flat or curved, so that it lies on them all along: a groove's path over a body, or a line to split or pattern along. It is moved straight " +
+                        "along a direction, as a shadow falls, or square to the faces. Where it falls in several pieces, on the near and the far side say, the node lists them " +
+                        "until you choose. It lies on them to within a hundred-thousandth of their size, and the node says how close.",
+        Parameters =
+        [
+            CurveInput("curve", "Curve") with { Picking = "to lay on the faces", Documentation = "What is laid on them: a sketch of one curve, a curve, or edges that join end to end." },
+            new Parameter("faces", "Faces", ValueKind.Faces)
+            {
+                AlsoAccepts = [ValueKind.Surface, ValueKind.List], Picking = "to lay it on",
+                Documentation = "The faces it is to lie on: picked on a solid, a surface, or a List of these. Pick only those on the side you mean.",
+                WhenMissing = "Choose A selector for the Curve on faces' Faces, then click the faces it is to lie on.",
+            },
+            ChoiceOf("way", "Moved", [new(AlongEnd, "Along a direction"), new(SquareEnd, "Square to the faces")], AlongEnd) with
+            {
+                Documentation = "Along a direction keeps its shape as seen that way. Square to the faces takes each place of it to the nearest place on them.",
+            },
+            new Parameter("direction", "Direction", ValueKind.Vector)
+            {
+                Default = At(0, 0, -1), OnlyWhen = new UsedWhen("way", [AlongEnd]),
+                Documentation = "The way it is moved: (0, 0, -1) is straight down. Only its direction counts, and it is moved either way along it.",
+            },
+            WhichCurve("it falls in several pieces"),
+            NearPoint("A point on or near the piece meant."),
+            TryForCurve(),
+        ],
+        Output = ValueKind.Curve,
+        Chain = Chain.None,
+        Takes = ["curve"],
+        Evaluate = i =>
+        {
+            try
+            {
+                Selection.Expectation? took = null;
+                return Curved(FaceCurves.OnFaces(Along(i["curve"]), Plain(i["faces"]), i.Choice("way") == AlongEnd ? i.Vector("direction").ToVector() : null, NearGiven(i), TryForSeconds(i, TryForLonger),
+                    Taking(t => took = t, i["curve"], i["curve"]))) with { Took = took };
+            }
+            catch (Refused refused)
+            {
+                return RefusedCurve(refused, refused.Code switch { "swarf.not-one-curve" => "curve", "swarf.no-direction" => "direction", _ => "faces" });
+            }
+        },
+        Export = e => $"FaceCurves.Kept(FaceCurves.OnFaces({e["curve"]}, {e["faces"]}, {((Chosen(e.Literal("way")) ?? AlongEnd) == AlongEnd ? e["direction"] : "null")}{NearGiven(e)}{CurveSeconds(e)}{Taking(e, "curve", "curve")}))",
+    };
+
+    private static Operation WhereFacesMeet() => new()
+    {
+        Id = FacesMeetId, DisplayName = "Curve where faces meet", Category = CurvesCategory, Icon = "route", NameStem = "meeting",
+        Documentation = "The curve in which two faces pass through each other, or meet: the line where a deck crosses a hull. Each ends at its edges; neither is carried on to meet the other. " +
+                        "Where they meet in several curves the node lists them until you choose. Faces that only touch, or that lie on each other, have none.",
+        Parameters =
+        [
+            new Parameter("first", "First face", ValueKind.Faces)
+            {
+                AlsoAccepts = [ValueKind.Surface], Picking = "that meets the other", Documentation = "One face, flat or curved, picked on a solid; or a surface of one face.",
+                WhenMissing = "Choose A selector for the First face, then click it.",
+            },
+            new Parameter("second", "Second face", ValueKind.Faces)
+            {
+                AlsoAccepts = [ValueKind.Surface], Picking = "that meets the first", Documentation = "The other face, usually of another solid, or another surface.",
+                WhenMissing = "Choose A selector for the Second face, then click it.",
+            },
+            WhichCurve("they meet in several"),
+            NearPoint("A point on or near the curve meant."),
+            TryForCurve(),
+        ],
+        Output = ValueKind.Curve,
+        Chain = Chain.None,
+        Evaluate = i =>
+        {
+            try
+            {
+                return Curved(FaceCurves.Meeting(Plain(i["first"]), Plain(i["second"]), NearGiven(i), TryForSeconds(i, TryForLonger)));
+            }
+            catch (Refused refused)
+            {
+                return RefusedCurve(refused, refused.Said.StartsWith("Second", StringComparison.Ordinal) ? "second" : "first");
+            }
+        },
+        Export = e => $"FaceCurves.Kept(FaceCurves.Meeting({e["first"]}, {e["second"]}{NearGiven(e)}{CurveSeconds(e)}))",
+    };
+
+    private static Operation CurveFromViews() => new()
+    {
+        Id = ViewsId, DisplayName = "Curve from two views", Category = CurvesCategory, Icon = "corner-up-right", NameStem = "viewed",
+        Documentation = "One curve in space from two drawings of it: a plan, seen from above, and an elevation, seen from the side. It looks like the first from the one way and like the " +
+                        "second from the other, as a pipe's run or a handrail is drawn. Where the drawings overlap over only part of their length it is the shorter, with a warning.",
+        Parameters =
+        [
+            CurveInput("first", "First view") with { WhenMissing = "Draw the view as a sketch of one curve, and choose it here.", Picking = "seen one way", Documentation = "The curve as it looks one way: a sketch of one curve, such as a plan on XY; a curve; or edges that join end to end." },
+            new Parameter("first-along", "First seen along", ValueKind.Vector)
+            {
+                Default = At(0, 0, 1), Documentation = "The way the first is looked at, square to the plane it is drawn on: (0, 0, 1) for XY.",
+            },
+            CurveInput("second", "Second view") with { WhenMissing = "Draw the view as a sketch of one curve, and choose it here.", Picking = "seen the other way", Documentation = "The same curve as it looks another way: a sketch of one curve, such as an elevation on XZ; a curve; or edges that join end to end." },
+            new Parameter("second-along", "Second seen along", ValueKind.Vector)
+            {
+                Default = At(0, 1, 0), Documentation = "The way the second is looked at, square to the plane it is drawn on: (0, 1, 0) for XZ, (1, 0, 0) for YZ.",
+            },
+            WhichCurve("the views agree in several"),
+            NearPoint("A point on or near the curve meant."),
+            TryForCurve(),
+        ],
+        Output = ValueKind.Curve,
+        Chain = Chain.None,
+        Takes = ["first"],
+        Evaluate = i =>
+        {
+            try
+            {
+                Selection.Expectation? took = null;
+                return Curved(FaceCurves.FromViews(Along(i["first"]), i.Vector("first-along").ToVector(), Along(i["second"]), i.Vector("second-along").ToVector(), NearGiven(i), TryForSeconds(i, TryForLonger),
+                    Taking(t => took = t, i["first"], i["first"]))) with { Took = took };
+            }
+            catch (Refused refused)
+            {
+                return RefusedCurve(refused, refused.Said.StartsWith("Second", StringComparison.Ordinal) || refused.Code == "swarf.views-one-way" || refused.Said.StartsWith("The second", StringComparison.Ordinal) ? "second-along"
+                    : refused.Code == "swarf.not-one-curve" ? "first" : "first-along");
+            }
+        },
+        Export = e => $"FaceCurves.Kept(FaceCurves.FromViews({e["first"]}, {e["first-along"]}, {e["second"]}, {e["second-along"]}{NearGiven(e)}{CurveSeconds(e)}{Taking(e, "first", "first")}))",
     };
 }
