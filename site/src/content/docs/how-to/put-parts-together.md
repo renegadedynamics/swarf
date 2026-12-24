@@ -71,7 +71,8 @@ seem to share that much by rounding:
 - **Any two parts** must share more than a millionth of a cubic millimetre, and more than a thousand-millionth of the
   smaller one. A layer thinner than a millionth of a millimetre may count as a touch, however wide it is.
 - **Where one is a mesh,** what they share must be thicker still: more than the rounding in a mesh file: about a hundred-thousandth of a
-  millimetre for parts 100 mm across.
+  millimetre for parts 100 mm across. A file with fewer figures than most (some text STLs have only four decimals) is rounded more than that,
+  so parts that only touch may be said to overlap by a very little once one is turned.
 
 Some parts are meant to: a pin pressed into a hole a little too small for it, or a plain rod standing in for a threaded
 one. Write the other part's name in either part's **Meant to overlap**, with commas between several. That pair is no
@@ -91,7 +92,7 @@ If Swarf can't work out whether two parts overlap, it says so and why, and never
 - **Meshes with very many triangles** where they meet, long thin ones above all, may be too fine to compare.
 - **A solid's curved face within 0.01 mm of a mesh** is too near to tell, as the solid is turned into triangles to compare the two. A few faces,
   such as the inside of a hollowed loft, are harder to follow, and the message gives the larger distance. A
-  mesh of a rod in a hole of its own size is one such. **Mesh to solid** makes the mesh a solid, for an exact answer.
+  mesh of a rod in a hole of its own size is one such, and so may be a part with rounded lower edges standing on a mesh. **Mesh to solid** makes the mesh a solid, for an exact answer.
   Once one names the other in **Meant to overlap**, nothing is said of a pair that is only too near to tell. A pair that couldn't be checked for any other reason still
   is.
 

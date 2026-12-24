@@ -7671,7 +7671,9 @@ translation of it.
   meshing is "about", and one that can't be told isn't given. **How far a face's triangles may be off it is measured, never taken from the tolerance they were asked for** (*proposed*, 24 December 2026,
   Kerf 0.13.0): Kerf meshes some faces further off than it was asked to, 0.1 mm for the inner wall of a hollowed loft, and doesn't always say so. Each corner, and the middle of each side and of each
   triangle, is held against the face itself; the most found and a quarter more is that face's, and never less than 0.011 mm. A doubt says the figure. A face that can't be measured, or is more than 0.25 mm
-  off, leaves the pair unchecked wherever the two could meet. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
+  off, leaves the pair unchecked wherever the two could meet. *Known limits:* a mesh's rounding is taken from its size where it stands, not from the figures its file has nor
+  from where it was read, so parts that only touch may be said to overlap a little (a text STL of four decimals, turned; a mesh moved a long way back towards the origin); and a drawn part with rounded lower edges
+  standing on a mesh is often said to be too near to tell. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
   lies inside a closed piece of it, overlaps; one that goes round any of the other part, by a quarter of the view from there or more, leaves it unknown. The work allowed counts what is looked through
   as well as the triangles compared, so meshes too fine to compare are said to be, and don't take minutes. A 3MF's bodies are one part. Random sweeps hold it to answers worked out another way (`MeshMeetingTests`). Eight pairs are said one by one, and the rest in one line.
 - **An overlap is excused by name** (*proposed*, 23 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
