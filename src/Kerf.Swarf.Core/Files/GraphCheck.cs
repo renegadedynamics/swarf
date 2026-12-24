@@ -872,6 +872,11 @@ internal static class GraphCheck
                 return;
             }
 
+            if (expect.Doubt is { } doubt && string.IsNullOrWhiteSpace(doubt))
+            {
+                throw new GraphFileException($"{remembered}: its \"doubt\" is what was said of it and isn't answered yet, or isn't there.");
+            }
+
             if (expect.Count < 1)
             {
                 throw new GraphFileException($"{remembered}: its count must be 1 or more: a selector that selected nothing was never made.");

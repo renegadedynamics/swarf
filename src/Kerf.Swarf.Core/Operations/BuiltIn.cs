@@ -606,6 +606,12 @@ public static partial class BuiltIn
             };
         }
 
+        // With nothing to say, the next edit remembers it as it is now (C14): what that takes is found here, and not where the edit is made.
+        if (warning is null)
+        {
+            now.Prepare();
+        }
+
         return warning is null ? value : value with { Warnings = [.. value.Warnings, warning] };
     }
 

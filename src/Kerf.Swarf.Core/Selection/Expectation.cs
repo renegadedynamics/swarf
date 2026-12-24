@@ -104,6 +104,13 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// </summary>
     public double[]? Line { get; init; }
 
+    /// <summary>
+    /// What was said of the selection after an earlier change and isn't answered yet (C14): it stands, beside the elements as they were
+    /// before that change, until the maker remembers the selection or picks again, or the part and the selection are just as they were.
+    /// Null where nothing is.
+    /// </summary>
+    public string? Doubt { get; init; }
+
     // <not-exported>
     /// <summary>What a frame taken from a part is remembered as: <see cref="Types"/> says so, and <see cref="Framed"/> holds it.</summary>
     public const string FrameKind = "frame";
@@ -906,7 +913,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         // <not-exported>
         (Framed is { } frame ? $"frame={frame};" : "") +
         // </not-exported>
-        $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
+        (Doubt is null ? "" : $"{Doubt};") + $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
         (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") + (Line is { } line ? $";line={Join(line)}" : "") +
         (Elements is { } elements ? $";e={elements.Count}" : "") + (Places is { } places ? $";p={string.Join("|", places.Select(Join))}@{Chosen};r={string.Join(",", Run)};on={string.Join("|", On.Select(o => Join([o.Edge, o.Part])))};c={string.Join("|", Corners.Select(Join))}" : "");
 
@@ -933,6 +940,12 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             return PlacesDiffer(now);
         }
 
+        return Fresh(now, what, axis) ?? (Doubt is null || Back(now) ? null : Doubt);
+    }
+
+    // What the comparison itself finds, whatever was said before it.
+    private string? Fresh(Expectation now, string what, bool axis)
+    {
         if (Unclear(now) is { } unclear)
         {
             var rest = Changes(now, what, axis).Skip(1).ToList();
@@ -945,6 +958,108 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             : null;
     }
 
+    // Whether the part and the selection on it are just as they were: every place remembered and no more like those chosen, and each element
+    // where it was and of the size it was.
+    private bool Back(Expectation now)
+    {
+        if (now.Count != Count || !now.Types.SequenceEqual(Types) || Shape is not { } was || now.Shape is not { } box)
+        {
+            return false;
+        }
+
+        var tolerance = Tolerance(was, box);
+        bool Near(double[] a, double[] b) => Distance(a, b) <= tolerance;
+        bool Way(double[]? a, double[]? b) => a is null || b is null || Distance(a, b) < 1e-3;
+        return Near(was.Centre, box.Centre) && Near(was.Size, box.Size) && Way(FrameX, now.FrameX) && Way(FrameNormal, now.FrameNormal) &&
+               (Part is null || now.Part is null || Part.Lies(now.Part, tolerance)) &&
+               (Box is null || (now.Box is { } around && Near(Box.Centre, around.Centre) && Near(Box.Size, around.Size))) &&
+               (Elements ?? []).All(e => (now.Elements ?? []).Any(n => n.Type == e.Type && Near(n.Place, e.Place) && Near(n.Size, e.Size) && Math.Abs(n.Measure - e.Measure) <= tolerance * (1 + Math.Sqrt(Math.Abs(e.Measure))))) &&
+               (Others is not { } others || (now.Others is { } today && others.More == today.More && others.Like.Sum(o => o.At.Count) == today.Like.Sum(o => o.At.Count)));
+    }
+
+    // <not-exported>
+    /// <summary>
+    /// What is to be remembered as the next edit is made, of a selection remembered as this and worked out since as <paramref name="now"/>
+    /// (C14, as proposed 24 December 2026). With nothing said of it, the same elements where they are now, with the part as it is, so
+    /// that each comparison is over one edit: over several, chance comes to fit a changed part as well as the truth does. What the maker
+    /// chose is as it was: how many, of which kinds, and the ways they faced and the frame and the line taken from them ran at first, so
+    /// small turns still add up. With something said, that, beside all as it was: it stands until it is answered, whatever is changed next.
+    /// </summary>
+    /// <param name="now">The selection since.</param>
+    /// <param name="said">What was said of it then; null where nothing was.</param>
+    public Expectation Followed(Expectation now, string? said)
+    {
+        if (Places is not null || Framed is not null || now.Places is not null || now.Framed is not null)
+        {
+            return this;
+        }
+
+        if (said is not null)
+        {
+            return Doubt is null ? this with { Doubt = $"{NotAnswered}{said}", _present = null } : this;
+        }
+
+        if (now.Count != Count || !now.Types.SequenceEqual(Types) || now.Shape is null || now.Mean is null || now.Part is not { } part)
+        {
+            return this;
+        }
+
+        System.Collections.Generic.IReadOnlyList<Element>? elements = null;
+        if (Elements is { } mine)
+        {
+            var present = now.PresentOrOwn();
+            if (now.Elements is not { } theirs || theirs.Count != present.Selected.Length || Weighed(now) is not { Verdict: null, Went: { } went })
+            {
+                return this;
+            }
+
+            var next = theirs.ToArray();
+            foreach (var (was, k) in mine.Select((e, i) => (e, Array.IndexOf(present.Selected, went.Best[i]))))
+            {
+                if (k < 0)
+                {
+                    return this;
+                }
+
+                // Where on it the ways it faced were measured, turned as they are.
+                var there = was.Middle is { } middle ? was with { At = went.Forth([[.. was.At.Select((x, i) => x - middle[i])]])[0], Middle = [0, 0, 0] } : was;
+                var faced = Seamed(there, went.Forth(was.Facing), present.Element(present.Selected[k]));
+                next[k] = Facing(faced, next[k].Facing) is { } kept ? next[k] with { Facing = kept } : next[k];
+            }
+
+            elements = next;
+        }
+        else if (Box is not { } box || now.Box is not { } around || !Frames.Of(Shape, now.Shape, Mean, now.Mean).Any(f => (f with { Slack = [f.Tolerance, f.Tolerance, f.Tolerance] }).Holds(box, around)))
+        {
+            return this; // carried only about: measured from where it was, so that many of those add up
+        }
+
+        var followed = new Expectation(Count, Types)
+        {
+            Shape = now.Shape, Mean = now.Mean, Part = part.Kept, Elements = elements, Box = now.Box, Others = now.Others, FrameX = FrameX, FrameNormal = FrameNormal, Line = Line,
+        };
+        return followed.Equals(this) ? this : followed;
+
+        // The ways one faced at first, taken where its part went; null where they are those it faces now, to more than can be told.
+        static System.Collections.Generic.IReadOnlyList<double[]>? Facing(System.Collections.Generic.IReadOnlyList<double[]> first, System.Collections.Generic.IReadOnlyList<double[]> now) =>
+            first.All(f => now.Any(n => Distance(f, n) < 3e-4)) ? null
+            : [.. first.Select(f => Unit(f).Select(Round).ToArray()).OrderBy(f => f, Lexical.Instance)];
+    }
+
+    /// <summary>Of a selector put in from a copy whose original isn't there to say what its part has been through: if the part isn't as it
+    /// was when this was remembered, one comparison over all of that can't be trusted, so it is said.</summary>
+    public Expectation Pasted() => Doubt is not null || Places is not null || Framed is not null ? this : this with
+    {
+        Doubt = "It was pasted from a copy, and its part isn't now as it was when that was remembered. So it may select something else on it.",
+    };
+
+    /// <summary>Finds all that remembering this would take from the shape it is of.</summary>
+    public void Prepare() => _ = Places is null && Framed is null ? (Others, Part?.Kept.Marks.Count) : default;
+
+    /// <summary>How a doubt begins that was said after a change and isn't answered.</summary>
+    public const string NotAnswered = "Said after an earlier change, and not answered yet: ";
+
+    // </not-exported>
     // Where the part looks to have been turned since, that, as why another of its edges or faces is where the one chosen was.
     private string Since(Expectation now) =>
         now.Count == Count && now.Types.SequenceEqual(Types) && Elements is not null && Compared(now) is { Turned: { } turned } ? $" Its part looks to have been {turned} since." : "";
@@ -1098,27 +1213,72 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// no frame explains it, it differs; if those that do name the same elements, it is the same exactly when those are what is
     /// selected; if they name different elements, which was meant can't be told, and that is said.
     /// </summary>
-    private Verdict? Compared(Expectation now)
+    private Verdict? Compared(Expectation now) => Weighed(now).Verdict;
+
+    // What a comparison came to: the verdict, and where there is nothing to say, which element each remembered one went to and how it was turned.
+    private sealed record Comparison(Verdict? Verdict, (int[] Best, Func<System.Collections.Generic.IReadOnlyList<double[]>, System.Collections.Generic.IReadOnlyList<double[]>> Forth)? Went);
+
+    private Comparison Weighed(Expectation now)
     {
         var present = now.PresentOrOwn();
         return present.Cached(this, () =>
         {
-            var readings = Readings(now, present);
+            var readings = Readings(now, present, out var doubtful);
+            if (OnlyLess(now, readings) is { } same)
+            {
+                return new(null, (same, facing => facing));
+            }
+
+            var verdict = Verdict.Of(this, readings, out var by) ?? (doubtful.Count > 0 ? Verdict.Of(this, doubtful, out _) : null);
             // Of more look-alikes than are held, one that isn't held may be what is selected now: only where there are as many as there
             // were, or everything selected is just where it was, does nothing say so.
-            return Verdict.Of(this, readings) ??
-                   (Others is { More: > 0 } then && LikeThese(then) != (now.Others is { } others ? LikeThese(others) : 0) && !Verdict.JustThere(this, readings[0])
+            verdict ??= (Others is { More: > 0 } then && LikeThese(then) != (now.Others is { } others ? LikeThese(others) : 0) && !Verdict.JustThere(this, readings[0])
                        ? new Verdict([$"what may not be what was chosen: there were {LikeThese(then) + Count} like it and are now {(now.Others is { } many ? LikeThese(many) : 0) + Count}, too many to tell which is which"], []) : null);
+            return new(verdict, verdict is null && by is { } way ? ([.. way.Is.Matches.Select(m => m.Best)], facing => [.. way.Is.Frame.Turn(facing).Select(way.In.Seen.Forth)]) : null);
         });
 
         static int LikeThese(Unchosen others) => others.Like.Sum(o => o.At.Count) + others.More;
     }
 
+    // Whether nothing was done but to take things away, and what was chosen is just as it was: one of several bodies gone, whose going moves
+    // the ends and the middle of the box, by which one body lies where another did. Which each is now; null where that isn't so.
+    private int[]? OnlyLess(Expectation now, System.Collections.Generic.IReadOnlyList<Reading> readings)
+    {
+        if (readings.Any(r => r.Turned is not null) || Shape is null || now.Shape is not { } box || Others is not { More: 0 } others || Part is not { } was || now._present?.Value is not { Part: { } part } present ||
+            Equals(Shape, box))
+        {
+            return null;
+        }
+
+        var tolerance = Tolerance(Shape, box);
+        if (was.Marks.Count >= PartPlaces.Most || !part.IsOf(was, tolerance))
+        {
+            return null;
+        }
+
+        var went = new int[Elements!.Count];
+        for (var i = 0; i < went.Length; i++)
+        {
+            var e = Elements[i];
+            var at = Array.FindIndex(present.Selected, j => present.Element(j) is var n && n.Type == e.Type && Distance(n.Place, e.Place) <= tolerance && Distance(n.Size, e.Size) <= tolerance &&
+                                                            Math.Abs(n.Measure - e.Measure) <= tolerance * (1 + Math.Sqrt(Math.Abs(e.Measure))) && Alike(e, e.Facing, n));
+            if (at < 0)
+            {
+                return null;
+            }
+
+            went[i] = present.Selected[at];
+        }
+
+        return went.Distinct().Count() == went.Length ? went : null;
+    }
+
     // The shape as it is, seen as one turn or none leaves it, with the frames it is then compared in.
     private sealed record Reading(Seen Seen, System.Collections.Generic.IReadOnlyList<Frame> Frames, string? Turned);
 
-    private System.Collections.Generic.IReadOnlyList<Reading> Readings(Expectation now, Present present)
+    private System.Collections.Generic.IReadOnlyList<Reading> Readings(Expectation now, Present present, out System.Collections.Generic.IReadOnlyList<Reading> doubtful)
     {
+        doubtful = [];
         var box = now.Shape ?? present.Shape;
         if (Shape is null || Part is not { Marks.Count: > 0 } was || present.Part is not { All.Count: > 0 } part || part.From(was, Size(Shape), Size(box)) is not { Best: { } best } laid)
         {
@@ -1130,26 +1290,44 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         bool Whole(PartPlaces.Fit fit, Extent size) => Distance(size.Size, Shape.Size) <= Tolerance(Shape, box) &&
             was.Marks.Any(m => m.Outline) && was.Marks.Select((m, i) => !m.Outline || fit.Found[i].Place == 3).All(x => x);
         best = laid.AsUnturned ?? best;
+        // A turn that puts back only a few of the places there still are the like of may be chance: a part made larger, whose holes come to
+        // lie where others would have. Then nothing is known of how it lies but its box and its corners' mean, and the turn may only
+        // speak, never silence; nor that, where the part stretched as its box was puts more of them back.
+        int Back(PartPlaces.Fit fit) => fit.Found.Count(f => f.Place == 3);
+        var known = laid.Turns.Where(t => Back(t.Fit) is var back && (back == t.Fit.Found.Length || (back >= 3 && 2 * back >= t.Fit.Found.Count(f => f.Place > 0)))).ToList();
+        if (laid.Turns.Count > 0 && known.Count == 0 && laid.AsUnturned is null)
+        {
+            var stretched = part.Stretched(was, Shape.Centre, Shape.Size, box.Centre, box.Size, 10 * Tolerance(Shape, box));
+            var likely = laid.Turns.Where(t => Back(t.Fit) >= stretched).ToList();
+            doubtful = likely.Count > 0 ? Turned(likely) : [];
+            return [new(new Seen(present, null), Frames.Of(Shape, box, Mean, now.Mean ?? present.Mean), null)];
+        }
+
         if (laid.Turns.Count == 0 || laid.AsUnturned is not null)
         {
             return [new(new Seen(present, null), Distance(best.By, [0, 0, 0]) > Tolerance(Shape, box) && Whole(best, box)
                 ? [Frames.Moved(best.By, Tolerance(Shape, box))] : Frames.Of(Shape, box), null)];
         }
 
-        var readings = new System.Collections.Generic.List<Reading>();
-        foreach (var (fit, mirrored, angle) in laid.Turns)
-        {
-            var seen = new Seen(present, fit.Turn);
-            var by = seen.Back(fit.By);
-            // The box as it would be, unturned: the same box where the turn is by quarters; else the one round the places themselves,
-            // where that is what the shape's box was before.
-            var unturned = seen.Quarters ? seen.Back(box)
-                : Reach(was.Marks) is { } then && Distance(then.Size, Shape.Size) <= 10 * Tolerance(Shape, box) ? Reach([.. part.All.Select(m => m with { At = seen.Back(m.At), Look = seen.Back(m.Look) })]) : null;
-            readings.Add(new(seen, unturned is null || Whole(fit, unturned) ? [Frames.Moved(by, Tolerance(Shape, box))] : Frames.Of(Shape, unturned, by: by),
-                mirrored ? "mirrored" : PartPlaces.TurnWords(fit.Turn, angle).TrimEnd(',')));
-        }
+        return Turned(known);
 
-        return readings;
+        System.Collections.Generic.List<Reading> Turned(System.Collections.Generic.IReadOnlyList<(PartPlaces.Fit Fit, bool Mirrored, double Angle)> turns)
+        {
+            var readings = new System.Collections.Generic.List<Reading>();
+            foreach (var (fit, mirrored, angle) in turns)
+            {
+                var seen = new Seen(present, fit.Turn);
+                var by = seen.Back(fit.By);
+                // The box as it would be, unturned: the same box where the turn is by quarters; else the one round the places themselves,
+                // where that is what the shape's box was before.
+                var unturned = seen.Quarters ? seen.Back(box)
+                    : Reach(was.Marks) is { } then && Distance(then.Size, Shape.Size) <= 10 * Tolerance(Shape, box) ? Reach([.. part.All.Select(m => m with { At = seen.Back(m.At), Look = seen.Back(m.Look) })]) : null;
+                readings.Add(new(seen, unturned is null || Whole(fit, unturned) ? [Frames.Moved(by, Tolerance(Shape, box))] : Frames.Of(Shape, unturned, by: by),
+                    mirrored ? "mirrored" : PartPlaces.TurnWords(fit.Turn, angle).TrimEnd(',')));
+            }
+
+            return readings;
+        }
 
         static double Size(Extent of) => Distance(of.Size, [0, 0, 0]);
     }
@@ -1207,22 +1385,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             return false;
         }
 
-        if (now.Axis is { } axis && was.Middle is not null)
-        {
-            double[] Arm(Element e)
-            {
-                double[] out_ = [.. e.At.Select((x, i) => x - e.Place[i])];
-                return Unit([.. out_.Select((x, i) => x - Dot(out_, axis) * axis[i])]);
-            }
-
-            var (from, to) = (Arm(was), Arm(now));
-            var (cos1, sin1) = (Dot(from, to), Dot(axis, Cross(from, to)));
-            if (cos1 * cos1 + sin1 * sin1 > 0.99)
-            {
-                a = [.. a.Select(n => Cross(axis, n) is var across ? Enumerable.Range(0, 3).Select(i => n[i] * cos1 + across[i] * sin1 + axis[i] * Dot(axis, n) * (1 - cos1)).ToArray() : n)];
-            }
-        }
-
+        a = Seamed(was, a, now);
         var cos = Math.Cos(FacingAllowed * Math.PI / 180);
         var used = new bool[b.Count];
         foreach (var n in a)
@@ -1238,6 +1401,28 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         }
 
         return true;
+    }
+
+    // The ways one element faced, taken round to where the point remembered on another is that goes all the way round: its seam.
+    private static System.Collections.Generic.IReadOnlyList<double[]> Seamed(Element was, System.Collections.Generic.IReadOnlyList<double[]> a, Element now)
+    {
+        if (now.Axis is { } axis && was.Middle is not null)
+        {
+            double[] Arm(Element e)
+            {
+                double[] out_ = [.. e.At.Select((x, i) => x - e.Place[i])];
+                return Unit([.. out_.Select((x, i) => x - Dot(out_, axis) * axis[i])]);
+            }
+
+            var (from, to) = (Arm(was), Arm(now));
+            var (cos1, sin1) = (Dot(from, to), Dot(axis, Cross(from, to)));
+            if (cos1 * cos1 + sin1 * sin1 > 0.99)
+            {
+                return [.. a.Select(n => Cross(axis, n) is var across ? Enumerable.Range(0, 3).Select(i => n[i] * cos1 + across[i] * sin1 + axis[i] * Dot(axis, n) * (1 - cos1)).ToArray() : n)];
+            }
+        }
+
+        return a;
     }
 
     private static string Describe(System.Collections.Generic.IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);
@@ -1274,7 +1459,11 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         return parts.Count == 0 ? "" : ": " + string.Join("; ", parts);
     }
 
-    internal static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
+    internal static double Distance(double[] a, double[] b)
+    {
+        var (x, y, z) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        return Math.Sqrt(x * x + y * y + z * z);
+    }
 
     internal static string Point(double[] p, string separator = ", ") =>
         (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => /*<*/Values.InWords.Figure(x, /*>*/(Math.Round(x, 2) is var r && r == 0 ? 0 : r).ToString(System.Globalization.CultureInfo.InvariantCulture)/*<*/, 2)/*>*/)) +
@@ -1285,7 +1474,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         // <not-exported>
         Equals(Framed, other.Framed) &&
         // </not-exported>
-        (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) &&
+        Doubt == other.Doubt && (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
         (Line ?? []).SequenceEqual(other.Line ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []) &&
@@ -1623,7 +1812,33 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     }
 
     // Elements of one type, by their places among the shape's, each with the point remembered on it.
-    private sealed record Typed(int[] Index, double[][] Points);
+    private sealed record Typed(int[] Index, double[][] Points)
+    {
+        // The points along X, as every frame asks of every other like those chosen whether one is there.
+        private readonly Lazy<double[][]> _along = new(() => [.. Points.OrderBy(p => p[0])]);
+
+        /// <summary>Whether one of the points is within so much of a place.</summary>
+        public bool Has(double[] place, double near)
+        {
+            var points = _along.Value;
+            var (low, high) = (0, points.Length);
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                (low, high) = points[middle][0] < place[0] - near ? (middle + 1, high) : (low, middle);
+            }
+
+            for (; low < points.Length && points[low][0] <= place[0] + near; low++)
+            {
+                if (Distance(points[low], place) <= near)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     // Directions in order: by x, then y, then z, so an edge's facings read the same however its faces were found.
     private sealed class Lexical : System.Collections.Generic.IComparer<double[]>
@@ -1677,27 +1892,27 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
         public Shape? ShapeOf(int j) => j < Count ? _measures!.ShapeOf(j) : null;
 
-        private (Expectation Then, Verdict? Verdict)? _last;
+        private (Expectation Then, Comparison Is)? _last;
         private readonly System.Threading.Lock _gate = new();
 
         // A selection is compared twice over (its warning, then its marks): worked out once.
-        public Verdict? Cached(Expectation then, Func<Verdict?> work)
+        public Comparison Cached(Expectation then, Func<Comparison> work)
         {
             lock (_gate)
             {
                 if (_last is { } last && ReferenceEquals(last.Then, then))
                 {
-                    return last.Verdict;
+                    return last.Is;
                 }
             }
 
-            var verdict = work();
+            var found = work();
             lock (_gate)
             {
-                _last = (then, verdict);
+                _last = (then, found);
             }
 
-            return verdict;
+            return found;
         }
 
         public static Present Of(System.Collections.Generic.IReadOnlyList<Shape> selected, Measures measures)
@@ -1744,6 +1959,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         public bool Quarters { get; }
 
         public int[] Selected => _now.Selected;
+
+        /// <summary>A way as the part was before it was turned, turned as it was.</summary>
+        public double[] Forth(double[] way) => _back is null ? way : PartPlaces.Applied(PartPlaces.Undone(_back), way);
 
         public double[] Back(double[] p) => _back is null ? p : PartPlaces.Applied(_back, p);
 
@@ -1806,8 +2024,12 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         public static bool JustThere(Expectation then, Reading reading) =>
             Outcome.In(reading.Frames[0], then.Elements!, [], reading.Seen, [.. reading.Seen.Selected], reading.Frames[0].Tolerance) is { } outcome && outcome.Matches.All(m => m.Exact);
 
-        public static Verdict? Of(Expectation then, System.Collections.Generic.IReadOnlyList<Reading> readings)
+        /// <param name="then">What was remembered.</param>
+        /// <param name="readings">The shape as it is, each way it may be seen.</param>
+        /// <param name="by">The reading that explains the change, where there is but one answer.</param>
+        public static Verdict? Of(Expectation then, System.Collections.Generic.IReadOnlyList<Reading> readings, out (Outcome Is, Reading In)? by)
         {
+            by = null;
             var remembered = then.Elements!;
             var others = (then.Others?.Like ?? []).SelectMany(l => l.At.Select(p => (l.Of, At: p))).ToArray();
             var selected = readings[0].Seen.Selected.ToHashSet();
@@ -1844,6 +2066,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             var names = explaining[0].Is.Names;
             if (explaining.All(o => o.Is.Names.SetEquals(names)))
             {
+                by = explaining[0];
                 // One reading: the same if it names exactly the selection; else what is selected in place of what.
                 return !names.SetEquals(selected) ? explaining[0].Is.Said(remembered, explaining[0].In.Seen) with { Turned = explaining[0].In.Turned }
                     : Already(remembered, others, readings, explaining, selected, tolerance);
@@ -1885,10 +2108,10 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             var most = explaining.Max(o => o.Is.Back(remembered, others, o.In.Seen, tolerance));
             foreach (var reading in readings)
             {
-                (string Type, double[] At)[] now = [.. selected.Select(j => (reading.Seen.Element(j).Type, reading.Seen.At(j)))];
+                (Element Is, double[] At)[] now = [.. selected.Select(j => (reading.Seen.Element(j), reading.Seen.At(j)))];
                 foreach (var frame in reading.Frames.Where(f => !explaining.Any(e => ReferenceEquals(e.Is.Frame, f))))
                 {
-                    if (others.Any(o => frame.Place(o.At) is var place && now.Any(n => n.Type == remembered[o.Of].Type && Distance(n.At, place) <= tolerance)) &&
+                    if (others.Any(o => frame.Place(o.At) is var place && now.Any(n => n.Is.Type == remembered[o.Of].Type && Distance(n.At, place) <= tolerance && !Chosen(frame, n.Is, n.At, o.At[3]))) &&
                         Outcome.In(frame with { Exact = false }, remembered, others, reading.Seen, selected, tolerance) is { Explains: false } outcome && outcome.Back(remembered, others, reading.Seen, tolerance) >= most)
                     {
                         return outcome.Said(remembered, reading.Seen) with { Turned = reading.Turned };
@@ -1897,6 +2120,11 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             }
 
             return null;
+
+            // Whether what lies there is one that was chosen, and not the other there with it: a step of a shaft made larger, and the thinner
+            // step that stands on it, whose circles have one middle.
+            bool Chosen(Frame frame, Element at, double[] place, double other) => remembered.Any(r => r.Type == at.Type && Distance(frame.Place(r.Place), place) <= tolerance &&
+                                                                                                     Math.Abs(at.Measure - r.Measure) < Math.Abs(at.Measure - other));
         }
     }
 
@@ -1911,7 +2139,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
         /// <summary>How many of the elements remembered, those that weren't chosen with them, are just where this frame puts them.</summary>
         public int Back(System.Collections.Generic.IReadOnlyList<Element> remembered, (int Of, double[] At)[] others, Seen now, double tolerance) =>
-            Matches.Count(m => m.Exact) + others.Count(o => Frame.Place(o.At) is var place && now.OfType(remembered[o.Of].Type).Points.Any(p => Distance(p, place) <= tolerance));
+            Matches.Count(m => m.Exact) + others.Count(o => now.OfType(remembered[o.Of].Type).Has(Frame.Place(o.At), tolerance));
 
         public static Outcome? In(Frame frame, System.Collections.Generic.IReadOnlyList<Element> remembered, (int Of, double[] At)[] others, Seen now, System.Collections.Generic.HashSet<int> selected, double tolerance)
         {
@@ -1957,7 +2185,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                 var plain = Distance(place, match.Place) <= tolerance
                     ? 2 * Math.Abs(best.Measure - was.Measure) + tolerance + 1e-6 * was.Measure < Math.Abs(best.Measure - other[3])
                     : 2 * mine + tolerance < theirs;
-                if (!plain && ((mine > tolerance && Swapped(best.Measure, was.Measure, other[3])) || Match.Of(frame with { Exact = false }, remembered[of] with { At = [.. other.Take(3)], Middle = null, Measure = other[3], Size = [double.NaN, double.NaN, double.NaN] },
+                if ((mine <= tolerance && Uncovered(frame, was, best, other, now, tolerance)) || !plain && ((mine > tolerance && Swapped(best.Measure, was.Measure, other[3])) || Match.Of(frame with { Exact = false }, remembered[of] with { At = [.. other.Take(3)], Middle = null, Measure = other[3], Size = [double.NaN, double.NaN, double.NaN] },
                                        remembered[of], now, [], tolerance).Best == match.Best))
                 {
                     return true;
@@ -1965,6 +2193,21 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             }
 
             return false;
+        }
+
+        // Whether what lies just where the one chosen did is another that was in line with it, of the very size that was, and is there no
+        // more: a counterbore filled in, and the rim of the hole it was round come up to where its own was.
+        private static bool Uncovered(Frame frame, Element was, Element best, double[] other, Seen now, double tolerance)
+        {
+            bool Same(double a, double b) => Math.Abs(a - b) <= tolerance * (1 + Math.Sqrt(Math.Abs(b)));
+            if (best.Axis is not { } axis || !Same(best.Measure, other[3]) || Same(best.Measure, was.Measure))
+            {
+                return false;
+            }
+
+            var place = frame.Place(other);
+            double[] from = [.. place.Select((x, i) => x - best.Place[i])];
+            return Distance(place, best.Place) > tolerance && Math.Sqrt(Dot(Cross(from, axis), Cross(from, axis))) <= tolerance && !now.OfType(was.Type).Has(place, tolerance);
         }
 
         // Whether what is there now is of nothing like the size of the one chosen, and of about that of one that wasn't: a sketch's outline,
@@ -2187,8 +2430,16 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// <param name="Tolerance">Within this of each other, in millimetres, two places are the same place.</param>
     private sealed record Frame(double[,] A, double[] O, bool Exact, double Tolerance)
     {
-        public double[] Place(double[] p) =>
-            [.. Enumerable.Range(0, 3).Select(i => A[i, 0] * p[0] + A[i, 1] * p[1] + A[i, 2] * p[2] + O[i])];
+        public double[] Place(double[] p)
+        {
+            var placed = new double[3];
+            for (var i = 0; i < 3; i++)
+            {
+                placed[i] = A[i, 0] * p[0] + A[i, 1] * p[1] + A[i, 2] * p[2] + O[i];
+            }
+
+            return placed;
+        }
 
         public double[] Size(double[] s) =>
             [.. Enumerable.Range(0, 3).Select(i => Math.Abs(A[i, 0]) * s[0] + Math.Abs(A[i, 1]) * s[1] + Math.Abs(A[i, 2]) * s[2])];

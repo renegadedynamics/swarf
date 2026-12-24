@@ -685,6 +685,13 @@ public sealed class ElementTests
         JsonEdit(json, e => e["others"] = System.Text.Json.Nodes.JsonNode.Parse("[{\"like\": 0, \"at\": [[1, 2, 3, -4]]}]"), "from 0");
         JsonEdit(json, e => e["more-others"] = 3, "more are only counted beyond those");
         JsonEdit(json, e => e["more-others"] = 0, "1 or more, or left out");
+        // What was said of it and isn't answered: kept as it was said, and never an empty one, which would say nothing of what it stands for.
+        var doubted = then with { Doubt = "One of the 4 lines moved." };
+        var held = GraphFile.Write(Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), doubted)));
+        Assert.Contains("\"doubt\": \"One of the 4 lines moved.\"", held);
+        Assert.Equal(doubted, Assert.IsType<Selector>(GraphFile.Read(held).Nodes[1].Arguments["select"]).Expect);
+        JsonEdit(json, e => e["doubt"] = " ", "its \"doubt\" is what was said of it and isn't answered yet, or isn't there");
+        JsonEdit(json, e => e["doubt"] = 3, "it is text, or a list of text and lengths");
         // A shape no selector is of, and no shapes at all.
         Refused(json.Replace("\"shapes\": [", "\"shapes\": [ {\"centre\": [0, 0, 0], \"size\": [1, 1, 1], \"mean\": [0, 0, 0], \"marks\": []},"), "shape 2: no selector is of it");
         Assert.Contains("there is no 1", Assert.Throws<GraphFileException>(() => GraphFile.Read(json[..json.IndexOf(",\n  \"shapes\"", StringComparison.Ordinal)] + "}")).Message);

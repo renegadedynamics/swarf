@@ -148,6 +148,11 @@ public static class CSharpExport
         }
 
         var parts = new List<string>();
+        if (e.Doubt is { } said)
+        {
+            parts.Add($"Doubt = {StringLiteral(InWords.Plain(said))}");
+        }
+
         if (e.Shape is { } shape)
         {
             parts.Add($"Shape = {X(shape)}");

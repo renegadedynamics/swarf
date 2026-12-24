@@ -269,10 +269,19 @@ public abstract class PartPlaces
         private readonly System.Lazy<(Mark[] Kept, Mark[] All)> _marks;
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Whole, Laid> _laid = [];
 
+        // The same with nothing but what is remembered, one for all its selectors.
+        private readonly System.Lazy<Whole>? _kept;
+
         /// <summary>The places remembered of a shape.</summary>
         public Whole(System.Collections.Generic.IReadOnlyList<Mark> marks) => _marks = new(([.. marks], [.. marks]));
 
-        private Whole(ModelShape shape) => _marks = new(() =>
+        private Whole(ModelShape shape)
+        {
+            _marks = new(() => Places(shape));
+            _kept = new(() => new Whole(Marks));
+        }
+
+        private static (Mark[] Kept, Mark[] All) Places(ModelShape shape)
         {
             var box = Boxes.Of(shape).Known;
             double[] size = box is { IsEmpty: false } b ? [b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z] : [0, 0, 0];
@@ -291,7 +300,26 @@ public abstract class PartPlaces
             }
 
             return (Chosen(all, Middle(all), Most), all);
+        }
+
+        /// <summary>These, with only those remembered: what a document keeps, whatever became of the shape.</summary>
+        public Whole Kept => _kept?.Value ?? this;
+
+        /// <summary>Whether another shape's places are just these.</summary>
+        internal bool Lies(Whole other, double near) => Marks.Count == other.Marks.Count && Marks.All(m => other.Marks.Any(n => Lies(n, m, near)));
+
+        /// <summary>Whether every place of this shape was one of those remembered of another.</summary>
+        internal bool IsOf(Whole then, double near) => All.All(m => then.Marks.Any(n => Lies(m, n, near)));
+
+        /// <summary>How many places remembered of another are places of this shape, made and looking as they were, once stretched from the box it had to this one's.</summary>
+        internal int Stretched(Whole then, double[] centre, double[] size, double[] centreNow, double[] sizeNow, double near) => then.Marks.Count(m =>
+        {
+            double[] at = [.. m.At.Select((x, i) => centreNow[i] + ((x - centre[i]) * (size[i] > near ? sizeNow[i] / size[i] : 1)))];
+            return All.Any(n => Lies(n with { Size = m.Size }, m with { At = at }, near));
         });
+
+        private static bool Lies(Mark a, Mark b, double near) => a.Kind == b.Kind && Length(Minus(a.At, b.At)) <= near && System.Math.Abs(a.Size - b.Size) <= near &&
+                                                                 Length(Minus(a.Look, b.Look)) < 1e-3 && Length(Minus(a.Made, b.Made)) < 1e-3;
 
         /// <summary>A place as one is kept here: which way a ring runs is what its axis and where it starts give, worked out alike of a shape and of what
         /// was remembered of it.</summary>

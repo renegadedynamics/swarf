@@ -769,7 +769,7 @@ public static partial class GraphFile
         }
     }
 
-    // What was said of a frame and isn't answered: text, or where a length is in it, its words and its lengths in turn (Doubted).
+    // What was said of a frame or a selection and isn't answered: text, or where a length is in it, its words and its lengths in turn (Doubted).
     private static void WriteDoubt(Sink w, string doubt)
     {
         var pieces = InWords.Pieces(doubt);
@@ -796,6 +796,12 @@ public static partial class GraphFile
         }
 
         w.WriteEndArray();
+        // What was said of the selection and isn't answered yet, where something was.
+        if (expect.Doubt is { } said)
+        {
+            WriteDoubt(w, said);
+        }
+
         // The shape (its box, and the mean of its vertices, which tells which quarter turn a turned part made), and
         // either each element or (beyond the most kept one by one) the box round them all (D6): each on a line of its
         // own, so 256 elements cost 256 lines.
@@ -2010,11 +2016,11 @@ public static partial class GraphFile
     {
         if (aCase)
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "as-made");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt", "as-made");
         }
         else
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt");
         }
 
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
@@ -2028,7 +2034,7 @@ public static partial class GraphFile
         // and never neither (D6).
         if (e.TryGetProperty("places", out _))
         {
-            if (new[] { "elements", "box", "frame", "line", "others", "more-others" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
+            if (new[] { "elements", "box", "frame", "line", "others", "more-others", "doubt" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
             {
                 throw new GraphFileException($"{where}: it holds \"places\" and \"{also}\" both: places are what a node's own rule took, the rest what a selector selected.");
             }
@@ -2089,6 +2095,7 @@ public static partial class GraphFile
             Elements = hasElements ? Elements(e, where) : null,
             Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
             Line = e.TryGetProperty("line", out _) ? Three(e, "line", where) : null,
+            Doubt = e.TryGetProperty("doubt", out var doubt) ? Doubted(doubt, $"{where}, its \"doubt\"") : null,
         };
         if (!e.TryGetProperty("frame", out var frame))
         {
@@ -2133,7 +2140,7 @@ public static partial class GraphFile
         }) with { Count = Int(e, "count", where) };
     }
 
-    // What was said of a frame and isn't answered: text, or where a length is in it, a list of its words and its lengths, each as it
+    // What was said of a frame or a selection and isn't answered: text, or where a length is in it, a list of its words and its lengths, each as it
     // reads in millimetres (figure) and as it is (mm), so it is said in the unit the document has when it is shown.
     private static string Doubted(JsonElement e, string where)
     {
