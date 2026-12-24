@@ -96,15 +96,17 @@ public sealed class TravelFileTests
     // the part's marks and the look-alikes left out are too, and beside it the code carries PartPlaces, which finds how the part
     // moved, and each remembered shape once (ShapeN). Every file moved with draft 41, and those with selectors (bracket,
     // sketched-link, spacer) with what they now hold: "shapes", "others", "middle". What each builds is as it was.
+    // The same five codes moved once more that day (C14's change after the review): the comparison itself asks more of a turn and can
+    // hold what was said and not answered (Doubt), which none of these has. The files' figures held. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("B7506A0D170BB86F", "4D2C2A723371B416"),
+        ["bracket"] = ("B7506A0D170BB86F", "8A9DE3540E54AB42"),
         ["constrained-link"] = ("349CDE5F37A861C8", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "706BD431CCDA825C"),
-        ["flange, the bolt holes suppressed"] = ("", "AE4CC7890A176966"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "B562EDD33FDB62B5"),
+        ["flange, the bolt holes suppressed"] = ("", "84F2242DFBDA8A91"),
         ["hole-plate"] = ("928EB280015DE444", "231D1946602EFC74"),
-        ["sketched-link"] = ("FEAC927F2285AFC1", "BC434B2DB3C875DA"),
-        ["spacer"] = ("F2275F26EA8F8B22", "BD9AB6BAA67F0B28"),
+        ["sketched-link"] = ("FEAC927F2285AFC1", "1B4DD58B6043688B"),
+        ["spacer"] = ("F2275F26EA8F8B22", "CC514717EF68731A"),
     };
 
     [Fact]
@@ -266,11 +268,12 @@ public sealed class TravelFileTests
     // code in Kerf 0.11.0's names, Kerf's results kept. Text only. Bracket, sketched-link and spacer moved again on 14
     // December 2026: the code tells Kerf's argument errors by their types' names (trimmed builds, IL2075). Text only. All but
     // constrained-link moved on 22 December 2026 with Refused.RanOutOfTime (above). Text only. Bracket, sketched-link and
-    // spacer moved on 24 December 2026: PartPlaces and the remembered shapes stand beside the Expectation class (above).
+    // spacer moved on 24 December 2026: PartPlaces and the remembered shapes stand beside the Expectation class (above), and again
+    // with PartPlaces' own part of that day's second change. Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "8B6313ACD9D3A62C", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "231D1946602EFC74",
-        ["sketched-link"] = "D610A114A6640ACB", ["spacer"] = "5C83E170E6DCE77B",
+        ["bracket"] = "604931663406030E", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "231D1946602EFC74",
+        ["sketched-link"] = "1D6D724E2440B5C7", ["spacer"] = "06080B0D24BE1C25",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it
