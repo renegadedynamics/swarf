@@ -2184,18 +2184,18 @@ public static class CSharpExport
             var meant = on.Select(i => Argument(placer, placer.Parameter("overlaps")!, block[i].Arguments, context, block, i, where).Expression).ToList();
             if (on.Count > 1 || meant.Any(m => m != "\"\""))
             {
-                var meshes = on.Any(i => Argument(placer, placer.Parameter("shape")!, block[i].Arguments, context, block, i, where).Shape.Kind == ValueKind.Mesh);
+                var meshes = on.Any(i => MayHaveMesh(Argument(placer, placer.Parameter("shape")!, block[i].Arguments, context, block, i, where).Shape.Kind, block[i].Id));
                 var off = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !on.Contains(i)).Select(i => StringLiteral(AssemblyShapes.Called(block, i)));
                 s.Append(indent).Append(meshes ? "Clashes.CheckWithMeshes(" : "Clashes.Check(").Append(id).Append(", [")
-                 .Append(string.Join(", ", on.Select((i, k) => $"new({StringLiteral(AssemblyShapes.Called(block, i))}, {(block[i].Name is null ? "false" : "true")}, {meant[k]})"))).Append(']')
-                 .Append(string.Concat(off.Select(o => $", {o}"))).AppendLine(");");
+                 .Append(string.Join(", ", on.Select((i, k) => $"new({StringLiteral(AssemblyShapes.Called(block, i))}, {(block[i].Name is null ? "false" : "true")}, {meant[k]}){Unnamed(block[i])}"))).Append(']')
+                 .Append(string.Concat(off.Concat(OffWithin()).Select(o => $", {o}"))).AppendLine(");");
             }
 
             // What a bill of it counts, where the program has one.
             if (_billed ??= _graph.EveryNode().Any(n => n.Operation == BuiltIn.BillId))
             {
                 var shapes = on.Select(i => Argument(placer, placer.Parameter("shape")!, block[i].Arguments, context, block, i, where)).ToList();
-                var meshes = shapes.Any(p => p.Shape.Kind == ValueKind.Mesh);
+                var meshes = shapes.Select((p, k) => MayHaveMesh(p.Shape.Kind, block[on[k]].Id)).Any(m => m);
                 var off = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !on.Contains(i)).Select(i => StringLiteral(AssemblyShapes.Called(block, i)));
                 s.Append(indent).Append(meshes ? "Bills.KeepWithMeshes(" : "Bills.Keep(").Append(id).Append(", [").Append(string.Join(", ", on.Select((i, k) =>
                 {
@@ -2204,9 +2204,17 @@ public static class CSharpExport
                     var custom = (block[i].Arguments.GetValueOrDefault("custom") as Graphs.Literal)?.Value is TextValue { Text: var text } ? text.Trim().ToLowerInvariant() : "#4a90d9";
                     var kind = shown?.Parts.FirstOrDefault(p => p.Node == block[i].Id)?.Kind ?? kinds.FindIndex(n => PlacesTheSame(n, block[i]));
                     var drawn = shapes[k].Shape.Kind == ValueKind.Mesh ? $"new Assembly((Shape)({shapes[k].Expression}).Face)" : shapes[k].Expression;
-                    return $"new({StringLiteral(called)}, {(AssemblyShapes.Of(_graph, block[i]).Name is { } name ? StringLiteral(name) : "null")}, {kind}, \"{(own ? custom : colour)}\", {drawn})";
-                }))).Append(']').Append(string.Concat(off.Select(o => $", {o}"))).AppendLine(");");
+                    return $"new({StringLiteral(called)}, {(AssemblyShapes.Of(_graph, block[i]).Name is { } name ? StringLiteral(name) : "null")}, {kind}, \"{(own ? custom : colour)}\", {drawn}){Inside(block[i])}";
+                }))).Append(']').Append(string.Concat(off.Concat(OffWithin()).Select(o => $", {o}"))).AppendLine(");");
             }
+
+            // What the assemblies in it bring, as its result has it: which shapes they are among all, their colours, those with no name, and what is off in them.
+            IEnumerable<AssemblyLeaf> Leaves(Node part) => shown?.Every.Where(l => l.Top == part.Id && l.Way.Count > 1) ?? [];
+            string Inside(Node part) => Leaves(part).Select(l => $"({l.Part.Kind}, \"{l.Part.Colour}\")").ToList() is { Count: > 0 } all ? $" {{ Inside = [{string.Join(", ", all)}] }}" : "";
+            string Unnamed(Node part) => part.Name is not null && Leaves(part).Select(l => l.Bare).OfType<string>().Distinct().Select(StringLiteral).ToList() is { Count: > 0 } all ? $" {{ Unnamed = [{string.Join(", ", all)}] }}" : "";
+            IEnumerable<string> OffWithin() => shown?.LeftOut.Where(n => n.Contains('.', StringComparison.Ordinal)).Select(StringLiteral) ?? [];
+            // One worked out as the program runs may be a mesh, or have one in it.
+            bool MayHaveMesh(ValueKind kind, NodeId part) => kind == ValueKind.Mesh || kind is not ValueKind.Part && (shown is null || shown.Every.Any(l => l.Top == part && l.Part.Placed.Shape is MeshValue));
         }
 
         // Whether any joint frame is on a part inside an assembly another part places (C36).

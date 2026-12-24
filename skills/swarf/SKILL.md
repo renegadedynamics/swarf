@@ -249,7 +249,7 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   names. `colour=custom` with `custom=#d94a4a` for a colour of its own; `grounded=true` on the one that stays still, the first unless said.
   Change the shapes, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a
   step added there must say its shape. The assembly warns of parts that overlap (`swarf.parts-overlap`): move one or cut room for it. Only where they are
-  meant to (a press fit, a plain rod for a thread) name the other part in one's `overlaps="base, lid"`, and tell the maker. `swarf fit-check FILE` says
+  meant to (a press fit, a plain rod for a thread) name the other part in one's `overlaps="base, lid"`, and tell the maker; a shape in an inner assembly is `left hinge.pin`, or `left hinge` for all of it. `swarf fit-check FILE` says
   how near the others come. `asm.bom assembly=@box` counts the parts, and `swarf export FILE csv --node bill --out bill.csv` writes them.
 - **Parts that move against each other** are held by joints. In the assembly's nodes block add an `asm.frame` on each of two parts, `pick` a hole's
   round face, a rim or a flat face of the part (`faces(@lid: …)`, by the part's name in the assembly), `points=out` for a flat

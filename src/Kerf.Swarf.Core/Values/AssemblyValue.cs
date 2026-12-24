@@ -192,6 +192,9 @@ public sealed record AssemblyPart(NodeId Node, string Name, PlacedValue Placed, 
     /// <summary>Its colour, <c>#rrggbb</c>: its own, or the view's for its kind, so parts of one shape have one colour. An inner assembly with none
     /// chosen has none: each part in it has its own.</summary>
     public string Colour => Placed.Colour ?? PartColours.Of(Math.Max(Kind, 0));
+
+    /// <summary>Whether <see cref="Name"/> is a name of its own; else it is only its place in the list, and is no way to it.</summary>
+    public bool IsNamed { get; init; } = true;
 }
 
 /// <summary>
@@ -209,6 +212,9 @@ public sealed record AssemblyLeaf(ISchematiqList<NodeId> Way, AssemblyPart Part,
 
     /// <summary>What it is called in the assembly it is straight in, however deep that is: "pin", of "left hinge.pin".</summary>
     public required string Own { get; init; }
+
+    /// <summary>The way to the first part on its way with no name of its own, as it is called ("left hinge.part 2"); null where each has one, so that its whole name leads to it.</summary>
+    public string? Bare { get; init; }
 
     /// <summary>The assembly's own part it is, or is in.</summary>
     public NodeId Top => Way[0];
@@ -287,7 +293,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
         {
             if (part.Placed is not { Placed: AssemblyValue moved, Inner: { } inner })
             {
-                leaves.Add(new AssemblyLeaf([part.Node], part with { Kind = KindOf(part.Placed.Shape) }, Placement.Identity) { Own = part.Name });
+                leaves.Add(new AssemblyLeaf([part.Node], part with { Kind = KindOf(part.Placed.Shape) }, Placement.Identity) { Own = part.Name, Bare = part.IsNamed ? null : part.Name });
                 continue;
             }
 
@@ -297,7 +303,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
                 {
                     Name = $"{part.Name}.{leaf.Part.Name}", Kind = KindOf(leaf.Part.Placed.Shape),
                     Placed = part.Placed.Colour is { } colour ? leaf.Part.Placed with { Colour = colour } : leaf.Part.Placed,
-                }, drawn.Part.Placed.Place) { Own = leaf.Own });
+                }, drawn.Part.Placed.Place) { Own = leaf.Own, Bare = !part.IsNamed ? part.Name : leaf.Bare is { } bare ? $"{part.Name}.{bare}" : null });
             }
         }
 
@@ -346,8 +352,8 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
     /// <summary>The parts it was made without, as they are suppressed or their shapes are, by name; an inner assembly's too, by the whole of it.</summary>
     public ISchematiqList<string> LeftOut { get; init; } = SchematiqList.Empty<string>();
 
-    /// <summary>The pairs of parts that overlap, and those it couldn't be told of, whether or not they are meant to (<see cref="Clashes"/>). Worked
-    /// out from the parts, so never part of what the value is.</summary>
+    /// <summary>The pairs of shapes that overlap, and those it couldn't be told of, whether or not they are meant to (<see cref="Clashes"/>), those of an
+    /// assembly in it among them. Worked out from the parts, so never part of what the value is.</summary>
     public IReadOnlyList<PartOverlap> Overlaps { get; init; } = [];
 
     /// <summary>What was found of parts in one place, in a line: "none", or "2 pairs overlap, 1 of them meant to".</summary>

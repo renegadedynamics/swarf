@@ -63,11 +63,25 @@ public static class Clashes
         public string? Much => Volume is not { } volume ? null : $"{(AtLeast ? "at least " : "")}{(About ? "about " : "")}{Amount(volume)}{(Confirmed ? "" : " (not confirmed)")}";
     }
 
-    /// <summary>Two parts that don't clear each other, by their places in the list of parts.</summary>
+    /// <summary>Two parts that don't clear each other, by their places in the list of shapes.</summary>
     public sealed record Pair(int A, int B, Shared Shared);
 
-    /// <summary>A part as the words name it: whether that is a name of its own, and what its Meant to overlap says.</summary>
-    public sealed record Named(string Name, bool Own, string Meant);
+    /// <summary>A shape as the words name it, by the whole way to it ("left hinge.pin"): whether that is names of their own all the way, and what the Meant to
+    /// overlap of the assembly's own part says, which it is or is in.</summary>
+    public sealed record Named(string Name, bool Own, string Meant)
+    {
+        /// <summary>For one in an assembly in this one, the part of this one that places that: "left hinge".</summary>
+        public string? In { get; init; }
+
+        /// <summary>The first on the way to it with no name of its own, as that is called; null where none is.</summary>
+        public string? Bare { get; init; } = Own ? null : Name;
+
+        /// <summary>For a program's part that places an assembly, those in that with no name of their own, by their whole ways.</summary>
+        public string[] Unnamed { get; init; } = [];
+
+        /// <summary>The assembly's own part it is, or is in: the one whose Meant to overlap is its.</summary>
+        public string Top => In ?? Name;
+    }
 
     /// <summary>What is said of the parts.</summary>
     public sealed record Finding(string Code, string Said, string Try)
@@ -193,31 +207,40 @@ public static class Clashes
             MeshMeeting.Meets.Apart or MeshMeeting.Meets.Touching => new Shared(Verdict.Clear),
             MeshMeeting.Meets.Open => new Shared(Verdict.Unknown, Why: Of() + " isn't closed (its mesh has holes) near the other, so what is inside it can't be told"),
             MeshMeeting.Meets.Stopped => new Shared(Verdict.Unknown, Why: "their meshes are too fine where they come near each other to compare"),
-            MeshMeeting.Meets.TooNear => new Shared(Verdict.Unknown, Why: "a curved face of " + Of() + /*<*/Values.InWords.Fixed(/*>*/" comes within 0.01 mm of "/*<*/)/*>*/ + (ReferenceEquals(met.Of, a) ? "{1}" : "{0}") + ", which is as near as its triangles follow it") { Near = true },
+            MeshMeeting.Meets.TooNear => new Shared(Verdict.Unknown, Why: "a curved face of " + Of() + " comes within " + Far(met.Within) + " mm of " + (ReferenceEquals(met.Of, a) ? "{1}" : "{0}") + ", which is as near as its triangles follow it") { Near = met.Within <= MeshMeeting.Close },
+            MeshMeeting.Meets.Unmeasured => new Shared(Verdict.Unknown, Why: "a face of " + Of() + " can't be turned into triangles that follow it closely enough to compare with a mesh"),
             MeshMeeting.Meets.Tangled => new Shared(Verdict.Unknown, Why: "pieces of the mesh in " + Of() + " overlap one another or are inside out where the other is, so what is inside it can't be told"),
             _ => new Shared(Verdict.Overlap, met.Volume, true, met.AtLeast) { About = met.About },
         };
+    }
+
+    /// <summary>How near a doubt is, for the words: a hundredth of a millimetre, or what the triangles are really true to where that is more, rounded up.</summary>
+    public static string Far(double within)
+    {
+        var mm = within <= MeshMeeting.Close ? 0.01 : Math.Ceiling(within * 100) / 100;
+        return /*<*/Values.InWords.Figure(mm, /*>*/mm.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 2, up: true)/*>*/;
     }
 
     /// <summary>A solid's triangles, to compare with a mesh's: at the tolerance Check fit and the print checks use, 0.01 mm.</summary>
     public static MeshMeeting.FitMesh Meshed(Shape solid)
     {
         var options = new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = Kerf.Geometry.Angle.FromDegrees(15), IsRelative = false, Parallel = true, MaxTriangles = 4_000_000 };
-        return Meshed(solid, Warned.Value(Kerf.Meshing.Mesher.Mesh(solid, options)), 0.01);
+        return Meshed(Warned.Value(Kerf.Meshing.Mesher.Mesh(solid, options)), 0.01);
     }
 
-    /// <summary>A solid's triangles as Kerf meshed it to a tolerance, with how far each may be from the solid: a flat face's are on it.</summary>
-    public static MeshMeeting.FitMesh Meshed(Shape solid, Kerf.Meshing.ShapeMesh mesh, double tolerance)
+    /// <summary>
+    /// A solid's triangles as Kerf meshed it to a tolerance, with how far each may be from the solid. That is measured here, face by face, and never taken to be
+    /// the tolerance asked for: Kerf's mesh of a face can be several times further off, and it doesn't always say so.
+    /// </summary>
+    public static MeshMeeting.FitMesh Meshed(Kerf.Meshing.ShapeMesh mesh, double tolerance)
     {
-        var (points, corners, off) = (mesh.NodePointIndices.ToArray(), new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<double>());
-        var faces = solid.Faces();
-        var alike = faces.Count == mesh.Faces.Count; // Kerf's mesh has the solid's faces in the solid's order
-        for (var f = 0; f < mesh.Faces.Count; f++)
+        // In double precision: a solid's own figures, which single precision would move by half a thousandth of a millimetre ten metres away.
+        var (points, places) = (mesh.NodePointIndices.ToArray(), mesh.ToPointArray());
+        var (corners, off) = (new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<double>());
+        foreach (var face in mesh.Faces)
         {
-            var face = mesh.Faces[f];
-            // A little over the tolerance, as the nodes are moved a little less than asked (Moved).
-            var by = alike && faces[f].GeometryKind == GeometryKind.Plane ? 0 : 1.1 * tolerance;
             var own = face.Triangles.ToArray();
+            var by = From(face, own, tolerance);
             for (var i = 0; i + 2 < own.Length; i += 3)
             {
                 var (p, q, r) = (points[face.FirstNode + own[i]], points[face.FirstNode + own[i + 1]], points[face.FirstNode + own[i + 2]]);
@@ -229,7 +252,130 @@ public static class Clashes
             }
         }
 
-        return MeshMeeting.FitMesh.Of([.. mesh.PointPositions.ToArray()], [.. corners], closed: true, [.. off]);
+        return MeshMeeting.FitMesh.Of([.. places.SelectMany(p => new[] { p.X, p.Y, p.Z })], [.. corners], closed: true, [.. off]);
+    }
+
+    // How far a face's triangles may lie from the face. Each corner, the middle of each side and the middle of each triangle is held against the place on the
+    // face's own surface with the same two parameters: at a corner how far off that is, elsewhere how far off the triangle's plane, as along it is only
+    // another place on the same face. The most found, and a quarter more, as the furthest place may be between those; and never less than a little over the
+    // tolerance, as the nodes are moved a little less than asked (Moved). Where it can't be measured, no distance is enough.
+    private static double From(Kerf.Meshing.FaceMesh face, int[] corners, double tolerance)
+    {
+        if (corners.Length == 0)
+        {
+            return 0;
+        }
+
+        var (at, nodes) = (face.ToSurfaceParameterArray(), face.ToNodeArray());
+        if (at.Length != nodes.Length || !face.Face.TryGetSurface(out var surface))
+        {
+            return double.PositiveInfinity;
+        }
+
+        // The most off a triangle's plane, and the most counting what is along it.
+        var (most, whole) = (0.0, 0.0);
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            whole = Math.Max(whole, (surface.Evaluate(at[i].X, at[i].Y) - nodes[i]).Magnitude);
+        }
+
+        most = whole;
+        if (face.Kind == Kerf.Geometry.SurfaceKind.Plane)
+        {
+            // Its corners alone can be off it, where an edge is only near it.
+            return most <= 1e-6 ? 0 : 1.25 * most;
+        }
+
+        for (var i = 0; i + 2 < corners.Length; i += 3)
+        {
+            if (i % 3072 == 0)
+            {
+                Kerf.Cancellation.Current.ThrowIfCancellationRequested();
+            }
+
+            var (a, b, c) = (nodes[corners[i]], nodes[corners[i + 1]], nodes[corners[i + 2]]);
+            var (p, q, r) = (at[corners[i]], at[corners[i + 1]], at[corners[i + 2]]);
+            var found = Middles(surface, (a, b, c), (p.X, p.Y), (q.X, q.Y), (r.X, r.Y), closer: false);
+            if (1.25 * found.Off > 1.1 * tolerance && found.Off > most)
+            {
+                // The worst so far, so looked at again. Every value of one parameter is one place at a ball's pole or a cone's tip, so its corner's may be any: the
+                // others' then. And round one the middle of two corners' parameters is well to the side of the middle between them, so the nearest place is looked for.
+                var tips = (Tip(surface, a, (p.X, p.Y), (q.X, q.Y), (r.X, r.Y)), Tip(surface, b, (q.X, q.Y), (p.X, p.Y), (r.X, r.Y)), Tip(surface, c, (r.X, r.Y), (p.X, p.Y), (q.X, q.Y)));
+                found = Middles(surface, (a, b, c), tips.Item1, tips.Item2, tips.Item3, closer: true);
+            }
+
+            (most, whole) = (Math.Max(most, found.Off), Math.Max(whole, found.Whole));
+        }
+
+        // Kerf's own figure for the face, where it found one that nothing here explains.
+        most = Math.Max(1.25 * most, face.Deflection > 1.25 * whole ? face.Deflection : 0);
+        return double.IsFinite(most) ? Math.Max(1.1 * tolerance, most) : double.PositiveInfinity;
+    }
+
+    // How far the face is off a triangle's plane at the middles of its sides and its own, and how far counting what is along it.
+    private static (double Off, double Whole) Middles(Kerf.Geometry.Surface surface, (Kerf.Geometry.Point3D A, Kerf.Geometry.Point3D B, Kerf.Geometry.Point3D C) at, (double U, double V) p, (double U, double V) q, (double U, double V) r, bool closer)
+    {
+        var (side, other) = (at.B - at.A, at.C - at.A);
+        var across = side.Cross(other);
+        var area = across.Magnitude;
+        var (off, whole) = (0.0, 0.0);
+        foreach (var (x, y, z) in new[] { (1 / 3.0, 1 / 3.0, 1 / 3.0), (0.5, 0.5, 0.0), (0.0, 0.5, 0.5), (0.5, 0.0, 0.5) })
+        {
+            var there = surface.Evaluate(x * p.U + y * q.U + z * r.U, x * p.V + y * q.V + z * r.V) - at.A;
+            var far = (there - side * y - other * z).Magnitude;
+            whole = Math.Max(whole, far);
+            // A sliver has no plane to speak of.
+            var by = area > 1e-9 ? Math.Min(far, Math.Abs(there.Dot(across)) / area) : far;
+            off = Math.Max(off, closer ? Math.Min(by, Nearest(surface, at.A + side * y + other * z, (x * p.U + y * q.U + z * r.U, x * p.V + y * q.V + z * r.V),
+                1e-3 * Math.Max(Math.Max(Math.Abs(p.U - q.U), Math.Abs(p.U - r.U)), 1e-3), 1e-3 * Math.Max(Math.Max(Math.Abs(p.V - q.V), Math.Abs(p.V - r.V)), 1e-3))) : by);
+        }
+
+        return (off, whole);
+    }
+
+    // How far a place is from the nearest on a face's surface, looked for from parameters near it by steps along the face, each kept only where it comes nearer:
+    // so never less than it is, wherever the looking stops.
+    private static double Nearest(Kerf.Geometry.Surface surface, Kerf.Geometry.Point3D place, (double U, double V) from, double du, double dv)
+    {
+        var (u, v) = from;
+        var here = surface.Evaluate(u, v);
+        var best = (here - place).Magnitude;
+        for (var (step, damp) = (0, 1e-9); step < 12 && best > 1e-6; step++)
+        {
+            var (along, up, back) = ((surface.Evaluate(u + du, v) - here) * (1 / du), (surface.Evaluate(u, v + dv) - here) * (1 / dv), place - here);
+            var (uu, uv, vv) = (along.Dot(along) * (1 + damp) + 1e-12, along.Dot(up), up.Dot(up) * (1 + damp) + 1e-12);
+            var (bu, bv, det) = (along.Dot(back), up.Dot(back), uu * vv - uv * uv);
+            var (nu, nv) = (u + (bu * vv - bv * uv) / det, v + (bv * uu - bu * uv) / det);
+            if (!double.IsFinite(nu) || !double.IsFinite(nv))
+            {
+                break;
+            }
+
+            var next = surface.Evaluate(nu, nv);
+            var far = (next - place).Magnitude;
+            if (far < best)
+            {
+                var gained = best - far;
+                (u, v, here, best, damp) = (nu, nv, next, far, damp / 10);
+                if (gained < 1e-7)
+                {
+                    break;
+                }
+            }
+            else
+            {
+                damp = Math.Max(1e-3, damp * 10);
+            }
+        }
+
+        return best;
+    }
+
+    // A corner's parameters, with one of them taken from the other two corners where that is the same place on the face.
+    private static (double U, double V) Tip(Kerf.Geometry.Surface surface, Kerf.Geometry.Point3D at, (double U, double V) own, (double U, double V) a, (double U, double V) b)
+    {
+        var (u, v) = ((a.U + b.U) / 2, (a.V + b.V) / 2);
+        return (surface.Evaluate(u, own.V) - at).Magnitude <= 1e-6 ? (u, own.V) : (surface.Evaluate(own.U, v) - at).Magnitude <= 1e-6 ? (own.U, v) : own;
     }
 
     /// <summary>
@@ -261,7 +407,8 @@ public static class Clashes
                 : "how much they share can't be measured, as a mesh here isn't closed or has pieces that overlap one another";
             said.Add(new Finding(Clash, $"{one} and {other} overlap: {much}. Two parts can't be in one place.",
                 $"Move one of them, or cut room for it in the other. If they are meant to (a press fit, or a plain rod standing in for a thread), " +
-                (Sole(parts, b) ? $"write {other} in {one}'s Meant to overlap." : Sole(parts, a) ? $"write {one} in {other}'s Meant to overlap." : $"give {other} a name no other part has, then write it in {one}'s Meant to overlap.")));
+                (Sole(parts, b) ? $"write {other} in {parts[a].Top}'s Meant to overlap." : Sole(parts, a) ? $"write {one} in {parts[b].Top}'s Meant to overlap."
+                    : $"give {parts[b].Bare ?? other} a name no other part has, then write {(parts[b].Bare is null || parts[b].Bare == other ? "it" : "the way to it")} in {parts[a].Top}'s Meant to overlap.")));
         }
 
         if (clashes.Count > Most)
@@ -286,18 +433,20 @@ public static class Clashes
             said.Add(new Finding(Unchecked, $"Whether {More(unknown.Count - Most)} overlap isn't known either: {Few(parts, unknown)}.", "Check fit says why for each pair."));
         }
 
-        for (var i = 0; i < parts.Count; i++)
+        var known = Known(parts, off);
+        foreach (var own in Tops(parts))
         {
-            var (name, own, written) = parts[i];
-            foreach (var other in NamesIn(written, [.. parts.Select(p => p.Name), .. off]))
+            var name = parts[own[0]].Top;
+            foreach (var other in NamesIn(parts[own[0]].Meant, known))
             {
-                var at = Find(parts, other);
-                var (words, attempt) = at >= 0 && Called(parts, other) is > 1 and var many ? ($"names {other}, and {many} parts here are called that, so which is meant can't be told", "Give each a name of its own (capitals alone don't tell two apart), and write the one that is meant.")
-                    : at == i ? ("names itself", "Name the other part there.")
-                    : at < 0 && off.Contains(other, StringComparer.OrdinalIgnoreCase) ? ("", "")
-                    : at < 0 ? ($"names \"{other}\", and no part here is called that", "Write the part's name as it is now, or take it out.")
-                    : !parts[at].Own ? ($"names {other}, which has no name of its own: \"{other}\" is only its place in the list", "Name that part, and write its name there.")
-                    : !met.ContainsKey((Math.Min(i, at), Math.Max(i, at))) ? ($"names {parts[at].Name}, but they don't overlap now", "Take it out, or put them back where they overlap.")
+                var (at, bare) = Find(parts, other);
+                var (words, attempt) = Called(parts, other) is > 1 and var many ? ($"names {other}, and {many} parts here are called that, so which is meant can't be told", "Give each a name of its own (capitals alone don't tell two apart), and write the one that is meant.")
+                    : at.Count > 0 && at.All(own.Contains) ? string.Equals(other, name, StringComparison.OrdinalIgnoreCase) ? ("names itself", "Name the other part there.")
+                        : ($"names {other}, which is in {name} itself", $"Say it in the assembly {name} places, on the part there that is meant to overlap.")
+                    : at.Count == 0 && off.Any(o => string.Equals(o, other, StringComparison.OrdinalIgnoreCase) || Within(o, other)) ? ("", "")
+                    : at.Count == 0 ? ($"names \"{other}\", and no part here is called that", "Write the part's name as it is now, or take it out.")
+                    : bare is not null ? ($"names {other}, {(bare.Length == other.Length ? "which has" : $"and {bare} has")} no name of its own: \"{bare[(bare.LastIndexOf('.') + 1)..]}\" is only its place in the list", "Name that part, and write its name there.")
+                    : !at.Any(b => own.Any(a => met.ContainsKey((Math.Min(a, b), Math.Max(a, b))))) ? ($"names {Whole(parts, at, other)}, but they don't overlap now", "Take it out, or put them back where they overlap.")
                     : ("", "");
                 if (words.Length > 0)
                 {
@@ -309,17 +458,19 @@ public static class Clashes
         return said;
     }
 
-    /// <summary>The pairs a Meant to overlap excuses, by either part's.</summary>
+    /// <summary>The pairs a Meant to overlap excuses, by either part's. One of a part that places an assembly is of every shape in it, and one that names such a part
+    /// is met by any in it; two in one assembly are that one's to excuse.</summary>
     public static System.Collections.Generic.HashSet<(int A, int B)> Meant(System.Collections.Generic.IReadOnlyList<Named> parts)
     {
         var meant = new System.Collections.Generic.HashSet<(int A, int B)>();
-        for (var i = 0; i < parts.Count; i++)
+        var known = Known(parts, []);
+        foreach (var own in Tops(parts))
         {
-            foreach (var other in NamesIn(parts[i].Meant, [.. parts.Select(p => p.Name)]))
+            foreach (var other in NamesIn(parts[own[0]].Meant, known))
             {
-                if (Find(parts, other) is var at && at >= 0 && at != i && Sole(parts, at))
+                if (Find(parts, other) is (var at, null) && Called(parts, other) <= 1)
                 {
-                    meant.Add((Math.Min(i, at), Math.Max(i, at)));
+                    meant.UnionWith(at.Where(b => !own.Contains(b)).SelectMany(b => own.Select(a => (Math.Min(a, b), Math.Max(a, b)))));
                 }
             }
         }
@@ -327,12 +478,61 @@ public static class Clashes
         return meant;
     }
 
-    // The part a name means: one with a name of its own before one that is only called that by its place.
-    private static int Find(System.Collections.Generic.IReadOnlyList<Named> parts, string name)
+    // The assembly's own parts, each as the shapes it is.
+    private static System.Collections.Generic.List<System.Collections.Generic.List<int>> Tops(System.Collections.Generic.IReadOnlyList<Named> parts)
+    {
+        var tops = new System.Collections.Generic.List<System.Collections.Generic.List<int>>();
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (i > 0 && parts[i].In is not null && parts[i].In == parts[i - 1].In)
+            {
+                tops[^1].Add(i);
+            }
+            else
+            {
+                tops.Add([i]);
+            }
+        }
+
+        return tops;
+    }
+
+    // Whether a name is of something in what another names: "left hinge.pin", of "left hinge".
+    private static bool Within(string name, string of) => name.Length > of.Length && name[of.Length] == '.' && name.StartsWith(of, StringComparison.OrdinalIgnoreCase);
+
+    // Every name that means something here: the shapes', and those of the assemblies they are in.
+    private static System.Collections.Generic.HashSet<string> Known(System.Collections.Generic.IReadOnlyList<Named> parts, System.Collections.Generic.IReadOnlyCollection<string> off)
+    {
+        var known = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in parts.Select(p => p.Name).Concat(off))
+        {
+            known.Add(name);
+            for (var dot = name.LastIndexOf('.'); dot > 0; dot = name.LastIndexOf('.', dot - 1))
+            {
+                known.Add(name[..dot]);
+            }
+        }
+
+        return known;
+    }
+
+    // The shapes a name means: the one of that name, one with a name of its own before one that is only called that by its place; or every one in the assembly
+    // of that name. And the first on the way with no name of its own, by which the name means nothing.
+    private static (System.Collections.Generic.IReadOnlyList<int> At, string? Bare) Find(System.Collections.Generic.IReadOnlyList<Named> parts, string name)
     {
         var called = Enumerable.Range(0, parts.Count).Where(i => string.Equals(parts[i].Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
-        return called.Where(i => parts[i].Own).Concat(called).FirstOrDefault(-1);
+        if (called.Count > 0)
+        {
+            var one = called.Where(i => parts[i].Own).Concat(called).First();
+            return ([one], parts[one].Bare);
+        }
+
+        var within = Enumerable.Range(0, parts.Count).Where(i => Within(parts[i].Name, name)).ToList();
+        return (within, within.Count > 0 && parts[within[0]].Bare is { } bare && bare.Length <= name.Length ? bare : null);
     }
+
+    // A name as the parts have it, whatever its capitals here.
+    private static string Whole(System.Collections.Generic.IReadOnlyList<Named> parts, System.Collections.Generic.IReadOnlyList<int> at, string name) => parts[at[0]].Name[..name.Length];
 
     // Whether a part has a name of its own that no other here has, so that name means it.
     private static bool Sole(System.Collections.Generic.IReadOnlyList<Named> parts, int at) => parts[at].Own && Called(parts, parts[at].Name) == 1;
@@ -342,13 +542,13 @@ public static class Clashes
 
     // The names written in a Meant to overlap, a comma, a semicolon or a line between them. A name may have a comma in it, so the longest run that
     // is a part's name is taken as one.
-    private static System.Collections.Generic.IReadOnlyList<string> NamesIn(string written, System.Collections.Generic.IReadOnlyList<string> known)
+    private static System.Collections.Generic.IReadOnlyList<string> NamesIn(string written, System.Collections.Generic.HashSet<string> known)
     {
         var names = new System.Collections.Generic.List<string>();
         var ends = Enumerable.Range(0, written.Length).Where(i => written[i] is ',' or ';' or '\n' or '\r').Append(written.Length).ToList();
         for (var (from, k) = (0, 0); k < ends.Count; k++)
         {
-            var last = Enumerable.Range(k, ends.Count - k).LastOrDefault(j => known.Contains(written[from..ends[j]].Trim(), StringComparer.OrdinalIgnoreCase), k);
+            var last = Enumerable.Range(k, ends.Count - k).LastOrDefault(j => known.Contains(written[from..ends[j]].Trim()), k);
             var name = written[from..ends[last]].Trim();
             if (name.Length > 0 && !names.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
@@ -374,28 +574,82 @@ public static class Clashes
 
     private static void Checked(Assembly assembly, Named[] parts, string[] off, Func<ModelShape, ModelShape, Shared> judge)
     {
-        var placed = assembly.Children.OfType<ModelShape>().ToList();
-        var (pairs, together) = (new System.Collections.Generic.List<Pair>(), new System.Collections.Generic.List<(int, int)>());
-        for (var a = 0; a < placed.Count; a++)
+        var (shapes, named, of) = (new System.Collections.Generic.List<ModelShape>(), new System.Collections.Generic.List<Named>(), new System.Collections.Generic.List<int>());
+        var children = assembly.Children.OfType<ModelShape>().ToList();
+        for (var i = 0; i < children.Count; i++)
         {
-            for (var b = a + 1; b < placed.Count; b++)
+            foreach (var (name, shape) in Every(children[i], parts[i].Name))
             {
-                if (InOnePlace(placed[a], placed[b], OneShape(placed[a].Shape, placed[b].Shape)))
+                shapes.Add(shape);
+                of.Add(i);
+                named.Add(name == parts[i].Name ? parts[i] : new Named(name, true, parts[i].Meant)
+                {
+                    In = parts[i].Name, Bare = parts[i].Own ? parts[i].Unnamed.FirstOrDefault(u => u == name || Within(name, u)) : parts[i].Name,
+                });
+            }
+        }
+
+        named = [.. named.Select(n => n with { Own = n.Bare is null })];
+        var (pairs, together) = (new System.Collections.Generic.List<Pair>(), new System.Collections.Generic.List<(int, int)>());
+        var whole = new System.Collections.Generic.HashSet<(int, int)>();
+        bool Same(int a, int b) => InOnePlace(shapes[a], shapes[b], OneShape(shapes[a].Shape, shapes[b].Shape));
+        // One assembly placed twice in one place is said whole, and each of its shapes is on its own copy.
+        for (var i = 0; i < children.Count; i++)
+        {
+            for (var k = i + 1; k < children.Count; k++)
+            {
+                var (first, second) = (of.IndexOf(i), of.IndexOf(k));
+                var count = of.Count(o => o == i);
+                if (first >= 0 && named[first].In is not null && second >= 0 && named[second].In is not null && count == of.Count(o => o == k) && Enumerable.Range(0, count).All(n => Same(first + n, second + n)))
+                {
+                    whole.Add((i, k));
+                    Warned.Add("swarf.parts-in-one-place", $"{parts[i].Name} and {parts[k].Name} are both the same shape in the same place, so they look like one part.");
+                }
+            }
+        }
+
+        for (var a = 0; a < shapes.Count; a++)
+        {
+            for (var b = a + 1; b < shapes.Count; b++)
+            {
+                if (of[a] == of[b])
+                {
+                    continue; // said by the assembly they are in, where it was made
+                }
+
+                if (Same(a, b))
                 {
                     together.Add((a, b));
-                    Warned.Add("swarf.parts-in-one-place", $"{parts[a].Name} and {parts[b].Name} are both the same shape in the same place, so they look like one part.");
+                    if (!whole.Contains((of[a], of[b])))
+                    {
+                        Warned.Add("swarf.parts-in-one-place", $"{named[a].Name} and {named[b].Name} are both the same shape in the same place, so they look like one part.");
+                    }
                 }
-                else if (judge(placed[a], placed[b]) is { Is: not Verdict.Clear } shared)
+                else if (!whole.Contains((of[a], of[b])) && judge(shapes[a], shapes[b]) is { Is: not Verdict.Clear } shared)
                 {
                     pairs.Add(new Pair(a, b, shared));
                 }
             }
         }
 
-        foreach (var found in Say(parts, pairs, together, off))
+        foreach (var found in Say(named, pairs, together, off))
         {
             Warned.Add(found.Code, found.Said);
         }
+    }
+
+    /// <summary>Every shape of what a part places, where it stands in the assembly, called by the whole way to it: the part itself, or each in the assembly it is.</summary>
+    public static System.Collections.Generic.IEnumerable<(string Name, ModelShape Shape)> Every(ModelShape part, string name)
+    {
+        // A mesh is an assembly to Kerf too, of its one face, and has no children.
+        if (part is not Assembly { Children.Count: > 0 } whole)
+        {
+            // An assembly with nothing in it is no shape.
+            return part is Assembly && part.Faces().Count == 0 ? [] : [(name, part)];
+        }
+
+        // A child is where it is in what holds it.
+        return whole.Children.OfType<ModelShape>().SelectMany(child => Every(whole.Placement.IsIdentity ? child : (ModelShape)(whole.Placement * child), $"{name}.{child.Label}"));
     }
 
     /// <summary>Whether two parts of one shape stand in one place, to a millionth of a millimetre, however each came to be there. A mesh is moved by its

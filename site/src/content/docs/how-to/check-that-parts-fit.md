@@ -70,7 +70,7 @@ it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
 - **"… weren't checked: the check stops after 100 exact intersections …":** a large model has more pairs that meet
   than the check will measure in one go. Pick faces on the parts that matter and check again.
 - **An imported mesh (STL, 3MF or glTF)** is checked on its triangles, and said so. A solid's curved faces are only
-  followed to 0.01 mm there, so a volume shared with one is "about" so much, and one that comes nearer to the mesh than that is said as
+  followed to 0.01 mm there, or less closely for a few that are harder to follow, which the message says; so a volume shared with one is "about" so much, and one that comes nearer to the mesh than that is said as
   not checked. **Mesh to solid** makes the mesh a solid, for exact figures. A mesh with holes in it has no inside, so
   whether another part lies within it is said as not checked too. A mesh in a List beside solids isn't checked yet (nor shown
   among them), and that is said: check the mesh's own node, or make it a solid in the List.

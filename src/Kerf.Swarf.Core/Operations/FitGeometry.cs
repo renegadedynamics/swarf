@@ -541,12 +541,25 @@ public static class MeshMeeting
 
         /// <summary>Pieces of <c>Of</c> overlap one another or are inside out, so what is inside it here can't be told.</summary>
         Tangled,
+
+        /// <summary><c>Of</c> is a solid with a face whose triangles are further from it than <see cref="Furthest"/>, or it isn't known how far.</summary>
+        Unmeasured,
     }
 
     /// <summary>How two bodies meet, and what was found. <c>Of</c> is the body the answer is about, where it is about one; <c>Volume</c>, what they share, null
     /// where it can't be measured; <c>About</c>, whether that is only as true as a solid's curved faces are meshed; <c>AtLeast</c>, whether there may be
     /// more, by a piece that isn't closed; <c>Gap</c>, whether how near they come was measured to the end.</summary>
-    public sealed record Met(Meets How, FitGeometry.Nearest? Found = null, FitMesh? Of = null, double? Volume = null, bool About = false, bool AtLeast = false, bool Gap = true);
+    public sealed record Met(Meets How, FitGeometry.Nearest? Found = null, FitMesh? Of = null, double? Volume = null, bool About = false, bool AtLeast = false, bool Gap = true)
+    {
+        /// <summary>How far the triangles of <c>Of</c> may be from it, where that is what leaves it in doubt.</summary>
+        public double Within => Of?.Off is { Length: > 0 } off ? off.Max() : 0;
+    }
+
+    /// <summary>How far a solid's triangles may be from it and still be as close as they are asked for, a hundredth of a millimetre, with what is allowed over that.</summary>
+    public const double Close = 0.0135;
+
+    /// <summary>How far they may be and be compared at all: moved further, a thin wall's two sides would pass through each other.</summary>
+    public const double Furthest = 0.25;
 
     /// <summary>The most triangle pairs measured for one pair of bodies.</summary>
     public const long MostWork = 20_000_000;
@@ -554,10 +567,10 @@ public static class MeshMeeting
     /// <summary>The most work for one volume, in triangle pairs, with what is looked through to find them: cheaper each than a distance.</summary>
     public const long MostLayers = 100_000_000;
 
-    /// <summary>How thin a layer of a mesh is taken for the rounding of its numbers, which hold about seven figures, in a file and as a solid is meshed: a
-    /// ten-millionth of how large it is or how far from the origin, and at least a millionth of a millimetre. What two bodies share must be thicker than
+    /// <summary>How thin a layer of a mesh is taken for the rounding of its numbers, which hold about seven figures, in a file: a
+    /// ten-millionth of how large it is or how far from the origin, and at least a millionth of a millimetre. A solid's are its own, in double precision, so only that. What two bodies share must be thicker than
     /// theirs together to count.</summary>
-    public static double Thinnest(FitMesh mesh) => Math.Max(1e-6, 1e-7 * Math.Max((mesh.Max - mesh.Min).Length, Math.Max(mesh.Max.Length, mesh.Min.Length)));
+    public static double Thinnest(FitMesh mesh) => mesh.Off is not null ? 1e-6 : Math.Max(1e-6, 1e-7 * Math.Max((mesh.Max - mesh.Min).Length, Math.Max(mesh.Max.Length, mesh.Min.Length)));
 
     /// <summary>
     /// How two bodies meet, by the space they share. That is worked out from how much of each lies under every triangle, and so without asking
@@ -582,6 +595,12 @@ public static class MeshMeeting
 
     private static Met Sharing(FitMesh a, FitMesh b, double meeting, System.Threading.CancellationToken cancellationToken)
     {
+        // Where a solid's face is isn't known closely enough: their own boxes, which are the solids', met.
+        if (Slack(a) > 2 * Furthest || Slack(b) > 2 * Furthest)
+        {
+            return new Met(Meets.Unmeasured, Of: Slack(a) > 2 * Furthest ? a : b);
+        }
+
         // Curved faces may bulge past their triangles' box.
         var slack = Math.Max(Slack(a), Slack(b));
         if (!Meet(a.Min, a.Max, b.Min, b.Max, slack))

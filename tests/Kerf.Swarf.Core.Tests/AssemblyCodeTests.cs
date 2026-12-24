@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.Asm;
+using static Kerf.Swarf.Core.Tests.Jointed;
 using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
@@ -27,12 +28,13 @@ public sealed class AssemblyCodeTests
         // What an assembly and its bill warn of, by code and as often; but where an If or a loop gives on what the assembly in it says, whether it is said.
         var once = graph.EveryNode().Any(n => n.Operation is Flow.If or Flow.Repeat);
         List<string> Told(IEnumerable<string> codes) => [.. (once ? codes.Distinct() : codes).Where(c => c is BuiltIn.SamePlace or Clashes.Clash or Clashes.Unchecked or Clashes.Excuse || c.StartsWith("swarf.bom-", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+        // An assembly in another says what it warns of once in a program, where the graph has the outer say it too.
         if (withResults && ExportSweep.Expected(graph, results) is not ErrorValue)
         {
-            Assert.Equal(Told(results.Values.Where(v => v is AssemblyValue or BillValue).SelectMany(v => v.Warnings).Select(w => w.Code)), Told(warned[0].Select(w => w.Split(':')[0].Trim())));
+            Assert.Equal(Told(results.Values.Where(v => v is AssemblyValue or BillValue).SelectMany(v => v.Warnings).Where(w => !w.IsCarried).Select(w => w.Code)), Told(warned[0].Select(w => w.Split(':')[0].Trim())));
             // And of what overlaps, in the same words, with the same volumes.
             List<string> Overlaps(IEnumerable<string> said) => [.. said.Where(w => !once && (w.Contains(" overlap: ", StringComparison.Ordinal) || w.Contains(" overlap isn't known", StringComparison.Ordinal))).Order(StringComparer.Ordinal)];
-            Assert.Equal(Overlaps(results.Values.OfType<AssemblyValue>().SelectMany(v => v.Warnings).Select(w => $"{w.Code}: {w.Message}")), Overlaps(words[0]));
+            Assert.Equal(Overlaps(results.Values.OfType<AssemblyValue>().SelectMany(v => v.Warnings).Where(w => !w.IsCarried).Select(w => $"{w.Code}: {w.Message}")), Overlaps(words[0]));
         }
     }
 
@@ -63,6 +65,26 @@ public sealed class AssemblyCodeTests
         var tetra = Clashes.Meshed((Kerf.Topology.Shape)new Kerf.Modeling.Box(6, 6, 6).Solids()[0]);
         var mesh = Node(BuiltIn.ImportMeshId, ("file", new Literal(Imports.ImportFiles.Embedded("lump.stl", Imports.MeshImport.Stl(new Imports.Triangles(tetra.P, tetra.T)))))).Named("lump");
         await Same(Linked(Tray, mesh, Assembly("box", Part("base", Ref(Tray)), Part("in", Ref(mesh), At(0, 0, 10)), Part("across", Ref(mesh), At(20, 0, 10), Turn(30)), Part("clear", Ref(mesh), At(50, 0, 0)))));
+    }
+
+    /// <summary>And of assemblies in one another, by the way to each shape: placed and turned, held by a joint, with a mesh inside, one with no name, excused whole, by the
+    /// way in, by a name that is no longer there, and by one that is off; and the bill of them all.</summary>
+    [Theory]
+    [InlineData("in.lump")]
+    [InlineData("in")]
+    [InlineData("turned.base; in.bolt; nobody.at all; in.off")]
+    [InlineData("")]
+    public async Task What_overlaps_inside_another_assembly_is_said_as_the_graph_says_it(string names)
+    {
+        static (string, Argument) Meant(string names) => ("overlaps", new Literal(new TextValue(names)));
+        var tetra = Clashes.Meshed((Kerf.Topology.Shape)new Kerf.Modeling.Box(6, 6, 6).Solids()[0]);
+        var mesh = Node(BuiltIn.ImportMeshId, ("file", new Literal(Imports.ImportFiles.Embedded("lump.stl", Imports.MeshImport.Stl(new Imports.Triangles(tetra.P, tetra.T)))))).Named("lump");
+        var inner = Assembly("inner", Part("base", Ref(Tray)), Part("bolt", Ref(Bolt), At(5, 0, 0)), Part("lump", Ref(mesh), At(-9, 0, 2)), Part("off", Ref(Bolt)) with { Suppressed = true }, Part(null, Ref(Bolt), At(-5, 0, 0)));
+        var held = Part("held", Ref(inner), ByJoints);
+        var turned = Part("turned", Ref(inner), At(0, 12, 0), Turn(35));
+        var (on, under) = (Frame("on", Jointed.Inside(turned, "base"), Top), Frame("under", Jointed.Inside(held, "bolt"), Bottom));
+        var all = Assembly("all", Part("in", Ref(inner)), turned, held, Part("block", Ref(Tray), At(3, 2, 1), Meant(names)), on, under, Joint("hold", "rigid", under, on));
+        await Same(Linked(Tray, Bolt, mesh, inner, all, Node(BuiltIn.BillId, ("assembly", Ref(all))).Named("bill")));
     }
 
     /// <summary>A 3MF of several bodies is one part in both, so what it shares is the same, where two of its bodies overlap too.</summary>

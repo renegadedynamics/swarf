@@ -31,7 +31,11 @@ public static class Bills
 
     /// <summary>A part to be counted: what it is called, what its shape is called (null for one with no name), which of the assembly's different shapes it is,
     /// its colour, <c>#rrggbb</c>, and the shape as it was drawn.</summary>
-    public sealed record Item(string Part, string? Shape, int Kind, string Colour, ModelShape Drawn);
+    public sealed record Item(string Part, string? Shape, int Kind, string Colour, ModelShape Drawn)
+    {
+        /// <summary>For a program's part that places an assembly, which of the whole's shapes each in that is, in order, and its colour there.</summary>
+        public (int Kind, string Colour)[] Inside { get; init; } = [];
+    }
 
     /// <summary>What one shape measures as it was drawn, in millimetres; null for what isn't known.</summary>
     public sealed record Measure(double? Volume, bool Confirmed, (double X, double Y, double Z)? Size);
@@ -148,16 +152,24 @@ public static class Bills
     private sealed record Made(Item[] Items, string[] Off, Func<ModelShape, Measure> Measure);
 
     /// <summary>Keeps what an assembly was made of, all of it solids, and the parts that are off, for a bill of it.</summary>
-    public static void Keep(Assembly assembly, Item[] items, params string[] off) => Kept.AddOrUpdate(assembly, new Made(items, off, OfSolid));
+    public static void Keep(Assembly assembly, Item[] items, params string[] off) => Kept.AddOrUpdate(assembly, new Made(Every(items), off, OfSolid));
+
+    // An assembly placed as a part is the shapes it was made of, as kept with it, each called by the way to it.
+    private static Item[] Every(Item[] items) =>
+        [.. items.SelectMany((item, k) => item.Drawn is not Assembly whole || !Kept.TryGetValue(whole, out var made) ? [item]
+            : made.Items.Select((i, n) => i with
+            {
+                Part = $"{item.Part}.{i.Part}", Kind = n < item.Inside.Length ? item.Inside[n].Kind : 1000 * (k + 1) + i.Kind, Colour = n < item.Inside.Length ? item.Inside[n].Colour : i.Colour,
+            }))];
 
     /// <summary>As <see cref="Keep"/>, of an assembly with a mesh in it.</summary>
-    public static void KeepWithMeshes(Assembly assembly, Item[] items, params string[] off) => Kept.AddOrUpdate(assembly, new Made(items, off, OfEither));
+    public static void KeepWithMeshes(Assembly assembly, Item[] items, params string[] off) => Kept.AddOrUpdate(assembly, new Made(Every(items), off, OfEither));
 
     /// <summary>The bill of an assembly as a program makes it: its CSV, with what the node warns of kept in <c>Warned.Said</c>.</summary>
     public static string Of(Assembly assembly, string unit, double size)
     {
         var made = Kept.TryGetValue(assembly, out var kept) ? kept : new Made([], [], OfSolid);
-        var placed = assembly.Children.OfType<ModelShape>().ToList();
+        var placed = assembly.Children.OfType<ModelShape>().SelectMany(p => Clashes.Every(p, "")).Select(p => p.Shape).ToList();
         var twice = made.Items.Where((i, a) => made.Items.Where((o, b) => a != b && Clashes.InOnePlace(placed[a], placed[b], i.Kind == o.Kind)).Any()).Select(i => i.Part).ToList();
         var rows = Count(made.Items, made.Measure);
         foreach (var (code, said) in Say(rows, made.Off, twice))

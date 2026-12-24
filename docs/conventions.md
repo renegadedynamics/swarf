@@ -7666,15 +7666,21 @@ translation of it.
   isn't closed, an error, meshes too fine), but not where the only doubt is how near two surfaces lie, as a mesh peg in a hole of its own size: that they may overlap is what was said of it. One shape twice in one
   place is still said once, as that. **The least that counts** is 10⁻⁶ mm³, and 10⁻⁹ of the smaller body; and Kerf takes faces 10⁻⁷ mm into each other for faces that touch. **Against a mesh** the space shared is worked out from both bodies'
   triangles as a sum (`MeshMeeting`), by how often each goes round a place, and never from which triangles cross, so shared planes, turns and pieces that overlap are no special
-  case. A mesh is first drawn in by its file's rounding (10⁻⁷ of its size), and a solid's curved faces are moved in and out by the 0.01 mm they are meshed to: an overlap
+  case. A mesh is first drawn in by its file's rounding (10⁻⁷ of its size), and a solid's curved faces are moved in and out by as much as their triangles may be off them: an overlap
   is said only where they share space at the least, and clear only where they share none at the most; between the two it is `swarf.overlap-unchecked`. A volume that hangs on the
-  meshing is "about", and one that can't be told isn't given. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
+  meshing is "about", and one that can't be told isn't given. **How far a face's triangles may be off it is measured, never taken from the tolerance they were asked for** (*proposed*, 24 December 2026,
+  Kerf 0.13.0): Kerf meshes some faces further off than it was asked to, 0.1 mm for the inner wall of a hollowed loft, and doesn't always say so. Each corner, and the middle of each side and of each
+  triangle, is held against the face itself; the most found and a quarter more is that face's, and never less than 0.011 mm. A doubt says the figure. A face that can't be measured, or is more than 0.25 mm
+  off, leaves the pair unchecked wherever the two could meet. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
   lies inside a closed piece of it, overlaps; one that goes round any of the other part, by a quarter of the view from there or more, leaves it unknown. The work allowed counts what is looked through
   as well as the triangles compared, so meshes too fine to compare are said to be, and don't take minutes. A 3MF's bodies are one part. Random sweeps hold it to answers worked out another way (`MeshMeetingTests`). Eight pairs are said one by one, and the rest in one line.
 - **An overlap is excused by name** (*proposed*, 23 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
   two may name the other. It excuses that pair alone. Names, as the owner agreed ("excused by name"), and not references, so a rename isn't followed: an
   excuse naming no part, a part with no name of its own, a name two parts have (capitals aside), itself, or a part it doesn't overlap is a warning (`swarf.overlap-excuse`), and one naming a part that is
   suppressed waits for it.
+- **With assemblies inside** (C36; *proposed*, 24 December 2026) every shape is compared, by its whole way, but two in one inner assembly aren't compared again outside it: they don't move against each other there,
+  and that assembly has said what it found, meant or not. Meant to overlap takes a shape's way (`left hinge.pin`), or the name of a part that places an assembly, for every shape in it; what it says counts for all
+  the part that has it places. One naming a shape in its own assembly is told to say it there. A bill counts every shape inside.
 - **Only what changed is worked out again:** boxes first, then each pair that is left, kept by its two shapes and where one stands from the other, so moving
   the whole assembly, or a part elsewhere in it, asks nothing again.
 - **A bill of materials** (`asm.bom`; *proposed*, 23 December 2026) counts **as one kind the parts that place the same shape, called the same, in the same colour**, however each is

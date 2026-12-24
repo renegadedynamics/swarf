@@ -81,11 +81,16 @@ The names are kept to. If the part is renamed or deleted, or the two no longer o
 excuses nothing, so an old excuse can't hide a new mistake. A name that two parts have excuses neither, and capitals alone don't tell
 two apart: give each a name of its own.
 
+With [an assembly inside](#one-assembly-inside-another), every shape in it is checked against the parts outside it, and named by the way to it: "left hinge.pin
+and door overlap". Write that whole name in **Meant to overlap**, or `left hinge` alone for anything in it. Two parts inside one assembly
+are checked there, not again out here, so say there what they are meant to overlap.
+
 If Swarf can't work out whether two parts overlap, it says so and why, and never takes them as clear:
 
 - **A mesh that isn't closed** has no inside, so whether another part is in it can't be told.
 - **Meshes with very many triangles** where they meet, long thin ones above all, may be too fine to compare.
-- **A solid's curved face within 0.01 mm of a mesh** is too near to tell, as the solid is turned into triangles to compare the two. A
+- **A solid's curved face within 0.01 mm of a mesh** is too near to tell, as the solid is turned into triangles to compare the two. A few faces,
+  such as the inside of a hollowed loft, are harder to follow, and the message gives the larger distance. A
   mesh of a rod in a hole of its own size is one such. **Mesh to solid** makes the mesh a solid, for an exact answer.
   Once one names the other in **Meant to overlap**, nothing is said of a pair that is only too near to tell. A pair that couldn't be checked for any other reason still
   is.
@@ -99,7 +104,7 @@ Of a pair both have checked, they always say the same.
 ## A bill of materials
 
 Select the assembly, and add a **Bill of materials**. It lists each kind of part, how many there are, the volume of one, its
-size as it was drawn, its colour and the parts that use it. To have it as a spreadsheet, select it and choose **Export as
+size as it was drawn, its colour and the parts that use it. An assembly inside is counted shape by shape. To have it as a spreadsheet, select it and choose **Export as
 CSV…** from the palette. The volumes and sizes are in the document's units, which the headings give.
 
 Parts are one kind where they place **the same shape, called the same, in the same colour**, however each is turned:

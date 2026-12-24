@@ -285,7 +285,8 @@ public sealed class SubAssemblyTests
         var across = Assembly("box", Part("one", Ref(hinge), At(0, 0, 5)), Part("loose", Ref(Plate), At(0, 0, 5)));
         Assert.StartsWith("one.leaf and loose are both plate in the same place", Assert.Single(Of(await Run(Linked(Plate, hinge, across)), across).Warnings).Message);
         var apart = Assembly("box", Part("one", Ref(hinge)), Part("two", Ref(hinge), Turn(5)));
-        Assert.Empty(Of(await Run(Linked(Plate, hinge, apart)), apart).Warnings);
+        // Turned, they are in two places, and overlap as any two do.
+        Assert.All(Of(await Run(Linked(Plate, hinge, apart)), apart).Warnings, w => Assert.Equal(Clashes.Clash, w.Code));
     }
 
     [Fact]

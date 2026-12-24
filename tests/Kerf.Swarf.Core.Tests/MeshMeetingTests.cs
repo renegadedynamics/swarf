@@ -300,6 +300,100 @@ public sealed class MeshMeetingTests(ITestOutputHelper output)
         Assert.True(wrong.Count == 0, $"{wrong.Count} wrong:\n{string.Join("\n", wrong.Take(20))}");
     }
 
+    // Solids Kerf 0.13.0 meshes further from their faces than it was asked to: a hollowed loft's inner wall is 0.1 mm off at any deflection.
+    private static Dictionary<string, Func<Shape>> Curved => new()
+    {
+        ["a hollowed loft"] = () =>
+        {
+            Sketch Ring(double r, double z) => Placement.Translation(0, 0, z) * new Circle(r);
+            var solid = Kerf.Modeling.Operations.Loft([Ring(22, 0), Ring(23.5, 7), Ring(16, 18)]).Value.Part;
+            return Kerf.Modeling.Operations.Offset(solid, -2, new ModelOffsetOptions { Openings = [solid.Faces().OrderBy(Axis3D.ZAxis).First()] }).Value.Shape;
+        },
+        ["a rounded box"] = () => new Box(30, 20, 10) is var box ? Kerf.Modeling.Operations.Fillet(box, box.Edges(), 2).Value.Shape : default,
+        ["a ring"] = () => new Torus(20, 5).Shape,
+        ["a ball"] = () => new Sphere(10).Shape,
+    };
+
+    public static TheoryData<string> CurvedNames => [.. Curved.Keys];
+
+    /// <summary>A mesh's point held a little over a solid's own surface, or put a little under it: never said to overlap where it is clear, nor to be clear where it goes in, however
+    /// far off Kerf's mesh of the face is.</summary>
+    [Theory]
+    [MemberData(nameof(CurvedNames))]
+    public void A_point_by_a_curved_face_is_judged_by_the_face_and_not_by_its_triangles(string which)
+    {
+        var solid = (Shape)Curved[which]().Solids()[0];
+        var fit = Clashes.Meshed(solid);
+        var mesh = Kerf.Meshing.Mesher.Mesh(solid, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.4, AngularDeflection = Angle.FromDegrees(20), IsRelative = false }, cancellationToken: Token).Value;
+        var (wrong, told, asked, far) = (new List<string>(), 0, 0, fit.Off!.Max());
+        foreach (var face in mesh.Faces.Where(f => f.Kind != SurfaceKind.Plane))
+        {
+            Assert.True(face.Face.TryGetSurface(out var surface));
+            var (at, nodes, corners) = (face.ToSurfaceParameterArray(), face.ToNodeArray(), face.Triangles.ToArray());
+            var step = Math.Max(3, corners.Length / 3 / 12 * 3);
+            for (var i = 0; i < corners.Length; i += step)
+            {
+                var (p, q, r) = (at[corners[i]], at[corners[i + 1]], at[corners[i + 2]]);
+                var (u, v) = (0.45 * p.X + 0.3 * q.X + 0.25 * r.X, 0.45 * p.Y + 0.3 * q.Y + 0.25 * r.Y);
+                const double H = 1e-5;
+                var on = surface.Evaluate(u, v);
+                var (du, dv) = ((surface.Evaluate(u + H, v) - surface.Evaluate(u - H, v)) * (0.5 / H), (surface.Evaluate(u, v + H) - surface.Evaluate(u, v - H)) * (0.5 / H));
+                var way = du.Cross(dv);
+                var outward = (nodes[corners[i + 1]] - nodes[corners[i]]).Cross(nodes[corners[i + 2]] - nodes[corners[i]]);
+                if (way.Magnitude < 1e-3 || outward.Magnitude < 1e-3)
+                {
+                    continue; // by a pole
+                }
+
+                way *= (way.Dot(outward) < 0 ? -1 : 1) / way.Magnitude;
+                var side = du * (1 / du.Magnitude);
+                var other = way.Cross(side);
+                foreach (var off in new[] { 0.02, 0.04, 0.06, 0.09, 0.3 })
+                {
+                    foreach (var into in new[] { false, true })
+                    {
+                        // A pyramid, its point on the line straight out of the face, wound outward: so blunt that what goes 0.02 mm in is more than the least that counts.
+                        var tip = on + way * (into ? -off : off);
+                        var foot = tip + way;
+                        Point3D[] points = [tip, foot + side, foot - side * 0.5 + other * 0.866, foot - side * 0.5 - other * 0.866];
+                        var spike = FitMesh.Of([.. points.SelectMany(x => new[] { x.X, x.Y, x.Z })], [0, 2, 1, 0, 3, 2, 0, 1, 3, 1, 2, 3], closed: true);
+                        var said = Clashes.OfMeshes(fit, spike);
+                        asked++;
+                        told += said.Is == Clashes.Verdict.Unknown ? 0 : 1;
+                        if (said.Is == (into ? Clashes.Verdict.Clear : Clashes.Verdict.Overlap) || off == 0.3 && said.Is == Clashes.Verdict.Unknown)
+                        {
+                            wrong.Add($"{face.Kind} at {on}, {(into ? "in" : "out")} by {off}: {said}");
+                        }
+                    }
+                }
+            }
+        }
+
+        output.WriteLine($"{which}: its triangles are true to {far:0.0000} mm; {asked} asked, {told} told, {wrong.Count} wrong");
+        Assert.True(asked > 100);
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of {asked} wrong:\n{string.Join("\n", wrong.Take(12))}");
+    }
+
+    /// <summary>What the method takes of Kerf's mesh of a solid: its faces are the solid's, in its order, its nodes' points close it, and are kept in double precision wherever it is.</summary>
+    [Theory]
+    [MemberData(nameof(CurvedNames))]
+    public void Kerfs_mesh_is_of_the_solids_own_faces_and_is_closed(string which)
+    {
+        foreach (var place in new[] { Placement.Identity, At(10_000, -3_000, 20, 33, 12, 77) })
+        {
+            var solid = ((Shape)Curved[which]().Solids()[0]).Located(place);
+            var made = Kerf.Meshing.Mesher.Mesh(solid, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromDegrees(15), IsRelative = false }, cancellationToken: Token).Value;
+            var faces = solid.Faces();
+            Assert.Equal(faces.Count, made.Faces.Count);
+            Assert.All(faces.Zip(made.Faces), f => Assert.True(((Shape)f.First).IsSame((Shape)f.Second.Face)));
+            var fit = Clashes.Meshed(solid);
+            Assert.Equal(0, Imports.MeshCheck.Count(fit.P, fit.T, Token).OpenEdges);
+            Assert.All(fit.Off!, o => Assert.InRange(o, 0, Furthest));
+            var exact = made.ToPointArray();
+            Assert.True(exact.Zip(fit.P.Chunk(3)).All(p => p.First.X == p.Second[0] && p.First.Y == p.Second[1] && p.First.Z == p.Second[2]), "the points were rounded");
+        }
+    }
+
     private static FitMesh Ball(double radius, int around, double x)
     {
         var points = new List<(double, double, double)> { (x, 0, -radius), (x, 0, radius) };

@@ -162,7 +162,7 @@ public sealed class MeshOverlapTests(ITestOutputHelper output)
         {
             var said = await Judged(holed, [], mesh, [At(0, 0, -10), Turned(turn)], block, tool);
             Assert.Equal(Clashes.Verdict.Unknown, said.Is);
-            Assert.Contains("0.01 mm", said.Why, StringComparison.Ordinal);
+            Assert.Contains("0.01 mm", InWords.Plain(said.Why), StringComparison.Ordinal);
         }
     }
 
@@ -187,7 +187,7 @@ public sealed class MeshOverlapTests(ITestOutputHelper output)
         Assert.Contains("move one a little", made.Warnings[0].Try, StringComparison.Ordinal);
         made = await Made("plate");
         Assert.Empty(made.Warnings);
-        Assert.Equal("plate and peg come too close to tell whether they overlap, as meant", made.Said(made.Overlaps[0]));
+        Assert.Equal("plate and peg come too close to tell whether they overlap, as meant", made.Said(made.Overlaps[0], NumberUnit.Millimetre));
     }
 
     /// <summary>A pair meant to overlap that couldn't be checked at all is still said, as is one piece of a mesh that isn't closed among others.</summary>

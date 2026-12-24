@@ -89,22 +89,23 @@ public sealed class ClashTests(ITestOutputHelper output)
         Assert.NotNull(said.Try);
     }
 
-    /// <summary>A name two parts have means neither: the pair is still warned of, and the excuse says it can't tell which.</summary>
+    /// <summary>A name two parts have means neither. No assembly has two such (swarf.assembly-names), and a program Swarf wrote may be changed to: the pair is still
+    /// warned of, and the excuse says it can't tell which.</summary>
     [Theory]
-    [InlineData("pin", "pin")]
-    [InlineData("Pin", "pin")]
-    public async Task An_excuse_by_a_name_two_parts_have_goes_to_neither(string first, string second)
+    [InlineData("pin")]
+    [InlineData("Pin")]
+    public void An_excuse_by_a_name_two_parts_have_goes_to_neither(string first)
     {
-        var cube = Box("cube", 10, 10, 10);
-        var made = await Made(cube, Assembly("all", Part("hub", cube, Meant("pin")), Part(first, cube, At(8, 0, 0)), Part(second, cube, At(-9, 0, 0))));
-        Assert.Equal(["hub and " + first + " overlap: they share 200 mm³. Two parts can't be in one place.", "hub and " + second + " overlap: they share 100 mm³. Two parts can't be in one place.",
-                      "hub's Meant to overlap names pin, and 2 parts here are called that, so which is meant can't be told."], Said(made));
-        Assert.Contains("write hub in " + first + "'s Meant to overlap", made.Warnings[0].Try, StringComparison.Ordinal);
-        Assert.All(made.Overlaps, o => Assert.False(o.Meant));
+        Clashes.Named[] parts = [new("hub", true, "pin"), new(first, true, ""), new("pin", true, "")];
+        Clashes.Pair[] pairs = [new(0, 1, new Clashes.Shared(Clashes.Verdict.Overlap, 200, true)), new(0, 2, new Clashes.Shared(Clashes.Verdict.Overlap, 100, true))];
+        var said = Clashes.Say(parts, pairs, [], []).ToList();
+        Assert.Equal([Clashes.Clash, Clashes.Clash, Clashes.Excuse], said.Select(f => f.Code));
+        Assert.Equal("hub's Meant to overlap names pin, and 2 parts here are called that, so which is meant can't be told.", said[2].Said);
+        Assert.Contains("write hub in " + first + "'s Meant to overlap", said[0].Try, StringComparison.Ordinal);
+        Assert.Empty(Clashes.Meant(parts));
 
         // Written by them, it is plain.
-        made = await Made(cube, Assembly("all", Part("hub", cube), Part(first, cube, At(8, 0, 0), Meant("hub")), Part(second, cube, At(-9, 0, 0), Meant("hub"))));
-        Assert.Empty(made.Warnings);
+        Assert.Empty(Clashes.Say([new("hub", true, ""), new(first, true, "hub"), new("pin", true, "hub")], pairs, [], []));
     }
 
     [Fact]

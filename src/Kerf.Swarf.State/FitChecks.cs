@@ -1579,8 +1579,11 @@ public static class FitChecks
                 return Unchecked("swarf.fit-unchecked", $"{Cap(nameA)} and {nameB} don't overlap{on}, but how near they come wasn't worked out: their meshes are fine enough near each other that " +
                                                         $"the check stopped after {MostMeshWork.ToString("N0", CultureInfo.InvariantCulture)} pairs of triangles.");
             case Meets.TooNear:
-                return Unchecked("swarf.fit-unchecked", $"Whether {nameA} and {nameB} overlap can't be told: a curved face of {ofName} comes within {Mm(PrintGeometry.MeshTolerance)} mm of {otherName}, " +
+                return Unchecked("swarf.fit-unchecked", $"Whether {nameA} and {nameB} overlap can't be told: a curved face of {ofName} comes within {Clashes.Far(met.Within)} mm of {otherName}, " +
                                                         "which is as near as its triangles follow it. Turn the mesh into a solid with Mesh to solid, which is compared exactly; or move one a little, so they are clearly apart or clearly overlap.");
+            case Meets.Unmeasured:
+                return Unchecked("swarf.fit-unchecked", $"Whether {nameA} and {nameB} overlap can't be told: a face of {ofName} can't be turned into triangles that follow it closely enough to compare with a mesh. " +
+                                                        "Turn the mesh into a solid with Mesh to solid, which is compared exactly.");
             case Meets.Tangled:
                 return Unchecked("swarf.fit-unchecked", $"Whether {nameA} and {nameB} overlap can't be told: pieces of {ofName}'s mesh overlap one another or are inside out where {otherName} is. " +
                                                         "Join them into one, and check again.");
@@ -1642,7 +1645,15 @@ public static class FitChecks
             Note(missed, n.Code == "swarf.mesh-off-tolerance" ? "swarf.fit-mesh-off-tolerance" : n.Code, said);
         }
 
-        return Clashes.Meshed(solid, mesh.Source!, PrintGeometry.MeshTolerance);
+        // How far the triangles really are from it, measured, as Kerf doesn't always say.
+        var fit = Clashes.Meshed(mesh.Source!, PrintGeometry.MeshTolerance);
+        if (fit.Off is { Length: > 0 } off && off.Max() is var most and > Close)
+        {
+            Note(missed, "swarf.fit-mesh-off-tolerance", most > Furthest ? $"{Cap(name)} has a face that can't be turned into triangles that follow it closely, so a gap from it to a mesh isn't known closely either."
+                : $"{Cap(name)} has a face its triangles follow only to {Clashes.Far(most)} mm, so its gap to a mesh may be that much more or less than is said.");
+        }
+
+        return fit;
     }
 
     // A shape's edges as lines to draw, two points a line: each edge in up to twelve pieces, at most 400 edges.
