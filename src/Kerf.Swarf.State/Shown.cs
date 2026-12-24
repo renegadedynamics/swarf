@@ -288,7 +288,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 return new Shown(target.Id, ShapeOf(value)!, [], [], null);
             case MeshValue mesh:
                 // Never shown as a solid (D19): the note says what it is, every time it is shown.
-                return new Shown(target.Id, mesh.Shown, [], [], $"{label} is a mesh{(mesh.Bodies.Count > 1 ? $" of {mesh.Bodies.Count} bodies ({string.Join(", ", mesh.Bodies.Select(b => b.Name))})" : "")}, not a solid: {mesh.Health.Said}.");
+                return new Shown(target.Id, mesh.Shown, [], [], $"{label} is a mesh{(mesh.Bodies.Count > 1 ? $" of {mesh.Bodies.Count} bodies ({string.Join(", ", mesh.Bodies.Select(b => b.Name))})" : "")}, not a solid: {mesh.Health.SaidIn(graph.Settings.Length)}.");
             case SurfaceValue surface:
                 // Said every time it is shown, as nothing about its look alone says it is no solid.
                 return new Shown(target.Id, surface.Shown, [], [], $"{label} is a surface, not a solid: it has no thickness and encloses nothing.");
@@ -329,7 +329,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                     ErrorValue => $"{label} failed",
                     AssemblyValue => $"{label} has no parts yet",
                     VectorValue point when Core.Operations.BuiltIn.IsPoint(target.Operation) => $"{label} is the point {s.Graph.Settings.Show(point)}, marked in the view",
-                    _ => $"{label} is {value.Summary}, not a shape",
+                    _ => $"{label} is {graph.Settings.Summary(value)}, not a shape",
                 };
                 return new Shown(node.Id, above, [], [], $"{why}; showing {Tree.Label(graph, node.Id)}.");
             }

@@ -397,7 +397,7 @@ public static partial class SketchCommands
         {
             NumberValue n when n.Dimension == kind && double.IsFinite(n.Number) => (argument, n.Number, null),
             null => (null, 0, "what it names isn't worked out yet."),
-            ErrorValue e => (null, 0, e.Message),
+            ErrorValue e => (null, 0, e.In(s.Graph.Settings.Length).Message),
             _ => (null, 0, kind == Core.Values.Dimension.Angle ? "it isn't an angle." : "it isn't a length."),
         };
     }

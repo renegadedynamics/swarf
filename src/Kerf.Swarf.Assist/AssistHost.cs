@@ -17,6 +17,7 @@ public sealed class AssistHost : IAsyncDisposable
     private readonly List<NamedPipeServerStream> _connected = [];
     private readonly Lock _gate = new();
     private Task? _listening;
+    private int _closed;
 
     /// <param name="live">The open graph.</param>
     /// <param name="pipe">The pipe's name; <see cref="PipeName"/> unless a test gives another.</param>
@@ -118,6 +119,11 @@ public sealed class AssistHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _closed, 1) != 0)
+        {
+            return;
+        }
+
         await _stop.CancelAsync().ConfigureAwait(false);
         DisconnectAll();
         if (_listening is not null)

@@ -53,7 +53,7 @@ public static class AlongAPath
     private static string F(double x)
     {
         var r = System.Math.Round(x, 4);
-        return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 4)/*>*/;
     }
 
     private static string P(Point3D p) => $"({F(p.X)}, {F(p.Y)}, {F(p.Z)}) mm";
@@ -436,7 +436,7 @@ public static class AlongAPath
 
         if (spacing <= 0)
         {
-            throw new Refused("swarf.path-spacing", $"The Spacing along a path must be more than 0 mm; it is {F(spacing)} mm.", "Give how far apart the copies are, along the path.");
+            throw new Refused("swarf.path-spacing", /*<*/Values.InWords.Fixed(/*>*/$"The Spacing along a path must be more than 0 mm; it is {F(spacing)} mm."/*<*/)/*>*/, "Give how far apart the copies are, along the path.");
         }
 
         if (spacingIs == "fit")

@@ -1,5 +1,6 @@
 using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
 
@@ -78,6 +79,29 @@ public sealed class AssemblyToolTests
         Assert.Contains("30°, past the most it may be, 20°", await t.Describe("box.hinge", Token));
         await t.Set("box.hinge", Args(("angle-most", "45°")), cancellationToken: Token);
         Assert.DoesNotContain("ERROR", await t.Check(Token));
+    }
+
+    // As the app has it from two picks: two axes run the same way, so a part drawn the right way up isn't turned over; two faces meet.
+    [Fact]
+    public async Task Ways_left_out_is_what_the_app_would_have_set()
+    {
+        var (w, t) = await Made();
+        await t.Set("box.hinge pin", Args(("axis", "Z"), ("angle", "0°")), cancellationToken: Token);
+        await t.Add("asm.frame", Args(("pick", "faces(@base: .GroupBy(Axis.Z).Last())"), ("points", "out")), into: "box.nodes", name: "top", cancellationToken: Token);
+        await t.Add("asm.frame", Args(("pick", "faces(@base: .GroupBy(Axis.Z).Last())"), ("points", "plus-z")), into: "box.nodes", name: "up", cancellationToken: Token);
+        await t.Add("asm.frame", Args(("pick", "faces(@hinge pin: .Where(GeomType.Cylinder))"), ("points", "plus-z")), into: "box.nodes", name: "axis", cancellationToken: Token);
+        await t.Add("asm.frame", Args(("pick", "faces(@hinge pin: .GroupBy(Axis.Z).First())"), ("points", "out")), into: "box.nodes", name: "foot", cancellationToken: Token);
+        async Task<string> Ways(string name, params (string, string)[] args)
+        {
+            await t.Add("asm.joint", Args([("type", "revolute"), .. args]), into: "box.nodes", name: name, cancellationToken: Token);
+            return ((ChoiceValue)((Literal)w.State.Graph.EveryNode().Single(n => n.Name == name).Arguments["ways"]).Value).Choice;
+        }
+
+        Assert.Equal("same", await Ways("a", ("move", "@axis"), ("against", "@up")));
+        Assert.Equal("facing", await Ways("b", ("move", "@foot"), ("against", "@top")));
+        // An axis and a face say neither: as the parts lie now, which are the same way up.
+        Assert.Equal("same", await Ways("c", ("move", "@axis"), ("against", "@top")));
+        Assert.Equal("facing", await Ways("d", ("move", "@axis"), ("against", "@up"), ("ways", "facing")));
     }
 
     // Each call opens the file afresh, as the command line does: what was said at one is written down by the next, and stands.

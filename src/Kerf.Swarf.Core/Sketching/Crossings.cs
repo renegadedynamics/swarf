@@ -410,7 +410,7 @@ public static class Crossings
 
     private static string At(Point2D p) => $"({Mm(p.X)}, {Mm(p.Y)})";
 
-    // A length to the thousandth of a millimetre, never "-0". Always millimetres, as every message of Swarf's and Kerf's
-    // puts a length into words (a document's unit is the inspector's, not the messages').
-    private static string Mm(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture) + " mm";
+    // A length to the thousandth of a millimetre, never "-0". Carried, so shown in
+    // the document's unit.
+    private static string Mm(double x) => InWords.Figure(x, (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture), 3) + " mm";
 }

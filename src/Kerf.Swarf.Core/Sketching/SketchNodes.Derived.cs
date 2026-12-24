@@ -199,7 +199,7 @@ public static partial class SketchNodes
                 // What it copied is gone (deleted, or not pasted with it): kept in the text form as missing:…, which can't be read
                 // back as geometry, and the node's error, never a pattern quietly copying less.
                 of.Add($"{MissingWord}{gone.Was}");
-                lost ??= $"{display} copied {gone.Was}, and {gone.Deleted} {gone.Gone}: give it what to copy again, or undo {(gone.Gone == Missing.WasDeleted ? "the delete" : "the paste")}.";
+                lost ??= $"{display} copied {InWords.AsTyped(gone.Was)}, and {gone.Deleted} {gone.Gone}: give it what to copy again, or undo {(gone.Gone == Missing.WasDeleted ? "the delete" : "the paste")}.";
                 continue;
             }
 
@@ -217,7 +217,7 @@ public static partial class SketchNodes
         {
             if (along is Missing gone)
             {
-                return (null, $"{display}'s {Title(held).ToLowerInvariant()} was {gone.Was}, and {gone.Deleted} {gone.Gone}: give it another, or none.");
+                return (null, $"{display}'s {Title(held).ToLowerInvariant()} was {InWords.AsTyped(gone.Was)}, and {gone.Deleted} {gone.Gone}: give it another, or none.");
             }
 
             if (Reference(along, names, nodes) is not { } written)
@@ -442,9 +442,9 @@ public static partial class SketchNodes
         var name = words[0];
         var example = kind switch
         {
-            PatternLine => "pattern-line row of hole count 5 spacing 10 mm",
+            PatternLine => $"pattern-line row of hole count 5 spacing {Core.Values.InWords.AsTyped("10 mm")}",
             PatternCircle => "pattern-circle ring of hole count 6 about origin",
-            _ => "offset wall of bottom right top left distance 2 mm outside",
+            _ => $"offset wall of bottom right top left distance {Core.Values.InWords.AsTyped("2 mm")} outside",
         };
         if (words.Count < 3 || words[1] != "of")
         {
@@ -525,7 +525,7 @@ public static partial class SketchNodes
 
                 if (Drawing.Typed(text) is not var (number, unit) || unit is not null && unit.Dimension != Dimension.Length)
                 {
-                    return (null, where($"step needs a length after it, one copy's step along the way the copies run, as in: {example} step 10 mm."));
+                    return (null, where($"step needs a length after it, one copy's step along the way the copies run, as in: {example} step {Core.Values.InWords.AsTyped("10 mm")}."));
                 }
 
                 arguments.Add((StepArgument, Literal.Number(number, unit ?? read.Bare)));

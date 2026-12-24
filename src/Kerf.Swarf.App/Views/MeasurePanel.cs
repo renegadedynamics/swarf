@@ -196,7 +196,7 @@ public sealed class MeasurePanel : UserControl
             _copied.IsVisible = true;
             if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             {
-                await clipboard.SetTextAsync(figure.Text);
+                await clipboard.SetTextAsync(Core.Values.InWords.Shown(figure.Text));
             }
         };
         return button;

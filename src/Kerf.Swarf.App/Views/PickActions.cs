@@ -248,7 +248,7 @@ public static class PickActions
     /// </summary>
     public static IReadOnlyList<PickAction> ForJoint(AppStore store, Commands.JointPicks picks)
     {
-        var (first, said, why) = Commands.Mover(store.State, store.Registry, picks);
+        var (first, said, why, _) = Commands.Mover(store.State, store.Registry, picks);
         _ = said; // which one moves is in every label
         var (moves, to) = first ? (Name(store.State, picks.First), Name(store.State, picks.Second)) : (Name(store.State, picks.Second), Name(store.State, picks.First));
         PickAction Make(string type, string verb, string icon, bool asTheySit = false, bool toolbar = false) =>

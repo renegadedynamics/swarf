@@ -62,6 +62,14 @@ public sealed record FitBody(string Name, string Item, NodeId? Node, bool Mesh)
 /// </summary>
 public sealed record FitPair(int A, int B, FitKind Kind, string Code, string Message)
 {
+    // Its words, their lengths carried (InWords).
+    private readonly string _message = Message;
+
+    public string Message { get => InWords.Plain(_message); init => _message = value; }
+
+    /// <summary>The pair with its words in a document's unit.</summary>
+    public FitPair In(NumberUnit unit) => this with { Message = InWords.In(_message, unit) };
+
     /// <summary>A note, said quietly (a thread's or a trap's own fit, a gap wide enough): nothing to do about it.</summary>
     public bool Note => Kind is FitKind.Fit or FitKind.Apart;
 
@@ -102,6 +110,16 @@ public sealed record FitPair(int A, int B, FitKind Kind, string Code, string Mes
 /// </summary>
 public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyList<FitBody> Bodies, IReadOnlyList<FitPair> Pairs)
 {
+    /// <summary>The unit its words are in: millimetres, until it is shown (<see cref="In"/>).</summary>
+    public NumberUnit Unit { get; private init; } = NumberUnit.Millimetre;
+
+    /// <summary>The report with its words in a document's unit: what is checked and found is the same.</summary>
+    public FitReport In(NumberUnit unit) => unit == Unit ? this : this with
+    {
+        Unit = unit, Pairs = [.. Pairs.Select(p => p.In(unit))], Unchecked = [.. Unchecked.Select(l => l.In(unit))], Grave = [.. Grave.Select(n => n.In(unit))],
+        KerfWarned = [.. KerfWarned.Select(n => n.In(unit))], Taken = Taken?.In(unit),
+    };
+
     /// <summary>The graph checked, so a report of another (one edited since) is known to be out of date.</summary>
     public Graph? Graph { get; init; }
 
@@ -147,7 +165,9 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     public IEnumerable<FitPair> Warnings => Pairs.Where(p => !p.Note);
 
     /// <summary>"Touching: lid and box. Nothing overlaps.": what is heard, and the panel's summary.</summary>
-    public string Counted
+    public string Counted => InWords.In(Counting, Unit);
+
+    private string Counting
     {
         get
         {
@@ -177,7 +197,7 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
 
             if (close > 0)
             {
-                parts.Add(close == 1 ? $"1 pair is closer than {FitChecks.Mm(Gap)} mm" : $"{close} pairs are closer than {FitChecks.Mm(Gap)} mm");
+                parts.Add(close == 1 ? $"1 pair is closer than {FitChecks.Line(Gap)} mm" : $"{close} pairs are closer than {FitChecks.Line(Gap)} mm");
             }
 
             if (borderline > 0)
@@ -222,7 +242,7 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
                 parts.Add(notChecked > 0 || !Finished ? "no overlap among the rest"
                     : KerfWarned.Count > 0 ? "no overlap found, though Kerf warned"
                     : Grave.Count > 0 ? "no overlap found, though what was checked isn't itself checked"
-                    : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
+                    : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Line(Gap)} mm" : "nothing overlaps");
             }
 
             return grave + string.Join("; ", parts);
@@ -231,7 +251,16 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
 }
 
 /// <summary>A line of what Check fit didn't check, with its code.</summary>
-public sealed record FitLine(string Code, string Said);
+public sealed record FitLine(string Code, string Said)
+{
+    // Its words, their lengths carried (InWords).
+    private readonly string _said = Said;
+
+    public string Said { get => InWords.Plain(_said); init => _said = value; }
+
+    /// <summary>The line with its words in a document's unit.</summary>
+    public FitLine In(NumberUnit unit) => this with { Said = InWords.In(_said, unit) };
+}
 
 /// <summary>Why Check fit couldn't run, in Swarf's own words, with a code.</summary>
 public sealed class FitCheckException(string message, string code) : Exception(message)
@@ -731,7 +760,7 @@ public static class FitChecks
                                          "only with a warning that leaves it in doubt, said with what wasn't checked)"
                             // The bound reached before the faces were looked at: where they touch isn't known, and isn't guessed.
                             : $"{Cap(nameA)} and {nameB} touch, {none} (whether face to face wasn't looked at: the check's bound was reached)") +
-                           $": printed together, they would fuse there. To print them together as separate parts, leave at least {Mm(gap)} mm between them.")
+                           $": printed together, they would fuse there. To print them together as separate parts, leave at least {Line(gap)} mm between them.")
         {
             Distance = 0, Nearest = (pa, pb), Contact = area > 1e-9 ? area : null, Box = contact ?? new Bounds(pa, pa), Lines = lines,
         };
@@ -745,7 +774,7 @@ public static class FitChecks
         var taken = Distances.Between(a, b, new DistanceOptions { Parallel = true }, cancellationToken);
         foreach (var n in taken.Said)
         {
-            Note(missed, n.Code, $"{Cap(nameA)} and {nameB}: {n.Message}");
+            Note(missed, n.Code, $"{Cap(nameA)} and {nameB}: {n.Carrying.Message}");
         }
 
         return taken;
@@ -758,7 +787,7 @@ public static class FitChecks
         var taken = Intersections.Common(a, b, noun, cancellationToken);
         foreach (var n in taken.Said)
         {
-            Note(missed, n.Code, $"{Cap(nameA)} and {nameB}: {n.Message}");
+            Note(missed, n.Code, $"{Cap(nameA)} and {nameB}: {n.Carrying.Message}");
         }
 
         return taken;
@@ -769,7 +798,7 @@ public static class FitChecks
     {
         lock (missed)
         {
-            if (!missed.Any(m => m.Said == said))
+            if (!missed.Any(m => m.Said == InWords.Plain(said)))
             {
                 missed.Add(new FitLine(code, said));
             }
@@ -788,7 +817,7 @@ public static class FitChecks
         var (d, least) = (apart.Found, apart.Least);
         var line = gap - AtTheGap;
         // Which line it is too near: touching where the figure is already under the gap, or the least gap is nought.
-        var what = d < line || gap <= Meeting ? "whether they touch" : $"whether they are closer than the {Mm(gap)} mm you want between parts";
+        var what = d < line || gap <= Meeting ? "whether they touch" : $"whether they are closer than the {Line(gap)} mm you want between parts";
         if (apart.Approximated)
         {
             // Kerf's figure passed through an approximation it kept past its tolerance: it is of shapes Kerf moved, so it
@@ -808,7 +837,7 @@ public static class FitChecks
                                    ? $"{Cap(nameA)} and {nameB} are {Closer(d, gap)} mm apart at the nearest{where}: "
                                    : $"{Cap(nameA)} and {nameB} are at most {AtMost(d)} mm apart at the nearest{where}, and may be as little as {AtLeast(least)} mm apart " +
                                      "(Kerf couldn't prove there is no nearer place): ") +
-                               $"closer than the {Mm(gap)} mm you want between parts, so printed together they may fuse there.")
+                               $"closer than the {Line(gap)} mm you want between parts, so printed together they may fuse there.")
             {
                 Distance = d, Nearest = near,
             };
@@ -829,8 +858,8 @@ public static class FitChecks
         if (apart.Proved)
         {
             return new FitPair(a, b, FitKind.Borderline, "swarf.fit-borderline",
-                               $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}, and Kerf proves a distance to within {AtMost(apart.Allowance)} mm, so {what} is too near to call: " +
-                               $"they may be as little as {Under(least, d < line ? d : gap)} mm apart. Move them apart a little (0.01 mm will do) to be sure of the gap.")
+                               $"{Cap(nameA)} and {nameB} are {InWords.RoundedUp(Mm(d))} mm apart at the nearest{where}, and Kerf proves a distance to within {AtMost(apart.Allowance)} mm, so {what} is too near to call: " +
+                               $"they may be as little as {Under(least, d < line ? d : gap)} mm apart. Move them apart a little ({InWords.Fixed("0.01 mm")} will do) to be sure of the gap.")
             {
                 Distance = d, Nearest = near,
             };
@@ -838,7 +867,7 @@ public static class FitChecks
 
         return new FitPair(a, b, FitKind.Unchecked, Unproven,
                            $"{Cap(nameA)} and {nameB} couldn't be checked to the end{where}: Kerf found them {Checks.Fine(d)} mm apart, but couldn't prove there is no nearer place, and " +
-                           $"{(least <= Meeting ? "they may even touch or overlap" : $"they may be as little as {AtLeast(least)} mm apart")}, so {what} isn't known{(d < line ? $"; either way they are closer than the {Mm(gap)} mm you want between parts" : "")}.")
+                           $"{(least <= Meeting ? "they may even touch or overlap" : $"they may be as little as {AtLeast(least)} mm apart")}, so {what} isn't known{(d < line ? $"; either way they are closer than the {Line(gap)} mm you want between parts" : "")}.")
         {
             Distance = d, Nearest = near,
         };
@@ -969,11 +998,11 @@ public static class FitChecks
             if (c > f)
             {
                 var format = "0." + new string('#', places);
-                return (f.ToString(format, CultureInfo.InvariantCulture), c.ToString(format, CultureInfo.InvariantCulture));
+                return (InWords.Figure(found, f.ToString(format, CultureInfo.InvariantCulture), places, up: true), InWords.Figure(claimed, c.ToString(format, CultureInfo.InvariantCulture), places, up: false));
             }
         }
 
-        return (found.ToString("R", CultureInfo.InvariantCulture), claimed.ToString("R", CultureInfo.InvariantCulture));
+        return (InWords.Figure(found, found.ToString("R", CultureInfo.InvariantCulture)), InWords.Figure(claimed, claimed.ToString("R", CultureInfo.InvariantCulture)));
     }
 
     internal static FlanksSaid Flanks(int a, int b, string nameA, string nameB, ThreadPair thread, Checks.Apart flanks, Aligned? through, double gap, (Vector3, Vector3) near)
@@ -1023,8 +1052,8 @@ public static class FitChecks
                 $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together, in step, at most {AtMost(searched.Found)} mm apart on their flanks at the nearest, " +
                 (proved is { } p
                     ? $"but couldn't be checked to the end: they are proved only at least {AtLeast(p)} mm apart, through the aligned pair ({ThroughWords(thread, through!.Value)}), " +
-                      $"under the {Mm(gap)} mm you want between parts, so whether they are closer than that isn't known."
-                    : $"but couldn't be checked to the end: Kerf proves them only at least {AtLeast(searched.Least)} mm apart, under the {Mm(gap)} mm you want between parts, " +
+                      $"under the {Line(gap)} mm you want between parts, so whether they are closer than that isn't known."
+                    : $"but couldn't be checked to the end: Kerf proves them only at least {AtLeast(searched.Least)} mm apart, under the {Line(gap)} mm you want between parts, " +
                       $"and couldn't prove there is no nearer place, so whether they are closer than that isn't known. {NotOneScrew(thread)}{unaligned}."),
                 proved ?? searched.Least);
         }
@@ -1042,7 +1071,7 @@ public static class FitChecks
         var shown2 = Checks.Fine(f.Found);
         var figure = f.Proved ? $"{shown2} mm apart" : $"at most {AtMost(f.Found)} mm apart";
         var least = f.Proved
-            ? Checks.Fine(f.Least) == shown2 ? "" : $" (Kerf proves at least {AtLeast(f.Least)} mm)"
+            ? InWords.Plain(Checks.Fine(f.Least)) == InWords.Plain(shown2) ? "" : $" (Kerf proves at least {AtLeast(f.Least)} mm)"
             : proved is { } atLeast
                 ? $" and at least {AtLeast(atLeast)} mm, proved through the aligned pair ({ThroughWords(thread, through!.Value)})"
                 : $" (Kerf proves at least {AtLeast(f.Least)} mm, but couldn't prove there is no nearer place: {NotOneScrew(thread)}{unaligned})";
@@ -1543,7 +1572,7 @@ public static class FitChecks
 
         if (found is null)
         {
-            return new FitPair(a, b, FitKind.Apart, "swarf.fit-gap", $"{Cap(nameA)} and {nameB} are more than {Mm(gap)} mm apart{on}.") { OnMeshes = true };
+            return new FitPair(a, b, FitKind.Apart, "swarf.fit-gap", $"{Cap(nameA)} and {nameB} are more than {InWords.CutDown(Mm(gap))} mm apart{on}.") { OnMeshes = true };
         }
 
         var near = (F(found.A), F(found.B));
@@ -1576,7 +1605,7 @@ public static class FitChecks
             }
 
             return new FitPair(a, b, FitKind.Touching, "swarf.fit-touching",
-                               $"{Cap(nameA)} and {nameB} touch, with nothing shared{on}: printed together, they would fuse there. To print them together as separate parts, leave at least {Mm(gap)} mm between them.")
+                               $"{Cap(nameA)} and {nameB} touch, with nothing shared{on}: printed together, they would fuse there. To print them together as separate parts, leave at least {Line(gap)} mm between them.")
             {
                 Distance = 0, Nearest = near, Box = new Bounds(near.Item1, near.Item1), OnMeshes = true,
             };
@@ -1599,11 +1628,11 @@ public static class FitChecks
         }
 
         // Every warning of Kerf's on the mesh, in the export's words (SolidMesh.Said): its gap to a mesh is measured on it.
-        foreach (var n in taken.Said(name, $"{NumberValue.Format(PrintGeometry.MeshTolerance)} mm"))
+        foreach (var n in taken.Said(name, $"{InWords.Figure(PrintGeometry.MeshTolerance, NumberValue.Format(PrintGeometry.MeshTolerance))} mm"))
         {
             var said = n.Code == "swarf.mesh-off-tolerance"
-                ? $"{n.Message} Its gap to a mesh is measured on that mesh, so it is no closer than that."
-                : $"{n.Message} Its gap to a mesh is measured on that mesh.";
+                ? $"{n.Carrying.Message} Its gap to a mesh is measured on that mesh, so it is no closer than that."
+                : $"{n.Carrying.Message} Its gap to a mesh is measured on that mesh.";
             Note(missed, n.Code == "swarf.mesh-off-tolerance" ? "swarf.fit-mesh-off-tolerance" : n.Code, said);
         }
 
@@ -1664,8 +1693,13 @@ public static class FitChecks
     public static string Mm(double value)
     {
         var v = Math.Abs(value);
-        return Figure(v >= 10 ? Math.Round(value, 1) : v >= 1 ? Math.Round(value, 2) : v >= 0.01 ? Math.Round(value, 3) : Significant(value));
+        return InWords.Figure(value, Figure(v >= 10 ? Math.Round(value, 1) : v >= 1 ? Math.Round(value, 2) : v >= 0.01 ? Math.Round(value, 3) : Significant(value)),
+            v >= 10 ? 1 : v >= 1 ? 2 : 3);
     }
+
+    /// <summary>The least gap as a line that a figure said is under: rounded up in another unit, to the places <see cref="Closer"/>
+    /// and <see cref="Under"/> may cut theirs down to, so that figure reads under it there too; the largest least gap cut down, as its limit is said.</summary>
+    public static string Line(double gap) => gap == Printer.MostGap ? Printer.MostGapSaid : InWords.Figure(gap, InWords.Plain(Mm(gap)), 4, up: true);
 
     /// <summary>The least a pair may be apart, under the line it is too near (the least gap, or a figure found), with as
     /// many places as it takes to tell it from that line.</summary>
@@ -1678,7 +1712,7 @@ public static class FitChecks
             if (Math.Round(value, places) < Math.Round(gap, places))
             {
                 var scale = Math.Pow(10, places);
-                return Figure(Math.Floor(value * scale) / scale);
+                return InWords.Figure(value, Figure(Math.Floor(value * scale) / scale), places, up: false);
             }
         }
 
@@ -1695,20 +1729,22 @@ public static class FitChecks
     /// <summary>A gap closer than the least gap, with as many places as show it is closer: 0.1999, never 0.2.</summary>
     public static string Closer(double value, double gap)
     {
-        var said = Mm(value);
+        var said = InWords.Plain(Mm(value));
         for (var places = 3; places <= 12 && double.Parse(said, CultureInfo.InvariantCulture) >= gap; places++)
         {
             said = Figure(Math.Round(value, places));
         }
 
-        return said;
+        return InWords.Figure(value, said, 4, up: false);
     }
 
     /// <summary>A volume: "282.7 mm³", "0.000016 mm³"; never nought for one that isn't.</summary>
-    public static string Volume(double value) => $"{Figure(Math.Abs(value) >= 10 ? Math.Round(value, 1) : Math.Abs(value) >= 0.01 ? Math.Round(value, 3) : Significant(value))} mm³";
+    public static string Volume(double value) => $"{Sized(value)} mm³";
 
     /// <summary>An area: "480 mm²".</summary>
-    public static string AreaSaid(double value) => $"{Figure(Math.Abs(value) >= 10 ? Math.Round(value, 1) : Math.Abs(value) >= 0.01 ? Math.Round(value, 3) : Significant(value))} mm²";
+    public static string AreaSaid(double value) => $"{Sized(value)} mm²";
+
+    private static string Sized(double value) => InWords.Figure(value, Figure(Math.Abs(value) >= 10 ? Math.Round(value, 1) : Math.Abs(value) >= 0.01 ? Math.Round(value, 3) : Significant(value)));
 
     // A figure to three significant places.
     private static double Significant(double value) =>
@@ -1716,6 +1752,8 @@ public static class FitChecks
 
     // A number written as rounded, without a fixed count of places (NumberValue.Format keeps four, which made 1.6e-5 nought).
     private static string Figure(double value) => value.ToString("0.###############", CultureInfo.InvariantCulture);
+
+    private static string Place(Vector3 p) => $"({Mm(p.X)}, {Mm(p.Y)}, {Mm(p.Z)}) mm";
 
     /// <summary>
     /// The report as the command line and the assistants say it: what was checked and against what least gap, each pair
@@ -1727,7 +1765,7 @@ public static class FitChecks
         var text = new System.Text.StringBuilder();
         var bodies = string.Join(", ", report.Bodies.Select((b, i) => $"{i + 1} {b.Name}{(b.Mesh ? " (a mesh)" : "")}"));
         text.AppendLine(CultureInfo.InvariantCulture, $"Check fit of {named(report.Node)}: {(report.Bodies.Count == 1 ? "1 body" : $"{report.Bodies.Count} bodies")} ({bodies}), " +
-                                                      $"{(report.Looked == 1 ? "1 pair" : $"{report.Looked} pairs")}, against a least gap of {Mm(report.Gap)} mm{(report.GapChosen ? "" : " (Swarf's: none chosen)")}.");
+                                                      $"{(report.Looked == 1 ? "1 pair" : $"{report.Looked} pairs")}, against a least gap of {Line(report.Gap)} mm{(report.GapChosen ? "" : " (Swarf's: none chosen)")}.");
         foreach (var grave in report.Grave)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"WARNING, AS SERIOUS AS AN ERROR: {grave.Message} ({grave.Code}){(grave.Detail is { } d ? $"\n  Kerf: {d}" : "")}");
@@ -1741,14 +1779,14 @@ public static class FitChecks
         foreach (var p in report.Pairs)
         {
             var where = p.Nearest is { } n && p.Kind is not FitKind.Overlap
-                ? $" Nearest at ({Mm(n.A.X)}, {Mm(n.A.Y)}, {Mm(n.A.Z)}) and ({Mm(n.B.X)}, {Mm(n.B.Y)}, {Mm(n.B.Z)})."
-                : p.Box is { } box && p.Kind == FitKind.Overlap ? $" From ({Mm(box.Min.X)}, {Mm(box.Min.Y)}, {Mm(box.Min.Z)}) to ({Mm(box.Max.X)}, {Mm(box.Max.Y)}, {Mm(box.Max.Z)})." : "";
+                ? $" Nearest at {Place(n.A)} and {Place(n.B)}."
+                : p.Box is { } box && p.Kind == FitKind.Overlap ? $" From {Place(box.Min)} to {Place(box.Max)}." : "";
             text.AppendLine(CultureInfo.InvariantCulture, $"{(p.Note ? "NOTE" : "WARNING")} {p.Message}{where} ({p.Code})");
         }
 
         if (report.Clear > 0)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"Clear: {(report.Clear == 1 ? "1 other pair is" : $"{report.Clear} other pairs are")} farther apart than {Mm(report.Gap)} mm (by their boxes), so not measured exactly.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"Clear: {(report.Clear == 1 ? "1 other pair is" : $"{report.Clear} other pairs are")} farther apart than {InWords.CutDown(Mm(report.Gap))} mm (by their boxes), so not measured exactly.");
         }
 
         foreach (var line in report.Unchecked)
@@ -1764,6 +1802,6 @@ public static class FitChecks
         text.AppendLine(Measured + (report.Bodies.Any(b => b.Mesh) ? " A mesh is measured on its triangles, as said." : ""));
         text.AppendLine(NotCovered);
         text.Append(report.Finished ? $"Found: {report.Counted}." : "Not finished: what it didn't reach isn't known.");
-        return text.ToString();
+        return InWords.In(text.ToString(), report.Unit);
     }
 }

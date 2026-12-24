@@ -98,6 +98,9 @@ public sealed record Ghost(Vector3 Tint, float Opacity = Ghost.Usual, float Mix 
     // The lines' opacity at the usual: kept in that proportion to the faces', and never more than solid.
     private const float UsualLines = 0.6f;
 
+    /// <summary>Drawn over the solids, whatever is in front of it, and with no lines of its own: a mark inside a part (a joint's axis down its hole).</summary>
+    public bool Through { get; init; }
+
     /// <summary>A ghost in one tint, at the usual opacity: a Boolean's tool, focus's grey.</summary>
     public static implicit operator Ghost(Vector3 tint) => new(tint);
 
@@ -1562,9 +1565,14 @@ public sealed class Renderer
         // round the step that made it, which shares its faces) the solid face wins and isn't veiled by its own ghost.
         _gl.Enable(Gl.PolygonOffsetFill);
         _gl.PolygonOffset(2, 2);
-        foreach (var g in ghosts)
+        foreach (var g in ghosts.OrderBy(g => s.Ghosts[g.Item.Id].Through))
         {
             var ghost = s.Ghosts[g.Item.Id];
+            if (ghost.Through)
+            {
+                _gl.Disable(Gl.DepthTest);
+            }
+
             _gl.Uniform1f(_uMeshAlpha, ghost.Opacity);
             if (ghost.Mix >= 1)
             {
@@ -1578,12 +1586,13 @@ public sealed class Renderer
             }
         }
 
+        _gl.Enable(Gl.DepthTest);
         _gl.Disable(Gl.PolygonOffsetFill);
         _gl.Disable(Gl.CullFace);
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
         SetClips(_uLineClip, clip);
-        foreach (var g in ghosts)
+        foreach (var g in ghosts.Where(g => !s.Ghosts[g.Item.Id].Through))
         {
             var ghost = s.Ghosts[g.Item.Id];
             var tint = ghost.Over(s.Colours.Edge);

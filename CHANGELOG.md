@@ -9,6 +9,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Messages speak your unit.** In a document in inches, every length and place in an error, a warning or a report is in
+  inches, in the app, at the command line and to Claude; until now they were in millimetres. Change the unit and they change
+  at once. A place says its unit too, "at (20, 0, 5) mm", in every document and in exported C#. Kerf's own words, quoted
+  after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
@@ -16,7 +20,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   can't go inside another yet.
 - **Joints.** Hinge a lid to its box, slide a drawer, or fix a pin in its hole. With the assembly shown, Shift+click a face or an edge on each of two
   parts and choose **Hinge**, **Slide**, **Fix** or another; or keep the parts where they are. The part that moves then follows the other. A
-  joint's values take expressions, may have limits, and are free when left empty: the assembly says what is free to move, and a handle in the view drags it. Joints that close a loop are
+  joint's values take expressions, may have limits, and are free when left empty: the assembly says what is free to move, and a handle in the view drags it, as far as its limits. Joints that close a loop are
   refused by name for now. A **Joint frame** is where a joint holds a part, and warns if it may have gone to another hole or face.
 - **What you pick on a suppressed step's shape is kept.** With the last step suppressed, the view shows the shape it hands on. An edge or a
   face picked on that is now a new Fillet's or Shell's first pick, where before it was dropped.
@@ -179,6 +183,12 @@ The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0
 Swarf 0.12.x is a fix on the same Kerf. 0.1.0, 0.2.0 and 0.11.0 were never released, so this one holds what they were
 to: what Kerf 0.12 changed first, then 0.11.0's and 0.2.0's work, then what the 0.1.0 candidates had. "Before" below
 means a development build or one of those candidates.
+
+### Known fault
+
+- **Check fit can miss an overlap where a part is a mesh.** With an imported mesh (an STL or a 3MF), it can say two parts are
+  apart, or only touch, when they overlap: two thin plates that overlap at a corner, for example. Don't rely on its
+  answer for a mesh; look at the parts together as well. Solids aren't affected. To be fixed in 0.13.0.
 
 ### Kerf 0.12: changed since development builds on Kerf 0.11
 

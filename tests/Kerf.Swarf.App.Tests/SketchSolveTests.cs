@@ -430,6 +430,8 @@ public sealed partial class SketchSolveTests
     // about the origin, open, and a circle of diameter 10, 78.54 mm².)
     // (22 December 2026, what a loft follows: ten sketches of eight kept files added, recorded from the nodes and checked by
     // hand: squares of 20 mm, 400 mm²; circles of radius 5, 6 and 4, 25π, 36π and 16π; and a quarter arc of radius 40, open.)
+    // (23 December 2026, messages in the document's unit: a place in a warning says its unit, "at (5.01, 0.5, 0) mm": those words
+    // alone added to 22 places of 8 sketches, and "0.001 mm" for "a thousandth of a millimetre" in another; no figure moved.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

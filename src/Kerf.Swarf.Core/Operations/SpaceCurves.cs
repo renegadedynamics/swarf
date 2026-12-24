@@ -38,7 +38,7 @@ public static class SpaceCurves
     private static string F(double x)
     {
         var r = System.Math.Round(x, 4);
-        return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 4)/*>*/;
     }
 
     // Two figures told apart: to four places, or to as many more as it takes for them not to read the same.
@@ -50,7 +50,7 @@ public static class SpaceCurves
             var (x, y) = (a.ToString(form, System.Globalization.CultureInfo.InvariantCulture), b.ToString(form, System.Globalization.CultureInfo.InvariantCulture));
             if (x != y)
             {
-                return (x, y);
+                return (/*<*/Values.InWords.Figure(a, /*>*/x/*<*/, places)/*>*/, /*<*/Values.InWords.Figure(b, /*>*/y/*<*/, places)/*>*/);
             }
         }
 

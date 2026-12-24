@@ -479,8 +479,9 @@ public sealed partial class Inspector
             }
             catch (Exception e) when (e is SelectorException or Assist.AssistException)
             {
-                _typed[key] = (typed, e.Message, text);
-                problem.Text = e.Message;
+                var said = e is SelectorException refused ? InWords.In(refused.Carrying.Message, S.Graph.Settings) : e.Message;
+                _typed[key] = (typed, said, text);
+                problem.Text = said;
                 problem.IsVisible = true;
             }
         });

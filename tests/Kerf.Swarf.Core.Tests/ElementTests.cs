@@ -65,7 +65,7 @@ public sealed class ElementTests
 
     private static void Warns(Expectation then, Expectation now, string what = "edges", string? saying = null)
     {
-        var difference = then.Differences(now, what);
+        var difference = Values.InWords.Plain(then.Differences(now, what));
         Assert.True(difference is not null, $"no warning: {then} remembered, {now} selected");
         if (saying is not null)
         {
@@ -75,7 +75,7 @@ public sealed class ElementTests
 
     private static void Quiet(Expectation then, Expectation now, string what = "edges", string? label = null)
     {
-        var difference = then.Differences(now, what);
+        var difference = Values.InWords.Plain(then.Differences(now, what));
         Assert.True(difference is null, $"{label}: {difference}");
     }
 
@@ -396,7 +396,7 @@ public sealed class ElementTests
         }
 
         // Swapped, it says what is so: the one at 40 selected in place of the one at -40, and nothing moved.
-        var swapped = Of(before, Selects.Edges, [Rim(before, -40, 2.5)]).Differences(Of(after, Selects.Edges, [Rim(after, 40, 2.5)]), "edges");
+        var swapped = Values.InWords.Plain(Of(before, Selects.Edges, [Rim(before, -40, 2.5)]).Differences(Of(after, Selects.Edges, [Rim(after, 40, 2.5)]), "edges"));
         Assert.NotNull(swapped);
         Assert.Contains("the circle through (37, 0, 2.5) mm in place of the one through (-43, 0, 2.5) mm", swapped);
         Assert.DoesNotContain("now at", swapped);
@@ -589,7 +589,7 @@ public sealed class ElementTests
             var remembered = Of(wide, Selects.Edges, then);
             foreach (var now in Pairs(12))
             {
-                var difference = remembered.Differences(Of(narrow, Selects.Edges, now), "edges");
+                var difference = Values.InWords.Plain(remembered.Differences(Of(narrow, Selects.Edges, now), "edges"));
                 Assert.True(now.SequenceEqual(then) == difference is null, $"{string.Join(",", then)} remembered, {string.Join(",", now)} selected: {difference ?? "no warning"}");
             }
         }
@@ -686,7 +686,7 @@ public sealed class ElementTests
         static int Top(Part p) => p.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeometryKind == GeometryKind.Plane).MaxBy(x => Extent.Of(x.f.Bounds().Value).Centre[2]).i;
         var (before, after) = (Bracket(60), Bracket(30));
         var then = Of(before, Selects.Faces, [Top(before)]);
-        var difference = then.Differences(Of(after, Selects.Faces, [Top(after)]), "faces");
+        var difference = Values.InWords.Plain(then.Differences(Of(after, Selects.Faces, [Top(after)]), "faces"));
         // The plate's top, through (13, 0, 8), faces the same way and lies along the line from the disc, so by the rule
         // the disc isn't plainly the nearest; but it is 80 × 50, not 26 × 26, and half as far again, so it isn't said
         // to be like it: what changed in the disc is.
@@ -696,7 +696,7 @@ public sealed class ElementTests
         // Where another like it is truly about as near, that is still said, naming it: a hole at x = 10 remembered, and
         // now two, at 6 and 15, the one at 6 selected.
         var (one, two) = (Drilled(new Box(100, 50, 5), 10), Drilled(new Box(100, 50, 5), 6, 15));
-        var near = Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(two, Selects.Edges, [Rim(two, 6, 2.5)]), "edges");
+        var near = Values.InWords.Plain(Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(two, Selects.Edges, [Rim(two, 6, 2.5)]), "edges"));
         Assert.Equal("This selector now selects the circle through (3, 0, 2.5) mm, which may not be the one that was through (7, 0, 2.5) mm (another like " +
                      "it, through (12, 0, 2.5) mm, is about as near), unlike when it was made.", near);
 
@@ -704,7 +704,7 @@ public sealed class ElementTests
         // at 7 selected. Its size is within a quarter of the remembered one's.
         var bigger = ((Part)new Box(100, 50, 5)).Subtract(Placement.At(new Point3D(7, 0, 0)) * new Cylinder(3, 20)).Value
             .Subtract(Placement.At(new Point3D(14, 0, 0)) * new Cylinder(3.5, 20)).Value;
-        var rival = Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(bigger, Selects.Edges, [Rim(bigger, 7, 2.5)]), "edges");
+        var rival = Values.InWords.Plain(Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(bigger, Selects.Edges, [Rim(bigger, 7, 2.5)]), "edges"));
         Assert.NotNull(rival);
         Assert.Contains("is about as near)", rival);
     }

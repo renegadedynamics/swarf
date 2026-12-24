@@ -115,11 +115,16 @@ public sealed class JointTests
         Graph Of(string type, params (string, Argument)[] more) => Model(Joint("hinge", type, Under, On, more));
         Assert.Contains("Its Angle is 120°, past the most it may be, 90°.", (await Fails(Of("revolute", ("angle", Deg(120)), ("angle-most", Deg(90))), Joints.PastLimit)).Message);
         Assert.Contains("Its Angle is 370°, past the most it may be, 360°.", (await Fails(Of("revolute", ("angle", Deg(370)), ("angle-most", Deg(360))), Joints.PastLimit)).Message);
-        Assert.Contains("Its Along is -1 mm, past the least it may be, 0 mm.", (await Fails(Of("slider", ("along", Mm(-1)), ("along-least", Mm(0))), Joints.PastLimit)).Message);
+        Assert.Contains("Its Along is -1 mm, under the least it may be, 0 mm.", (await Fails(Of("slider", ("along", Mm(-1)), ("along-least", Mm(0))), Joints.PastLimit)).Message);
         Assert.Contains("free, and shown at 95°, past the most it may be, 90°", (await Fails(Of("revolute", ("angle-shown", Deg(95)), ("angle-most", Deg(90))), Joints.PastLimit)).Message);
         Assert.Contains("90.00001°", (await Fails(Of("revolute", ("angle", Deg(90.00001)), ("angle-most", Deg(90))), Joints.PastLimit)).Message);
         Assert.Contains("at least 90° and at most 10°", (await Fails(Of("revolute", ("angle-least", Deg(90)), ("angle-most", Deg(10))), Joints.BadLimits)).Message);
         Assert.Contains("tilt it by 30°, past the most it may be, 20°", (await Fails(Of("ball", ("turn-x", Deg(-30)), ("tilt-most", Deg(20))), Joints.PastLimit)).Message);
+        // Said in the document's own unit, and a turn is no length.
+        var slid = await Fails(Of("slider", ("along", Mm(50.8)), ("along-most", Mm(25.4))), Joints.PastLimit);
+        var inch = Settings.Default with { Length = NumberUnit.Inch };
+        Assert.Contains("Its Along is 2 in, past the most it may be, 1 in.", InWords.In(slid.Carrying.Message, inch));
+        Assert.Contains("Its Angle is 120°, past the most it may be, 90°.", InWords.In((await Fails(Of("revolute", ("angle", Deg(120)), ("angle-most", Deg(90))), Joints.PastLimit)).Carrying.Message, inch));
         // At a limit, it is within it; a turn about its own way tips nothing.
         Assert.IsType<AssemblyValue>((await Run(Of("revolute", ("angle", Deg(90)), ("angle-most", Deg(90))))).Values.Last(v => v is AssemblyValue));
         Assert.Single((await Run(Of("ball", ("turn-x", Deg(20)), ("turn-z", Deg(170)), ("tilt-most", Deg(20))))).Values.OfType<AssemblyValue>());
@@ -173,6 +178,9 @@ public sealed class JointTests
         // The stem from the base to a isn't in it.
         Assert.Contains("The joints two, three and four make a loop", (await Fails(Of(J("one", fa, On), J("two", fb, fa), J("three", fc, fb), J("four", fa, fc)), Joints.Loop)).Message);
         Assert.Contains("The joints two and three make a loop", (await Fails(Of(J("one", fa, On), J("two", fb, fa), J("three", fa, fb), J("four", fc, fa)), Joints.Loop)).Message);
+
+        // Two between the same two parts, as two hinges on one lid are.
+        Assert.Contains("one is enough to hold the part, as with two hinges on one lid", (await Fails(Of(J("one", fa, On), J("two", fa, On)), Joints.Loop)).Try);
 
         // From one fixed part to another.
         var shelf = Part("shelf", Ref(Cover));

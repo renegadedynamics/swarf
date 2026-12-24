@@ -12,8 +12,11 @@ namespace Kerf.Swarf.Core.Export;
 /// fails there too (a missing input is <c>swarf.missing-argument</c>, as in the app), or the export's own where the graph
 /// is fine and C# can't say it (<see cref="Unwritten"/>), or there is nothing to export (<see cref="Nothing"/>).
 /// </summary>
-public sealed class ExportException(string code, string message) : Exception(message)
+public sealed class ExportException(string code, string message) : Exception(Values.InWords.Plain(message))
 {
+    /// <summary>The message in a document's unit.</summary>
+    public string In(Values.NumberUnit unit) => Values.InWords.In(message, unit);
+
     /// <summary>The C# export can't write this part of a graph that Swarf works out.</summary>
     public const string Unwritten = "swarf.export-csharp-unwritten";
 
@@ -126,7 +129,7 @@ public static class CSharpExport
 
         // "\n" alone on every platform, so a model's code is the same wherever it is exported: on Windows AppendLine writes
         // "\r\n", and text built in from a checkout there may hold it. A "\r" in the document's own text is escaped, so none is lost.
-        static string Lf(string code) => code.Replace("\r", "", StringComparison.Ordinal);
+        static string Lf(string code) => InWords.Shown(code).Replace("\r", "", StringComparison.Ordinal);
     }
 
     /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact. Its lines end in
@@ -140,7 +143,7 @@ public static class CSharpExport
         {
             return $"new({A(frame.Origin)}, {A(frame.X)}, {A(frame.Z)}, {A(frame.Of)}, {A(frame.Centre)}, {A(frame.Size)}, [{string.Join(", ", frame.How.Select(StringLiteral))}],\n{indent}[\n" +
                    string.Concat(frame.Marks.Select(m => $"{indent}    new({StringLiteral(m.Kind)}, {(m.Outline ? "true" : "false")}, {(m.Picked ? "true" : "false")}, {A(m.At)}, {N(m.Size)}, {A(m.Look)}, {A(m.Made)}, {A(m.Run)}),\n")) + $"{indent}])" +
-                   (new[] { frame.FirstX is { } fx ? $"FirstX = {A(fx)}" : "", frame.FirstZ is { } fz ? $"FirstZ = {A(fz)}" : "", frame.Doubt is { } doubt ? $"Doubt = {StringLiteral(doubt)}" : "" }
+                   (new[] { frame.FirstX is { } fx ? $"FirstX = {A(fx)}" : "", frame.FirstZ is { } fz ? $"FirstZ = {A(fz)}" : "", frame.Doubt is { } doubt ? $"Doubt = {StringLiteral(InWords.Plain(doubt))}" : "" }
                        .Where(p => p.Length > 0).ToArray() is { Length: > 0 } more ? $" {{ {string.Join(", ", more)} }}" : "");
         }
 
@@ -2194,7 +2197,7 @@ public static class CSharpExport
             TextValue t => StringLiteral(t.Text),
             ChoiceValue c => StringLiteral(c.Choice),
             BooleanValue b => b.Boolean ? "true" : "false",
-            _ => throw new ExportException(ExportException.Unwritten, $"A switch can't switch on {value.Summary}."),
+            _ => throw new ExportException(ExportException.Unwritten, $"A switch can't switch on {value.Worded}."),
         };
 
         private static string CaseKeyLiteral(string key) =>
@@ -2324,13 +2327,13 @@ public static class CSharpExport
             // A frame of no part, or of two: refused as the node is.
             if ((AssemblyShapes.FrameProblem(_graph, operation, nodes[index]) ?? AssemblyShapes.JointProblem(_graph, operation, nodes[index])) is { } unheld)
             {
-                throw new ExportException(unheld.Code, $"{where}: {unheld.Message}");
+                throw new ExportException(unheld.Code, $"{where}: {unheld.Carrying.Message}");
             }
 
             // A placement against a part made from the part placed: refused as the node is (Parameter.Apart).
             if (Graphs.Apart.Refusal(_graph, operation, arguments) is { } apart)
             {
-                throw new ExportException(apart.Code, $"{where}: {apart.Message}");
+                throw new ExportException(apart.Code, $"{where}: {apart.Carrying.Message}");
             }
 
             string Asked(string name)
@@ -3024,7 +3027,7 @@ public static class CSharpExport
 
                 case Missing m:
                     // What it used was deleted (D2): there is nothing to write, and a default would be a guess.
-                    throw new ExportException("swarf.missing-input", $"{where}: {m.Deleted} {m.Gone}, and nothing was given in its place (it was {m.Was}).");
+                    throw new ExportException("swarf.missing-input", $"{where}: {m.Deleted} {m.Gone}, and nothing was given in its place (it was {InWords.AsTyped(m.Was)}).");
                 default:
                     throw new ExportException(ExportException.Unwritten, $"{where}: an argument of an unknown kind.");
             }
@@ -3065,7 +3068,7 @@ public static class CSharpExport
     private static string Default(FunctionInput input, string function) =>
         input.Default is Literal l ? Literal(l, function)
         : input.DefaultValue is { } value and not ErrorValue ? Literal(value, function)
-        : throw new ExportException(ExportException.Unwritten, $"{function}: the default of the input \"{input.Name}\" can't be worked out{(input.DefaultValue is ErrorValue e ? $": {e.Message}" : ".")}");
+        : throw new ExportException(ExportException.Unwritten, $"{function}: the default of the input \"{input.Name}\" can't be worked out{(input.DefaultValue is ErrorValue e ? $": {e.Carrying.Message}" : ".")}");
 
     // A literal argument: a number always in millimetres or degrees, as Kerf takes it (D8 of docs/format-4.md), with what
     // the maker typed in a comment where that was another unit, so the C# can be read against the graph: 25.4 /* 1 in */.

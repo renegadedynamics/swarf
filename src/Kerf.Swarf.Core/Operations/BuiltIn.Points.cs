@@ -39,7 +39,7 @@ public static partial class BuiltIn
         CurveValue c => c.Segments,
         EdgesValue e => e.Edges,
         SketchValue k => k.Sketch,
-        _ => throw new ArgumentException($"A curve is a curve, a sketch's curves or edges, not {value.Summary}."),
+        _ => throw new ArgumentException($"A curve is a curve, a sketch's curves or edges, not {value.Worded}."),
     };
 
     // What a node's rule took, kept with its result for the evaluator to check against what the node remembers: told by the shape

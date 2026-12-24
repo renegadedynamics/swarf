@@ -139,7 +139,7 @@ public static partial class SketchCommands
         }
 
         var edited = Commands.Edit(s, s.Graph.Replace(changed), s.Selected);
-        if (EditRefused(tool, before, SketchView.Of(edited with { Results = s.Results, ResultsOf = edited.Graph }, m.Node)) is { } refused)
+        if (EditRefused(tool, before, SketchView.Of(edited with { Results = s.Results, ResultsOf = edited.Graph }, m.Node), s.Graph.Settings.Length) is { } refused)
         {
             return s with { Sketching = m with { Said = refused, Size = null } };
         }
@@ -163,7 +163,7 @@ public static partial class SketchCommands
     /// worse. Said in the maker's words first, each constraint by what it holds, never by Kerf's id; Kerf's own words are the
     /// detail.
     /// </summary>
-    public static SketchSaid? EditRefused(string tool, SketchView before, SketchView? after)
+    public static SketchSaid? EditRefused(string tool, SketchView before, SketchView? after, Core.Values.NumberUnit? length = null)
     {
         const string left = "so the sketch was left as it was";
         if (after is null)
@@ -195,7 +195,7 @@ public static partial class SketchCommands
                 ? $"with it, {(named.Length > 0 ? named : "two curves")} would only just touch, so how much the sketch is held couldn't be counted for certain, {left}. " +
                   "Join them where they touch first (a Coincident), then try again."
                 : $"it would leave the sketch with a warning{(named.Length > 0 ? $" ({named})" : "")}, {left}.";
-        return new SketchSaid($"{tool} wasn't done: {why}", Problem: true) { Detail = $"Kerf: {issue.Message}" };
+        return new SketchSaid($"{tool} wasn't done: {why}", Problem: true) { Detail = $"Kerf: {Core.Values.InWords.Kerfs(issue.Message, length ?? Core.Values.NumberUnit.Millimetre)}" };
     }
 
     // What Kerf's ids name, in words: each constraint by what it holds ("Tangent: h and arc1"), each entity by its name.

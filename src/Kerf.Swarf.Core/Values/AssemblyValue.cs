@@ -24,6 +24,8 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
 
     public override string Summary => $"placed part, {Shape.Summary}";
 
+    internal override string Worded => $"placed part, {Shape.Worded}";
+
     /// <summary>How far it is offset, and how it is turned first, as the maker gave them.</summary>
     public required VectorValue Offset { get; init; }
 
@@ -121,7 +123,9 @@ public sealed record JointValue(string Type, Placement Between, JointFrameValue 
 {
     public override ValueKind Kind => ValueKind.Joint;
 
-    public override string Summary => $"{Type} joint, {string.Join(", ", new[] { $"{Move.PartName} to {Against.PartName}" }.Concat(Free.Select(f => $"{f.Name} free, shown at {f.Value.Summary}")))}";
+    public override string Summary => InWords.Plain(Worded);
+
+    internal override string Worded => $"{Type} joint, {string.Join(", ", new[] { $"{Move.PartName} to {Against.PartName}" }.Concat(Free.Select(f => $"{f.Name} free, shown at {f.Value.Worded}")))}";
 
     /// <summary>The values left free.</summary>
     public IEnumerable<JointFigure> Free => Figures.Where(f => f.Free);
@@ -132,9 +136,12 @@ public sealed record JointValue(string Type, Placement Between, JointFrameValue 
     /// <summary>The part it put in its place, by name: the one that moves, or, where that is nearer a fixed part, the other. Null until the assembly has placed them.</summary>
     public string? Places { get; init; }
 
+    /// <summary>How far a ball may tip, in degrees; null where there is no limit.</summary>
+    public double? TiltMost { get; init; }
+
     public bool Equals(JointValue? other) =>
         other is not null && Type == other.Type && Between.Frame.Equals(other.Between.Frame) && Move.Equals(other.Move) && Against.Equals(other.Against) && Figures.SequenceEqual(other.Figures) &&
-        Held.Equals(other.Held) && Places == other.Places;
+        Held.Equals(other.Held) && Places == other.Places && TiltMost == other.TiltMost;
 
     public override int GetHashCode() => HashCode.Combine(Type, Move, Against, Figures.Count);
 }
@@ -177,7 +184,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
 
     /// <summary>What is free, and where it is shown: "hinge's Angle, shown at 0°"; of many, the first few. <paramref name="shown"/> gives a figure in the maker's unit.</summary>
     public string FreeWords(Func<Value, string>? shown = null) =>
-        Listed(Joints.SelectMany(j => j.Joint.Free.Select(f => $"{j.Name}'s {f.Name}, shown at {(shown ?? (v => v.Summary))(f.Value)}")));
+        Listed(Joints.SelectMany(j => j.Joint.Free.Select(f => $"{j.Name}'s {f.Name}, shown at {(shown ?? (v => v.Worded))(f.Value)}")));
 
     /// <summary>The part that stays still, or null where none does (<see cref="WhyNotGrounded"/>).</summary>
     public NodeId? Grounded { get; init; }

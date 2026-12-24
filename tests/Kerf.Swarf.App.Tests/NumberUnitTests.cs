@@ -388,7 +388,7 @@ public sealed class NumberUnitTests
     {
         // Rounding in whole millimetres, whatever the document's unit, would round 1.3 in to 33 mm.
         var round = new Call("math.round", 1, Node.Args(("a", Literal.Number(1.3, NumberUnit.Inch))));
-        Assert.Equal(BuiltIn.RoundingALength("round"), Assert.IsType<ErrorValue>(Literals.Value(round)).Message);
+        Assert.Equal(InWords.Plain(BuiltIn.RoundingALength("round")), Assert.IsType<ErrorValue>(Literals.Value(round)).Message);
         Assert.Equal(new NumberValue(3, Dimension.None),
             Literals.Value(new Call("math.round", 1, Node.Args(("a", new Call("math.divide", 1, Node.Args(("a", Literal.Number(3.3, NumberUnit.Inch)), ("b", Literal.Number(1, NumberUnit.Inch)))))))));
     }

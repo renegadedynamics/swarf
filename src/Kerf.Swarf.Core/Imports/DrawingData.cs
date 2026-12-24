@@ -822,7 +822,7 @@ public static partial class DrawingSketch
         if (tooLarge.Count > 0)
         {
             warnings.Add(new Notice("swarf.import-drawing-open-branch-too-large",
-                $"Open curves of {name} meet more than two at a point, at {string.Join(", ", tooLarge.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})"))}, but are too many for Swarf to find the areas they enclose in good time ({MaxRegionPieces:N0} curves at most), so they stay open curves with no face.")
+                $"Open curves of {name} meet more than two at a point, at {string.Join(", ", tooLarge.Take(3).Select(p => $"({At(p.X)}, {At(p.Y)}) mm"))}, but are too many for Swarf to find the areas they enclose in good time ({MaxRegionPieces:N0} curves at most), so they stay open curves with no face.")
             {
                 Try = "Join the lines into closed outlines in the program that made the file (Join, or Polyline Edit), and import it again.",
             });
@@ -886,7 +886,7 @@ public static partial class DrawingSketch
         if (gaps.Count > 0)
         {
             warnings.Add(new Notice("swarf.import-drawing-nearly-closed",
-                Invariant($"{(gaps.Count == 1 ? "A path" : $"{gaps.Count} paths")} of {name} almost close{(gaps.Count == 1 ? "s" : "")}, with a gap of {gaps.Max():0.######} mm{(gaps.Count == 1 ? "" : " at most")}, and {(gaps.Count == 1 ? "is" : "are")} left open, so {(gaps.Count == 1 ? "it makes" : "they make")} no face."))
+                Invariant($"{(gaps.Count == 1 ? "A path" : $"{gaps.Count} paths")} of {name} almost close{(gaps.Count == 1 ? "s" : "")}, with a gap of {InWords.Figure(gaps.Max(), Invariant($"{gaps.Max():0.######}"))} mm{(gaps.Count == 1 ? "" : " at most")}, and {(gaps.Count == 1 ? "is" : "are")} left open, so {(gaps.Count == 1 ? "it makes" : "they make")} no face."))
             {
                 Try = "Close the path in the program that made it, or join its ends in a sketch.",
             });
@@ -1487,7 +1487,7 @@ public static partial class DrawingSketch
             }
         }
 
-        static string Places(List<P2> at) => string.Join(", ", at.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})")) +
+        static string Places(List<P2> at) => string.Join(", ", at.Take(3).Select(p => $"({At(p.X)}, {At(p.Y)}) mm")) +
                                              (at.Count > 3 ? Invariant($" and {at.Count - 3:N0} more places") : "");
         if (asFaces.Count > 0)
         {
@@ -1534,7 +1534,7 @@ public static partial class DrawingSketch
         if (overlapping > 0)
         {
             warnings.Add(new Notice("swarf.import-drawing-faces-overlap",
-                $"{overlapping} faces of {name} overlap one another: {N(overlap)} mm² is inside two faces at once, so an extrusion of them gives solids that overlap.")
+                $"{overlapping} faces of {name} overlap one another: {InWords.Figure(overlap, N(overlap))} mm² is inside two faces at once, so an extrusion of them gives solids that overlap.")
             {
                 Try = "Check the drawing in the program that made it: shapes drawn over each other are better united there.",
             });
@@ -1694,7 +1694,7 @@ public static partial class DrawingSketch
         var (_, plan, made) = Built(drawing, "the drawing", default, facesFrom);
         if (plan.Problem is { } problem)
         {
-            throw new Export.ExportException(problem.Code, problem.Message);
+            throw new Export.ExportException(problem.Code, problem.Carrying.Message);
         }
 
         var code = new System.Text.StringBuilder("new Sketch(new Shape[] {");
@@ -2042,4 +2042,7 @@ public static partial class DrawingSketch
 
     /// <summary>A number in invariant culture, for messages.</summary>
     internal static string N(double x) => x.ToString("0.######", CultureInfo.InvariantCulture);
+
+    // The same in a message: with its length, for the document's unit.
+    private static string At(double x) => InWords.Figure(x, N(x), 6);
 }

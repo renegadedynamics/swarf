@@ -650,12 +650,12 @@ public sealed partial class Inspector : UserControl
         {
             var value = Expressions.Value(S, current);
             comes.Text = value switch { null => "= … (worked out as it runs)", ErrorValue e => "", _ => $"= {S.Graph.Settings.Show(value)}" };
-            Show(value is ErrorValue failed ? failed.Message : null);
+            Show(value is ErrorValue failed ? failed.In(S.Graph.Settings.Length).Message : null);
         }
         else
         {
             comes.IsVisible = false;
-            Show(plain is not null ? p.Check(plain.Value) : null);
+            Show(plain is not null ? InWords.In(p.Check(plain.Value), S.Graph.Settings) : null);
             // A value whose handle snaps to named positions (a placement's slides): which it is at, and that it is a figure.
             if (plain is not null && p.Grips is not null && Handles.For(S, _store.Registry).FirstOrDefault(h => h.Node == node.Id && h.Parameter.Name == p.Name) is { } handle &&
                 Handles.Positions(handle, ((NumberValue)plain.Value).Number) is { } positions)
@@ -857,8 +857,8 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
                 // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
                 // Its faces are flat, which Kerf always bounds; were one not (C32), the size is said unknown.
-                _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {boxed.Said}"
-                                                      : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(boxed)));
+                _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {InWords.In(boxed.Said, S.Graph.Settings)}"
+                                                      : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(boxed, S.Graph.Settings)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
                 break;
@@ -870,7 +870,7 @@ public sealed partial class Inspector : UserControl
                 var all = surface.Shown;
                 _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(surface.Area)}, of one side"));
                 _properties.Children.Add(Property("Size", Boxes.Of(all) is var around && around.Known is not { } b ? $"unknown: {around.Said}"
-                                                      : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(around)));
+                                                      : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(around, S.Graph.Settings)));
                 _properties.Children.Add(Property("Faces, edges", $"{all.Faces().Count}, {all.Edges().Count}"));
                 _properties.Children.Add(Property("Open boundary", S.Graph.Settings.Show(new NumberValue(surface.Boundary.Sum(e => e.Length), Dimension.Length))));
                 _properties.Children.Add(Property("Volume", "none: a surface encloses nothing"));
@@ -895,7 +895,7 @@ public sealed partial class Inspector : UserControl
                 Warnings(node, assembly);
                 break;
             case PlacedValue placed:
-                _properties.Children.Add(Property("Shape", placed.From ?? placed.Shape.Summary));
+                _properties.Children.Add(Property("Shape", placed.From ?? S.Graph.Settings.Summary(placed.Shape)));
                 if (placed.ByJoints)
                 {
                     _properties.Children.Add(Property("Placed by", placed.By ?? "joints"));
@@ -936,7 +936,7 @@ public sealed partial class Inspector : UserControl
                 {
                     null => "none: nothing in it makes one",
                     PartValue op => NodeText.Output(op),
-                    var shape => shape.Summary,
+                    var shape => S.Graph.Settings.Summary(shape),
                 }));
                 foreach (var (name, v) in o.Named.OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
@@ -946,10 +946,10 @@ public sealed partial class Inspector : UserControl
                 Warnings(node, o);
                 break;
             case ListValue l:
-                _properties.Children.Add(Property("Items", l.Summary));
+                _properties.Children.Add(Property("Items", S.Graph.Settings.Summary(l)));
                 for (var i = 0; i < l.Items.Count && i < 50; i++)
                 {
-                    _properties.Children.Add(Property($"[{i}]", l.Items[i] is PartValue lp ? NodeText.Output(lp) : l.Items[i].Summary));
+                    _properties.Children.Add(Property($"[{i}]", l.Items[i] is PartValue lp ? NodeText.Output(lp) : S.Graph.Settings.Summary(l.Items[i])));
                 }
 
                 Warnings(node, l);
@@ -1123,7 +1123,7 @@ public sealed partial class Inspector : UserControl
     {
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
         {
-            await clipboard.SetTextAsync(text);
+            await clipboard.SetTextAsync(InWords.Shown(text));
         }
     }
 
@@ -1196,7 +1196,7 @@ public sealed partial class Inspector : UserControl
         _properties.Children.Add(Property("Parts", assembly.Parts.Count.ToString(CultureInfo.InvariantCulture)));
         foreach (var part in assembly.Parts.Take(50))
         {
-            _properties.Children.Add(Property(part.Name, part.ShapeName ?? part.Placed.Shape.Summary));
+            _properties.Children.Add(Property(part.Name, part.ShapeName ?? S.Graph.Settings.Summary(part.Placed.Shape)));
         }
 
         if (assembly.Parts.Count > 50)
@@ -1238,7 +1238,7 @@ public sealed partial class Inspector : UserControl
         _properties.Children.Add(Property("Volume", without is not null ? $"not given: {without}"
                                                     : volume is not { } figure ? "working…" : $"{figure.Said(S.Graph.Settings.Volume(figure.Value))}, its parts added up"));
         var box = assembly.Box;
-        _properties.Children.Add(Property("Size", box.Known is { } b ? S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(box)
+        _properties.Children.Add(Property("Size", box.Known is { } b ? S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(box, S.Graph.Settings)
                                                   : $"unknown: {box.Said}"));
         _properties.Children.Add(Property("Clashes", "not checked: parts may pass through each other"));
     }
@@ -1283,7 +1283,7 @@ public sealed partial class Inspector : UserControl
         IReadOnlyList<Notice> said = [.. ofVolume, .. KerfWarnings.Said(taken.Warnings, "measure", already: ofVolume)];
         for (var i = 0; i < said.Count; i++)
         {
-            var warned = Ui.Text(said[i].Line, Tokens.TextSmall, Tokens.Warning);
+            var warned = Ui.Text(said[i].In(S.Graph.Settings.Length).Line, Tokens.TextSmall, Tokens.Warning);
             warned.TextWrapping = TextWrapping.Wrap;
             warned.Name = $"Property.warning.{i}"; // for tests
             _properties.Children.Add(warned);
@@ -1293,7 +1293,7 @@ public sealed partial class Inspector : UserControl
         // Kerf's reason where it gave one, never shown as a figure. The node's warning reads the loose box alone, so a part
         // whose tight box alone fell back is said here. One Kerf measured from a fine mesh (from Kerf 0.10.0-offline.24) is a
         // size, said with how closely.
-        _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Maximum.X - size.Minimum.X, size.Maximum.Y - size.Minimum.Y, size.Maximum.Z - size.Minimum.Z) + Measured(b)
+        _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Maximum.X - size.Minimum.X, size.Maximum.Y - size.Minimum.Y, size.Maximum.Z - size.Minimum.Z) + Measured(b, S.Graph.Settings)
                                                   : $"unknown: {b.Said}"));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
@@ -1308,7 +1308,7 @@ public sealed partial class Inspector : UserControl
     }
 
     // After a size Kerf measured from a fine mesh (C32): how closely, in Swarf's words; nothing after one known exactly.
-    private static string Measured(Boxed boxed) => boxed.IsMeasured ? $" ({boxed.Noted})" : "";
+    private static string Measured(Boxed boxed, Settings settings) => boxed.IsMeasured ? $" ({InWords.In(boxed.NotedAs(InWords.Of), settings)})" : "";
 
     private static Control Property(string name, string value)
     {

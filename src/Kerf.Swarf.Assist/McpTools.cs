@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using ModelContextProtocol.Protocol;
@@ -91,8 +92,9 @@ public static class McpTools
         through a point (Z through (10 mm, 0 mm, 0 mm)), an axis node, one straight edge, one round face (a hole's
         wall: its axis), or one flat face (its normal: a direction for a line pattern). A positive angle turns anticlockwise seen from the axis's tip; an axis from an edge or a face
         points up (+Z), else towards +X, else +Y, and for the other way you give a negative angle. Always write the unit of a
-        length or an angle (mm, cm, m, in, ft, °): a number keeps it. Every length in a reply is in the document's
-        unit, with it; `describe` says the unit first. In a document in millimetres a bare length is millimetres; in
+        length or an angle (mm, cm, m, in, ft, °): a number keeps it. Every length and place in a reply is in the
+        document's unit, with it, but words quoted from Kerf, which say they are in millimetres where the document isn't;
+        `describe` says the unit first. In a document in millimetres a bare length is millimetres; in
         any other a bare length is refused, in arguments, starters, sketch text and points alike. An angle's bare
         number is degrees; beside * / a bare number is plain. A Number says its kind: kind=length (the default),
         angle or number (a count); value=30° makes an angle. Mixes that can only fail (a length plus a plain number,
@@ -231,9 +233,12 @@ public static class McpTools
           before it, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a step
           added there must say its shape.
         - Parts that move against each other are held by joints: in the assembly's nodes block, add an asm.frame on each of two parts
-          (pick = faces(@lid: ...) or edges(@lid: ...), of the part by its name in the assembly: a hole's round face, a rim, a flat face), then an
+          (pick = faces(@lid: ...) or edges(@lid: ...), of the part by its name in the assembly: a hole's round face, a rim, a flat face;
+          points = out for a flat face; for a round face or an edge, the way along
+          it: plus-x, plus-y, plus-z, or minus-x, minus-y, minus-z, of the part as it is drawn), then an
           asm.joint with type (rigid, revolute, slider, cylindrical, planar, ball), move and against = the two frames, and set the
-          part that moves to placed-by = joints. ways = facing where two faces meet, same where two axes run the same way. Its
+          part that moves to placed-by = joints. ways = facing where two faces meet, same where two axes run the same way; left out, it is
+          that. One joint holds a part, even a lid with two hinges on one line. Its
           values (angle, along …) are of the part that moves, measured in the other's frame; left out, a value is free, and `describe`
           says what is free. The joints run out from the fixed parts as a tree: a loop is an error naming them. Run `fit_check` to see whether the parts clash.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
@@ -335,7 +340,7 @@ public static class McpTools
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Move(node, how)));
-        Add("settings", "The document's settings: its length unit, and what STL, 3MF and glTF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a distance in millimetres; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
+        Add("settings", "The document's settings: its length unit, and what STL, 3MF and glTF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a length, reported in the document's unit; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
             ([Description("A tolerance, a length with its unit (0.01 mm); leave out to keep it.")] string? tolerance = null,
              [Description("An angle (15°); leave out to keep it.")] string? angle = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
@@ -471,7 +476,7 @@ public static class McpTools
             // What the picture can't show (drawn by a damaged part's edges' extent, C32) said beside it.
             return new CallToolResult
             {
-                Content = drawn.Note is { } note ? [ImageContentBlock.FromBytes(drawn.Png, "image/png"), new TextContentBlock { Text = note }]
+                Content = drawn.Note is { } note ? [ImageContentBlock.FromBytes(drawn.Png, "image/png"), new TextContentBlock { Text = InWords.Shown(note) }]
                     : [ImageContentBlock.FromBytes(drawn.Png, "image/png")],
             };
         }
@@ -536,7 +541,9 @@ public static class McpTools
         return string.Join('\n', lines);
     }
 
-    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
+    // Everything a tool answers goes through these: a length no one wrote in the document's unit reads in millimetres, with it
+    // (InWords.Shown), never as what carries it.
+    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = InWords.Shown(text) }] };
 
-    private static CallToolResult Error(string text) => new() { Content = [new TextContentBlock { Text = text }], IsError = true };
+    private static CallToolResult Error(string text) => new() { Content = [new TextContentBlock { Text = InWords.Shown(text) }], IsError = true };
 }

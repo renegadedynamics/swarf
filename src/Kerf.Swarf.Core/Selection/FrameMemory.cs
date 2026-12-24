@@ -73,7 +73,9 @@ public static class FrameMemory
         public double[]? FirstZ { get; init; }
 
         /// <summary>What was said of it after an earlier edit and hasn't been answered, or null. The places are then as they were before that,
-        /// and only the part being so again clears it, but for the maker's answer.</summary>
+        /// and only the part being so again clears it, but for the maker's answer.
+        /// In the app its lengths are carried, so it is said in the document's unit, whatever that is by then; the file keeps them
+        /// (<c>InWords.Pieces</c>).</summary>
         public string? Doubt { get; init; }
 
         public bool Equals(Held? other) => other is not null && ToString() == other.ToString();
@@ -910,8 +912,11 @@ public static class FrameMemory
     private static string Degrees(double angle) => $"{(angle < 10 ? System.Math.Round(angle, 1) : System.Math.Round(angle)).ToString(System.Globalization.CultureInfo.InvariantCulture)}°";
 
     // To a hundredth of a millimetre, or as much finer as the part is small.
-    private static string Figure(double x, Held of) =>
-        (System.Math.Round(x, System.Math.Clamp(3 - (int)System.Math.Floor(System.Math.Log10(System.Math.Max(Length(of.Size), 1e-9))), 2, 12)) + 0.0).ToString("0.############", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Figure(double x, Held of)
+    {
+        var places = System.Math.Clamp(3 - (int)System.Math.Floor(System.Math.Log10(System.Math.Max(Length(of.Size), 1e-9))), 2, 12);
+        return /*<*/InWords.Figure(x, /*>*/(System.Math.Round(x, places) + 0.0).ToString("0.############", System.Globalization.CultureInfo.InvariantCulture)/*<*/, places)/*>*/;
+    }
 
     // A direction as a maker reads it: a shape's own X, Y or Z where it is one.
     private static string Way(double[] d) =>

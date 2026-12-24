@@ -1215,13 +1215,13 @@ public static class Patches
     private static Point3D Middle(System.Collections.Generic.IReadOnlyList<Point3D> of) =>
         new((of.Min(p => p.X) + of.Max(p => p.X)) / 2, (of.Min(p => p.Y) + of.Max(p => p.Y)) / 2, (of.Min(p => p.Z) + of.Max(p => p.Z)) / 2);
 
-    private static string P(Point3D p) => $"({F(p.X)}, {F(p.Y)}, {F(p.Z)})";
+    private static string P(Point3D p) => $"({F(p.X)}, {F(p.Y)}, {F(p.Z)}) mm";
 
     // A figure as a maker reads it: four places, and one too small for them in full enough to be told from nothing.
     private static string F(double x)
     {
         var text = System.Math.Abs(x) >= 5e-5 || System.Math.Abs(x) < 1e-7 ? x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) : x.ToString("0.#######", System.Globalization.CultureInfo.InvariantCulture);
-        return text == "-0" ? "0" : text;
+        return /*<*/Values.InWords.Figure(x, /*>*/text == "-0" ? "0" : text/*<*/, 4)/*>*/;
     }
     // </exported>
 }

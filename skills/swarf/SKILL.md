@@ -118,8 +118,10 @@ with no name by its place, `node 3`), so check each node works on what you meant
 | `default` | the parameter's default |
 
 **Always write the unit** of a length or an angle (`40 mm`, `1.5 in`, `30°`): a number keeps the unit it is written in,
-in the file and wherever it's shown. **The tools report every length in the document's unit, with it**, and `describe`
-says the unit first. In a document in millimetres a bare length is millimetres; **in any other document a bare length
+in the file and wherever it's shown. **The tools report every length in the document's unit, with it**, in errors,
+warnings and reports too, a place with it after the brackets (`at (1, 0, 0.5) in`); words quoted from Kerf stay in
+millimetres, and say so ("Kerf's own words, its lengths in millimetres"). `describe` says the unit first. In a document
+in millimetres a bare length is millimetres; **in any other document a bare length
 is refused** (arguments, starters' sizes, sketch text and points alike: write `(10 mm, 0 mm)`), so a length read as
 `1 in` is never written back as a bare 25.4. Beside a length in `+`, `-`, a comparison, `min` or `max`, a bare number
 is of its kind (`wall + 2` is stored as `wall + 2 mm`); beside `*` or `/`, none (`3 * wall`); where the other side's
@@ -248,9 +250,10 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   Change the shapes, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a
   step added there must say its shape. Then run `swarf fit-check FILE` to see whether they clash.
 - **Parts that move against each other** are held by joints. In the assembly's nodes block add an `asm.frame` on each of two parts, `pick` a hole's
-  round face, a rim or a flat face of the part (`faces(@lid: …)`, by the part's name in the assembly), then an `asm.joint` with `type` (`rigid`,
+  round face, a rim or a flat face of the part (`faces(@lid: …)`, by the part's name in the assembly), `points=out` for a flat
+  face, or for a round face or an edge the way along it (`plus-z`, `minus-x`, …, of the part as it is drawn), then an `asm.joint` with `type` (`rigid`,
   `revolute`, `slider`, `cylindrical`, `planar`, `ball`), `move` and `against` the two frames, and set the part that moves to
-  `placed-by=joints`. `ways=facing` where two faces meet, `same` where two axes run the same way. Its values (`angle`, `along`, …) are of the
+  `placed-by=joints`. `ways=facing` where two faces meet, `same` where two axes run the same way; left out, it is that. One joint holds a part, even a lid with two hinges on one line. Its values (`angle`, `along`, …) are of the
   part that moves, in the other's frame; left out, a value is free, and `describe` says what is. Joints run out from the fixed parts as a
   tree: a loop is an error that names them.
 - **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't

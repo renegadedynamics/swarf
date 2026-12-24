@@ -79,6 +79,12 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
     /// </summary>
     public IReadOnlyList<GripSnap> Snaps { get; init; } = [];
 
+    /// <summary>The least and the most its value may be, where the node says (a joint's limits): a drag or an arrow key stops there. Typing a figure past one is the node's to refuse.</summary>
+    public double? Least { get; init; }
+
+    /// <inheritdoc cref="Least"/>
+    public double? Most { get; init; }
+
     /// <summary>Where it stands while its parameter is left out, for one that means something then (where a joint's free value
     /// is shown): a drag writes the figure in. Null for most, which have no handle until they have a figure.</summary>
     public double? Stands { get; init; }
@@ -449,12 +455,23 @@ public static class GripsOf
             "turn-y" => new Grip(GripKind.Turn, In(0, 0, 0), About(oy, oz, Figure("turn-z"))) { Zero = About(oz, oz, Figure("turn-z")) },
             _ => new Grip(GripKind.Turn, In(across, up, along), oz) { Zero = About(ox, oz, type == Joints.Ball ? 0 : turn) },
         };
+        var (least, most) = (Given($"{input}-least"), Given($"{input}-most"));
+        if (input is "turn-x" or "turn-y" && Given("tilt-most") is { } tilt)
+        {
+            // What the other of the two leaves of how far it may tip, cut down to a figure that is within it: cos X cos Y is the cosine of the tip.
+            var other = Math.Cos(Figure(input == "turn-x" ? "turn-y" : "turn-x") * Math.PI / 180);
+            var part = Math.Cos(tilt * Math.PI / 180) / other;
+            most = other <= 0 || part < -1 ? null : part > 1 ? 0 : Math.Floor(Math.Acos(part) * 180 / Math.PI * 100 + 1e-6) / 100;
+            least = -most;
+        }
+
         return
         [
             grip with
             {
+                Least = least, Most = most,
                 Radius = turns ? size : 0, Stands = shown ? Figure(input) : null,
-                Snaps = [.. new[] { (Given($"{input}-least"), "its least"), (Given($"{input}-most"), "its most") }.Where(l => l.Item1 is not null).Select(l => new GripSnap(l.Item1!.Value, l.Item2))],
+                Snaps = [.. new[] { (least, "its least"), (most, "its most") }.Where(l => l.Item1 is not null).Select(l => new GripSnap(l.Item1!.Value, l.Item2))],
             },
         ];
     });

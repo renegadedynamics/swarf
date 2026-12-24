@@ -161,7 +161,8 @@ public sealed class JointFrameStateTests
     {
         var box = new Part(new Kerf.Modeling.Box(1, 1, 1));
         var took = Expectation.OfFrame(FrameMemory.Take(Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), [0, 0, 0], box.Faces()[0], box, "out", "middle", "x"));
-        Assert.Equal("a frame at (1, 2, 3) mm, pointing along (0, 0, 1), its X along (1, 0, 0), in its part as that is drawn", Selectors.Took(took));
+        Assert.Equal("a frame at (1, 2, 3) mm, pointing along (0, 0, 1), its X along (1, 0, 0), in its part as that is drawn", Selectors.Took(took, NumberUnit.Millimetre));
+        Assert.Equal("a frame at (0.0394, 0.0787, 0.1181) in, pointing along (0, 0, 1), its X along (1, 0, 0), in its part as that is drawn", Selectors.Took(took, NumberUnit.Inch));
     }
 
     // Which face is meant isn't answered by where a turn is counted from: the maker would be told nothing, and the frame still be on the

@@ -362,7 +362,7 @@ public sealed class Evaluator
         var why = $"{where} is in a branch of {name}'s body that its last pass didn't take, so it shows that pass's result, not this.";
         return notice.After($"In an earlier pass of {name}") with
         {
-            Try = on == run.Tip ? $"{why} Answer it on {tip}: Edit it in place or Keep both." : $"{why} {notice.Try}",
+            Try = on == run.Tip ? $"{why} Answer it on {tip}: Edit it in place or Keep both." : $"{why} {notice.Carrying.Try}",
         };
     }
 
@@ -880,7 +880,7 @@ public sealed class Evaluator
 
                         if (value is ErrorValue e)
                         {
-                            return Within(e, $"Its node \"{name}\" failed: {e.Message}");
+                            return Within(e, $"Its node \"{name}\" failed: {e.Carrying.Message}");
                         }
 
                         named = named.SetItem(name, value);
@@ -897,7 +897,7 @@ public sealed class Evaluator
                         shape = shape is GroupValue inner ? inner.Shape : shape; // a group ending in a group has that one's
                         if (shape is ErrorValue e)
                         {
-                            return Within(e, $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}");
+                            return Within(e, $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Carrying.Message}");
                         }
                     }
 
@@ -1076,7 +1076,7 @@ public sealed class Evaluator
 
                         if (value is ErrorValue e)
                         {
-                            return Within(e, $"Item {i} failed: {e.Message}");
+                            return Within(e, $"Item {i} failed: {e.Carrying.Message}");
                         }
 
                         items.Add(value);
@@ -1099,7 +1099,7 @@ public sealed class Evaluator
                     if (block is null)
                     {
                         Mark(node.Blocks, Flow.NotTaken);
-                        return new ErrorValue("swarf.no-case", $"No case matches {values[0].Summary}, and there is no default.");
+                        return new ErrorValue("swarf.no-case", $"No case matches {values[0].Worded}, and there is no default.");
                     }
 
                     Mark(node.Blocks.Where(b => b != block), Flow.NotTaken);
@@ -1379,7 +1379,7 @@ public sealed class Evaluator
                 if (results[i] is ErrorValue failed && (nodes[i].Operation is Flow.Part or Flow.Joint || nodes[i].Name is not null))
                 {
                     var what = nodes[i].Operation switch { Flow.Part => "part", Flow.Joint => "joint", Flow.JointFrame => "joint frame", _ => "node" };
-                    return Within(failed, $"Its {what} \"{nodes[i].Name ?? AssemblyShapes.Called(nodes, i)}\" failed: {failed.Message}");
+                    return Within(failed, $"Its {what} \"{nodes[i].Name ?? AssemblyShapes.Called(nodes, i)}\" failed: {failed.Carrying.Message}");
                 }
             }
 
@@ -1515,7 +1515,7 @@ public sealed class Evaluator
             var value = await Block(scope).ConfigureAwait(false);
             return value is BooleanValue or ErrorValue
                 ? value
-                : new ErrorValue("swarf.bad-condition", $"A loop's condition must end in true or false, not {value.Summary}.");
+                : new ErrorValue("swarf.bad-condition", $"A loop's condition must end in true or false, not {value.Worded}.");
         }
 
         // A loop's result with what its passes remember as they were made, and nobody has looked at since, said on it once,
@@ -1541,7 +1541,7 @@ public sealed class Evaluator
         }
 
         private static ErrorValue Failed(ErrorValue e, int pass, string what = "") =>
-            e with { Message = $"Pass {pass + 1}{(what.Length > 0 ? $"'s {what}" : "")}: {e.Message}" };
+            e with { Message = $"Pass {pass + 1}{(what.Length > 0 ? $"'s {what}" : "")}: {e.Carrying.Message}" };
 
         // ----- Functions (C8)
 
@@ -1626,7 +1626,7 @@ public sealed class Evaluator
             return result is ErrorValue e
                 ? e with
                 {
-                    Message = e.Within == function.Id ? e.Message : $"In {function.Name}: {e.Message}",
+                    Message = e.Within == function.Id ? e.Carrying.Message : $"In {function.Name}: {e.Carrying.Message}",
                     Within = function.Id,
                     Cause = e.Cause is { } c && graph.Contains(c) ? c : node.Id,
                 }
@@ -2271,7 +2271,7 @@ public sealed class Evaluator
             // pitch, Kerf's "too large for the circular edge"): said in Swarf's words, pointing to the Hole's lead-in.
             if (value is ErrorValue failed && operation.Id is "op.fillet" or "op.chamfer" && Mouth(values) is { } mouth)
             {
-                var deep = NumberValue.Format(mouth.Place.Pitch / 16);
+                var deep = InWords.Figure(mouth.Place.Pitch / 16, NumberValue.Format(mouth.Place.Pitch / 16), 4, up: false);
                 return failed with
                 {
                     Code = BuiltIn.ThreadMouth,
@@ -2279,7 +2279,7 @@ public sealed class Evaluator
                               $"major diameter for a sixteenth of its pitch, {deep} mm, so a {operation.DisplayName.ToLowerInvariant()} larger than that can't be cut there.",
                     Try = $"Give the Hole its Lead-in chamfer, a 90° cone a quarter pitch wider than the thread, made with it; or make the {operation.DisplayName} " +
                           $"no more than {deep} mm.",
-                    Detail = failed.Message,
+                    Detail = InWords.NotKerfs(failed.Carrying.Message),
                 };
             }
 
@@ -2689,7 +2689,7 @@ public sealed class Evaluator
                         value = l.Items[i.Position];
                         break;
                     default:
-                        return new ErrorValue("swarf.bad-path", $"Can't take {step} of {value.Summary}{(at.Length > 0 ? $" ({at})" : "")}: only groups have named nodes and lists items.");
+                        return new ErrorValue("swarf.bad-path", $"Can't take {step} of {value.Worded}{(at.Length > 0 ? $" ({at})" : "")}: only groups have named nodes and lists items.");
                 }
 
                 at += step;
@@ -2811,7 +2811,7 @@ public sealed class Evaluator
                     if (step is MadeByStep { Node: Missing gone })
                     {
                         // Said as the step says it (Selectors.Describe), whichever way the node went.
-                        return new ErrorValue(MissingInputCode, $"These {what} are those made by {gone.Was}, which {gone.Gone}.")
+                        return new ErrorValue(MissingInputCode, $"These {what} are those made by {InWords.AsTyped(gone.Was)}, which {gone.Gone}.")
                         {
                             Try = gone.Gone == Missing.WasDeleted ? $"Choose another rule for the {what}, or undo the delete." : $"Choose another rule for the {what}.",
                         };
@@ -3124,7 +3124,7 @@ public sealed class Evaluator
             {
                 // What it was, where that says more than the name of what went (a path into it, a sum): never the same
                 // thing twice ("the Cylinder it used was deleted. It was the Cylinder it used.").
-                Try = (gone.Was == gone.Deleted ? "" : $"It was {gone.Was}. ") +
+                Try = (gone.Was == gone.Deleted ? "" : $"It was {InWords.AsTyped(gone.Was)}. ") +
                       (ReferenceEquals(parameter, SelectorShape) ? "Choose another shape for the selector to select of"
                           : ReferenceEquals(parameter, SelectorStep.TakeParameter) ? "Say which group the step takes"
                           : $"Give {parameter.DisplayName} something else") +
@@ -3258,7 +3258,7 @@ public sealed class Evaluator
         }
 
         Notice Said(Notice w) => w.Message.Contains('\u0001', StringComparison.Ordinal) || w.Detail?.Contains('\u0001', StringComparison.Ordinal) == true
-            ? w with { Message = Named(w.Message), Detail = w.Detail is null ? null : Named(w.Detail) }
+            ? w with { Message = Named(w.Carrying.Message), Detail = w.CarryingDetail is { } said ? Named(said) : null }
             : w;
 
         if (!operation.Parameters.Any(q => q.MeshAsSolid))
@@ -3268,7 +3268,7 @@ public sealed class Evaluator
 
         var said = value.Warnings.Any(w => w.Message.Contains('\u0001', StringComparison.Ordinal)) ? value with { Warnings = [.. value.Warnings.Select(Said)] } : value;
         return said is ErrorValue error && error.Message.Contains('\u0001', StringComparison.Ordinal)
-            ? error with { Message = Named(error.Message), Try = error.Try is null ? null : Named(error.Try), Detail = error.Detail is null ? null : Named(error.Detail) }
+            ? error with { Message = Named(error.Carrying.Message), Try = error.Carrying.Try is { } tryThis ? Named(tryThis) : null, Detail = error.CarryingDetail is { } detail ? Named(detail) : null }
             : said;
     }
 
@@ -3574,7 +3574,7 @@ public sealed class Evaluator
 
         return new ErrorValue(FaultCodes.OperationFailed, $"{what} failed in a way Swarf doesn't expect.")
         {
-            Detail = e.Message,
+            Detail = InWords.NotKerfs(e.Message),
             Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
         };
     }

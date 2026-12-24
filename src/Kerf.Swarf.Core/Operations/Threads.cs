@@ -63,7 +63,7 @@ public static class Threads
     private static string F(double x)
     {
         var r = System.Math.Round(x, 4);
-        return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 4)/*>*/;
     }
 
     /// <summary>The basic minor diameter of a thread (ISO 68-1).</summary>
@@ -182,13 +182,13 @@ public static class Threads
         {
             return new Refused("swarf.thread-size", $"{char.ToUpperInvariant(size[0])}{size[1..]}'s pitch, {F(pitch)} mm, is too coarse for its major diameter, {F(major)} mm: the thread's minor " +
                                                     $"diameter would be {F(minor)} mm, and leave no core.",
-                "Mend the thread's figures (a pitch is a small part of the diameter: M5's is 0.8 mm), or choose another Thread.");
+                /*<*/Values.InWords.Fixed(/*>*/"Mend the thread's figures (a pitch is a small part of the diameter: M5's is 0.8 mm), or choose another Thread."/*<*/)/*>*/);
         }
 
         if (allowance < 0)
         {
             return new Refused("swarf.thread-allowance", $"The Allowance can't be less than nothing: it is {F(allowance)} mm.",
-                "Give an Allowance of 0 (the standard's own size) or more: 0.2 mm suits most printers.");
+                /*<*/Values.InWords.Fixed(/*>*/"Give an Allowance of 0 (the standard's own size) or more: 0.2 mm suits most printers."/*<*/)/*>*/);
         }
 
         var depth = major - minor;
@@ -213,13 +213,13 @@ public static class Threads
     // little engages; 0.2 mm, which suits most printers, is offered only where it is so.
     private static string Fits(double depth) =>
         depth / 2 >= 0.2
-            ? $"Make the Allowance less than {F(depth)} mm; 0.2 mm, which suits most printers, fits this thread."
+            ? /*<*/Values.InWords.Fixed(/*>*/$"Make the Allowance less than {/*<*/Values.InWords.CutDown(/*>*/F(depth)/*<*/)/*>*/} mm; 0.2 mm, which suits most printers, fits this thread."/*<*/)/*>*/
             : depth / 2 >= 0.01
-            ? $"Make the Allowance less than {F(depth)} mm, and {F(System.Math.Floor(depth / 2 * 100) / 100)} mm or less for a thread that holds: a pitch this " +
-              "fine leaves little to engage, so 0.2 mm is too much here, and a heat-set insert or a coarser thread holds better."
+            ? $"Make the Allowance less than {/*<*/Values.InWords.CutDown(/*>*/F(depth)/*<*/)/*>*/} mm, and {/*<*/Values.InWords.CutDown(/*>*/F(System.Math.Floor(depth / 2 * 100) / 100)/*<*/)/*>*/} mm or less for a thread that holds: a pitch this " +
+              /*<*/Values.InWords.Fixed(/*>*/"fine leaves little to engage, so 0.2 mm is too much here, and a heat-set insert or a coarser thread holds better."/*<*/)/*>*/
             // A thread a few hundredths deep takes no allowance a printer needs, and a hundredth less is nothing a maker can use.
             : $"A pitch this fine makes a thread only {F(depth / 2)} mm deep, too shallow to take any allowance a printer needs: use a coarser pitch " +
-              "(an M3's is 0.5 mm), or an Allowance of 0 for a resin print or a part to be machined.";
+              /*<*/Values.InWords.Fixed(/*>*/"(an M3's is 0.5 mm), or an Allowance of 0 for a resin print or a part to be machined."/*<*/)/*>*/;
 
     /// <summary>The warning of an allowance that leaves less than half the thread's depth to engage, or null.</summary>
     public static Finding? Shallow(string size, double major, double pitch, double allowance)
@@ -229,7 +229,7 @@ public static class Threads
             ? new Finding("swarf.thread-shallow",
                 $"An Allowance of {F(allowance)} mm leaves less than half of {size}'s thread to engage: the thread's major and minor diameters differ by {F(depth)} mm.",
                 depth / 2 >= 0.01
-                    ? $"For a thread that holds, make the Allowance {F(System.Math.Floor(depth / 2 * 100) / 100)} mm or less; for a small screw in a print, a heat-set insert holds better."
+                    ? $"For a thread that holds, make the Allowance {/*<*/Values.InWords.CutDown(/*>*/F(System.Math.Floor(depth / 2 * 100) / 100)/*<*/)/*>*/} mm or less; for a small screw in a print, a heat-set insert holds better."
                     : "A pitch this fine is too shallow for any allowance a printer needs: use a coarser pitch, or an Allowance of 0.")
             : null;
     }
@@ -757,7 +757,7 @@ public static class Threads
         throw new Refused("swarf.thread-wrong",
             invalid ? $"Kerf couldn't cut {size}'s thread into the target and be sure it came out right: what it made failed its own check, so it was refused rather than given wrong."
                     : $"Kerf couldn't cut {size}'s thread into the target.",
-            invalid ? "Try another Allowance or Thread depth, or move the hole a little (0.01 mm will do) so the thread's ends don't only just meet the part's faces; if it persists, the thread can't be made here."
+            invalid ? /*<*/Values.InWords.Fixed(/*>*/"Try another Allowance or Thread depth, or move the hole a little (0.01 mm will do) so the thread's ends don't only just meet the part's faces; if it persists, the thread can't be made here."/*<*/)/*>*/
                     : "Try another Allowance, or no Lead-in chamfer; if it persists, the thread can't be made here.")
         {
             Detail = string.Join(" ", made.Diagnostics.Where(d => d.IsError).Select(d => d.Message)),
@@ -1041,7 +1041,7 @@ public static class Threads
             if (given < LeastTurns * pitch)
             {
                 throw new Refused("swarf.thread-length", $"A thread {F(given)} mm deep is fewer than {LeastTurns} turns of {size}'s pitch, {F(pitch)} mm, and holds a screw by almost nothing.",
-                    $"Make the Thread depth at least {F(LeastTurns * pitch)} mm, or choose Whole hole for Thread extent.");
+                    $"Make the Thread depth at least {/*<*/Values.InWords.RoundedUp(/*>*/F(LeastTurns * pitch)/*<*/)/*>*/} mm, or choose Whole hole for Thread extent.");
             }
 
             // The whole form reaches the Thread depth, and the screw's run-out, a pitch and a half, goes on below it.
@@ -1051,7 +1051,7 @@ public static class Threads
                 throw new Refused("swarf.thread-length",
                     $"The Thread depth, {F(given)} mm, leaves less than a pitch and a half of the hole below it{(through ? " where the part is thinnest" : "")}, " +
                     $"{F(1.5 * pitch)} mm, for the thread to run out in, so its whole form wouldn't reach that deep.",
-                    $"Make the Thread depth at most {F(System.Math.Floor(room * 100) / 100)} mm, or make the hole deeper, or choose Whole hole for Thread extent.");
+                    $"Make the Thread depth at most {/*<*/Values.InWords.CutDown(/*>*/F(System.Math.Floor(room * 100) / 100)/*<*/)/*>*/} mm, or make the hole deeper, or choose Whole hole for Thread extent.");
             }
         }
 
@@ -1233,7 +1233,7 @@ public static class Threads
         if (t < LeastTurns * pitch)
         {
             throw new Refused("swarf.thread-length", $"A thread {F(t)} mm long is fewer than {LeastTurns} turns of {size}'s pitch, {F(pitch)} mm, and holds a nut by almost nothing.",
-                length is null ? "Thread a longer cylinder." : $"Make the Length at least {F(LeastTurns * pitch)} mm, or choose Whole face for Extent.");
+                length is null ? "Thread a longer cylinder." : $"Make the Length at least {/*<*/Values.InWords.RoundedUp(/*>*/F(LeastTurns * pitch)/*<*/)/*>*/} mm, or choose Whole face for Extent.");
         }
 
         if (t > available + 1e-9)

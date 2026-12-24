@@ -195,7 +195,7 @@ public sealed class StlUnitsTests
     {
         var guess = MeshImport.Guess(across, last);
         Assert.Equal(key, guess.Key);
-        Assert.Equal(why, guess.Why);
+        Assert.Equal(why, InWords.Plain(guess.Why));
     }
 
     [Theory]
@@ -203,7 +203,7 @@ public sealed class StlUnitsTests
     [InlineData(2, "2 mm in millimetres, 51 mm in inches or 20 mm in centimetres")]
     [InlineData(0.05, "0.05 mm in millimetres, 1.27 mm in inches or 0.5 mm in centimetres")]
     [InlineData(2.996, "3 mm in millimetres, 76 mm in inches or 30 mm in centimetres")]
-    public void Every_reading_is_said_in_every_unit_asked(double across, string said) => Assert.Equal(said, MeshImport.SizesSaid(across));
+    public void Every_reading_is_said_in_every_unit_asked(double across, string said) => Assert.Equal(said, MeshImport.SizesSaid(across, NumberUnit.Millimetre));
 
     [Theory]
     [InlineData("mm", "mm")]

@@ -274,7 +274,7 @@ public sealed partial class ModelView
 
                 if (own.Task.IsCompleted && own.Task.Result is ErrorValue refused)
                 {
-                    drag.Refused = refused.Message;
+                    drag.Refused = refused.In(_store.State.Graph.Settings.Length).Message;
                     ShowHandles();
                     ShowStatus();
                 }
@@ -481,6 +481,12 @@ public sealed partial class ModelView
             var g = h.Grip;
             static System.Numerics.Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
             var shown = h.Twofold ? h.Shown(value, second) : h.Shown(value);
+            // A ball's three rings each say which they are.
+            if (h.Parameter.Name.StartsWith("turn-", StringComparison.Ordinal) && _handles.Count > 1)
+            {
+                shown = $"{h.Parameter.DisplayName.Replace(" shown at", "", StringComparison.Ordinal)} {shown}";
+            }
+
             var label = h.Id == Session.GripHover && !held ? $"{shown} · {h.Does(_store.State.Graph)}" : shown;
             if (held && drag!.Named is { } name)
             {
@@ -715,7 +721,7 @@ public sealed partial class ModelView
         var text = box.Text ?? "";
         Session.Entry = new EntryBox(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z), text, IsAll(selection, text))
         {
-            Label = EntryName(handle), Suffix = SketchCommands.EditUnit(_store.State, text), Problem = _handleEntryProblem,
+            Label = EntryName(handle), Suffix = SketchCommands.EditUnit(_store.State, text), Problem = LengthsSaid(_handleEntryProblem),
             Offset = new System.Numerics.Vector2(18, 22), Caret = box.CaretIndex, Selection = IsAll(selection, text) ? null : selection,
         };
         return true;
@@ -783,6 +789,17 @@ public sealed partial class ModelView
             }
 
             var typed = Handles.Unsnapped(handle, handle.Value) + more;
+            // At a limit it stops, and says so: past it the node would fail, and the handle with it.
+            if (Handles.Past(handle, Handles.ValueOf(handle, typed)) is { } limit)
+            {
+                typed = (decimal)handle.Unit.FromValue(limit.Value);
+                Announcer.Say(this, $"{handle.Name} is at {limit.Name}, {handle.Shown(limit.Value)}.");
+                if (Handles.ValueOf(handle, typed) == handle.Value)
+                {
+                    return true;
+                }
+            }
+
             CommitHandle(handle, Handles.Written(handle, typed));
             return true;
         }

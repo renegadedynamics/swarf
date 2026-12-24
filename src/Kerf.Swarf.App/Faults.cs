@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 
@@ -177,10 +178,10 @@ public static class FaultWords
         "versions) and shows you it first.";
 
     /// <summary>A log entry: when, which Swarf on which system, what it was doing, and the exception whole.</summary>
-    public static string Entry(SwarfFault fault, string? note = null) =>
+    public static string Entry(SwarfFault fault, string? note = null) => InWords.Shown( // an exception's own text may be a message as it was made
         $"{fault.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss'Z'", CultureInfo.InvariantCulture)}  Swarf {About.Version}, on Kerf {About.KerfVersion}, " +
         $"{RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})\n" +
-        $"During: {Doing(fault.During)}{(note is null ? "" : $"; {note}")}\n{fault.Detail}\n\n";
+        $"During: {Doing(fault.During)}{(note is null ? "" : $"; {note}")}\n{fault.Detail}\n\n");
 
     private static string Doing(FaultDuring during) => during switch
     {

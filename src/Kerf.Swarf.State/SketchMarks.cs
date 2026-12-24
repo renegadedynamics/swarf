@@ -163,7 +163,7 @@ public sealed record SketchView(
         // sketch's (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
         // Following that couldn't be finished is said in its own words: what is shown is the drawing as stored solved in one go
         // with its model edges where they now are (what an edit stores now), drawn as failed, never as the sketch's answer.
-        var error = !failed ? null : solving.Unfinished is { } unfinished ? $"{unfinished.Message} {unfinished.Try}" : Said(solved);
+        var error = !failed ? null : solving.Unfinished is { } unfinished ? unfinished.In(s.Graph.Settings.Length) is var stopped ? $"{stopped.Message} {stopped.Try}" : null : Said(solved, s.Graph.Settings.Length);
         return Make(drawing, sketch, solution!, failed, error, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing, Failed = failed };
     }
 
@@ -172,9 +172,9 @@ public sealed record SketchView(
         Make(drawing, solution.Sketch, solution, false, null, selected, length ?? NumberUnit.Millimetre) with { Solution = solution, Drawing = drawing };
 
     // A failed solve in Swarf's words, Kerf's after them as the detail (D17), for the line under the sketch.
-    private static string Said(Kerf.Result<SketchSolution> solved)
+    private static string Said(Kerf.Result<SketchSolution> solved, NumberUnit unit)
     {
-        var e = Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(solved));
+        var e = Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(solved)).In(unit);
         return e.Detail is { } detail ? $"{e.Message} Kerf: {detail}" : e.Message;
     }
 

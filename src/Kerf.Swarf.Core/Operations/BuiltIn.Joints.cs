@@ -96,7 +96,7 @@ public static partial class BuiltIn
             ChoiceOf("ways", "Ways", [new(Facing, "Facing each other"), new(SameWay, "The same way")], Facing) with
             {
                 Documentation = "How the ways the two frames point lie when the part is at 0: facing each other, as two faces that meet do, or the same way, as one axis through both does. " +
-                                "The other of the two turns the part over, about X.",
+                                "The other of the two turns the part over, about X. Two holes, or an axle and its hole, want the same way.",
             },
             .. FigureInputs(),
             new Parameter("tilt-most", "Tilt at most", ValueKind.Number)
@@ -156,7 +156,7 @@ public static partial class BuiltIn
         var (move, against, offset) = ((JointFrameValue)i["move"], (JointFrameValue)i["against"], i.Vector("offset").ToVector());
         return new JointValue(type, Joints.Between(move.Frame, against.Frame, i.Choice("ways") == Facing, offset, i.Number("turn"), moved, turned), move, against, figures.ToSchematiqList())
         {
-            Held = (Placement.FromFrame(against.Frame) * Placement.Translation(offset)).Frame,
+            Held = (Placement.FromFrame(against.Frame) * Placement.Translation(offset)).Frame, TiltMost = type == Joints.Ball ? Given("tilt-most") : null,
         };
     }
 

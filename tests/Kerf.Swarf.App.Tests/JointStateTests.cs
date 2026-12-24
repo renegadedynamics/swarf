@@ -91,7 +91,7 @@ public sealed class JointStateTests
         s = await Again(s);
         // The lid, held already, to the third: the third moves, or a loop would be made.
         s = Commands.AddJoint(await Picked(s, Lid, Up, Third, Down), Assembled.Registry, Joints.Slider);
-        Assert.Contains("third moves, as lid is held by joints already.", s.Told!.Said);
+        Assert.Contains("third moves, as lid is held to base, which stays still.", s.Told!.Said);
         s = await Again(s);
         Assert.Equal(10, At(s, Third).Place.Frame.Origin.Z, 9);
         // And round again: nothing is left to move.
@@ -125,7 +125,12 @@ public sealed class JointStateTests
     public async Task What_a_kind_cant_hold_where_they_are_is_refused_with_its_size()
     {
         var s = Commands.AddJoint(await Picked(await Start(), Lid, Hole, Base, Hole), Assembled.Registry, Joints.Revolute, asTheySit: true);
-        Assert.Contains("100 mm apart", s.Refusal);
+        Assert.Equal("Nothing was added: A hinge has one axis, and these two are 100 mm apart. Move one part so that they meet, or choose Fix or Slide.", s.Refusal);
+        // In the unit of the document.
+        var inches = await Start();
+        inches = await Again(inches with { Graph = inches.Graph with { Settings = inches.Graph.Settings with { Length = NumberUnit.Inch } } });
+        inches = await Picked(inches, Lid, Hole, Base, Hole);
+        Assert.Matches(@"these two are 3\.937\d* in apart", Commands.AddJoint(inches, Assembled.Registry, Joints.Revolute, asTheySit: true).Refusal);
         Assert.DoesNotContain(s.Graph.EveryNode(), n => n.Operation is Flow.Joint or Flow.JointFrame);
     }
 
@@ -156,7 +161,74 @@ public sealed class JointStateTests
         var shown = Shown.For(s)!;
         Assert.Equal([Base.Id.Value, Lid.Id.Value], shown.Items.Select(i => i.Id));
         Assert.Equal([Third.Id.Value + Shown.ContextSuffix], shown.Context.Select(i => i.Id));
-        Assert.NotNull(Guides.Mark(s, s.Selected!.Value, shown.Shape));
+        // Its marks are drawn at the size of its handles, and are none of what is shown (JointViewTests has them in the view).
+        Assert.NotEmpty(Guides.Joint(s, s.Selected!.Value)!.Marks);
+        Assert.Null(Guides.Mark(s, s.Selected!.Value, shown.Shape));
+    }
+
+    [Fact]
+    public async Task The_part_that_stays_still_never_moves_what_is_held_to_the_other_comes_with_it()
+    {
+        // The lid is held to the third, which was fixed; then the base, which stays still, is picked before the lid.
+        var s = await Again(Commands.AddJoint(await Picked(await Start(), Lid, Down, Third, Up), Assembled.Registry, Joints.Rigid));
+        s = await Again(Commands.AddJoint(await Picked(s, Base, Hole, Lid, Hole), Assembled.Registry, Joints.Revolute));
+        Assert.EndsWith("lid moves, as base is the part that stays still. third, which lid is held to, comes with it, and is placed by joints from now on too.", s.Told!.Said);
+        Assert.Equal("", Choice(s.Graph[Base.Id], "placed-by"));
+        Assert.Equal("joints", Choice(s.Graph[Third.Id], "placed-by"));
+        Assert.IsType<AssemblyValue>(s.ResultOf(Box.Id));
+        Assert.Equal((0.0, 0.0), (At(s, Base).Place.Frame.Origin.X, At(s, Base).Place.Frame.Origin.Y));
+        // The lid went to the base's hole, and the third is under it as it was.
+        Assert.Equal((0.0, 0.0), (Math.Round(At(s, Lid).Place.Frame.Origin.X, 9), Math.Round(At(s, Lid).Place.Frame.Origin.Y, 9)));
+        Assert.Equal(-10, At(s, Third).Place.Frame.Origin.Z - At(s, Lid).Place.Frame.Origin.Z, 9);
+    }
+
+    [Fact]
+    public async Task A_second_hinge_on_one_lid_is_refused_saying_one_is_enough()
+    {
+        var s = await Again(Commands.AddJoint(await Picked(await Start(), Lid, Hole, Base, Hole), Assembled.Registry, Joints.Revolute));
+        var refused = Commands.AddJoint(await Picked(s, Lid, Hole, Base, Hole), Assembled.Registry, Joints.Revolute).Refusal;
+        Assert.Contains("lid and base are joined already, by hinge. One joint is enough to hold a part, even where there are two hinges on one line", refused);
+    }
+
+    [Fact]
+    public async Task A_part_its_own_Angle_turned_over_is_said_to_be_turned_back_and_where_they_are_keeps_it()
+    {
+        var over = Assembled.N(Flow.Part, [("shape", Assembled.Ref(Bored)), Assembled.At(0, 0, 40), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", Assembled.Deg(180))]).WithName("lid");
+        var start = await Assembled.Evaluated(Graph.Of(Plate, Drill, Bored, Assembled.Assembly("box", Base, over)));
+        var picked = await Picked(start, over, Hole, Base, Hole);
+        var met = Commands.AddJoint(picked, Assembled.Registry, Joints.Revolute);
+        Assert.Contains("Joining turned it 180° from how its own Angle had it", met.Told!.Said);
+        Assert.Contains("\"where they are\"", met.Told!.Said);
+        Assert.Equal(1, At(await Again(met), over).Place.Frame.ZDirection.Z, 9);
+        var kept = Commands.AddJoint(picked, Assembled.Registry, Joints.Revolute, asTheySit: true);
+        Assert.DoesNotContain("turned", kept.Told!.Said);
+        Assert.Equal(-1, At(await Again(kept), over).Place.Frame.ZDirection.Z, 9);
+        // Nothing is said of a part never turned.
+        Assert.DoesNotContain("turned", Commands.AddJoint(await Picked(await Start(), Lid, Hole, Base, Hole), Assembled.Registry, Joints.Revolute).Told!.Said);
+    }
+
+    [Fact]
+    public async Task A_copy_of_a_part_that_joints_place_is_placed_by_itself_and_it_is_said()
+    {
+        var s = await Again(Commands.AddJoint(await Picked(await Start(), Lid, Hole, Base, Hole), Assembled.Registry, Joints.Revolute));
+        s = Commands.Duplicate(s, Assembled.Registry, Lid.Id);
+        Assert.Contains("No joint holds it yet, so it is placed by its own Offset and Angle.", s.Told!.Said);
+        s = await Again(s);
+        Assert.IsType<AssemblyValue>(s.ResultOf(Box.Id));
+        Assert.Equal(100, At(s, s.SelectedNode!).Place.Frame.Origin.X, 9);
+    }
+
+    [Fact]
+    public async Task A_kind_or_a_place_from_elsewhere_isnt_said_as_if_it_were_known()
+    {
+        var s = await Again(Commands.AddJoint(await Picked(await Start(), Lid, Hole, Base, Hole), Assembled.Registry, Joints.Revolute));
+        var how = Assembled.N("value.choice").WithName("how");
+        var graph = s.Graph with { Nodes = s.Graph.Nodes.Insert(0, how) };
+        var joint = graph[s.Selected!.Value].WithArgument("type", Assembled.Ref(how));
+        var lid = graph[Lid.Id].WithArgument("placed-by", Assembled.Ref(how));
+        graph = graph.Replace(joint).Replace(lid);
+        Assert.StartsWith("Joint: kind as how says, lid to base", NodeText.Describe(graph, Assembled.Registry, joint));
+        Assert.EndsWith("placed as how says", NodeText.Describe(graph, Assembled.Registry, lid));
     }
 
     // Shift+clicked in the view, and joined from the panel's own actions and the palette's command.

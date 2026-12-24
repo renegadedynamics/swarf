@@ -391,6 +391,63 @@ public sealed class FrameFollowTests
         Assert.Equal("", await d.Do(from(70)));
     }
 
+    private static Func<AppState, AppState> In(NumberUnit unit) => s => Commands.Edit(s, s.Graph with { Settings = s.Graph.Settings with { Length = unit } });
+
+    // What was said is written down with its lengths, not only as words: said in the unit the document has when it is read, in a
+    // file that holds none of the characters that carry them.
+    [Fact]
+    public async Task What_was_said_is_in_the_documents_unit_whenever_that_is_changed()
+    {
+        const string mm = "the one it was on looks to be at (10.6, 29.13, 0) mm", inches = "the one it was on looks to be at (0.4174, 1.1469, 0) in";
+        var (d, from) = await Ringed(4);
+        await d.Do(from(40));
+        await d.Do(from(70));
+        var said = await d.Do(from(75));
+        Assert.StartsWith(Standing, said);
+        Assert.Contains(mm, said);
+        var file = GraphFile.Write(d.State.Graph);
+        Assert.Contains("\"doubt\": [\"Said after an earlier change", file);
+        Assert.DoesNotContain(file, c => c is >= '\uFDD0' and <= '\uFDEF');
+
+        await d.Reopen();
+        var now = await d.Do(In(NumberUnit.Inch));
+        Assert.StartsWith(Standing, now);
+        Assert.Contains(inches, now);
+        Assert.DoesNotContain("mm", now);
+        await d.Reopen();
+        Assert.Equal(now, d.Says());
+        Assert.Contains(inches, await d.Do(from(80)));
+        Assert.Equal(said, await d.Do(In(NumberUnit.Millimetre))); // to the letter
+
+        // Written down in a document in inches, it is the same.
+        (d, from) = await Ringed(4);
+        await d.Do(In(NumberUnit.Inch));
+        await d.Do(from(40));
+        Assert.Contains(inches, await d.Do(from(70)));
+        Assert.Contains(inches, await d.Do(from(75)));
+        Assert.Equal(said, await d.Do(In(NumberUnit.Millimetre)));
+        Assert.Equal("", await d.Do(s => Commands.Remember(s, Hinge.Id, SelectorPlace.Taken)));
+    }
+
+    // Remembering the pick still answers what was said of the pick alone, written down with a length in it.
+    [Fact]
+    public async Task A_picks_doubt_with_a_length_is_known_for_the_picks_and_said_in_the_unit()
+    {
+        var d = await Document.Of(Model);
+        var (then, words) = (d.Held(), $"It was at ({InWords.Figure(25.4, "25.4")}, {InWords.Figure(0, "0")}) mm.");
+        var held = FrameMemory.Followed(then, then with { Of = [1, 2, 3], How = ["plus-z", .. then.How.Skip(1)] }, words);
+        Assert.Equal(FrameMemory.PickDoubted + words, held.Doubt);
+        await d.Do(Length(62)); // the part as it was would answer it
+        var graph = d.State.Graph;
+        var hinge = graph[Hinge.Id];
+        d = await Document.Of(GraphFile.Read(GraphFile.Write(graph.Replace(hinge with { Taken = hinge.Taken!.Paid(hinge.Taken.Expect! with { Framed = held }) }))));
+        Assert.Equal(held.Doubt, d.Held().Doubt);
+        Assert.EndsWith("It was at (25.4, 0) mm.", d.Says());
+        Assert.EndsWith("It was at (1, 0) in.", await d.Do(In(NumberUnit.Inch)));
+        await d.Do(s => Commands.Remember(s, Hinge.Id, "pick"));
+        Assert.Null(d.Held().Doubt);
+    }
+
     [Fact]
     public async Task What_its_pick_was_warned_of_stands_until_it_is_answered()
     {

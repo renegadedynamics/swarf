@@ -287,7 +287,7 @@ public static class Lettering
         }
         catch (Refused refused) when (refused.Code == "swarf.pattern-path")
         {
-            throw new Refused(NoPath, refused.Said, refused.Try);
+            throw new Refused(NoPath, refused./*<*/Carrying./*>*/Said, refused./*<*/Carrying./*>*/Try);
         }
 
         if (!run.Closed)
@@ -362,6 +362,6 @@ public static class Lettering
         return null;
     }
 
-    private static string Figure(double x) => (System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Figure(double x) => /*<*/Values.InWords.Figure(x, /*>*/(System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
     // </exported>
 }

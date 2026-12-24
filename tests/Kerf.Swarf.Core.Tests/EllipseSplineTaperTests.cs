@@ -517,8 +517,8 @@ public sealed class EllipseSplineTaperTests
         // Leaning out they overlap from the start: refused, naming the two faces, with nothing to search.
         var outwards = Assert.IsType<ErrorValue>(await Last(plate, Tapered(plate, 4, -10)));
         Assert.Equal(BuiltIn.TaperCloses, outwards.Code);
-        Assert.Equal("A taper of -10° over a Distance of 4 mm can't be made: the 1st face from the left, of 3142.91 mm² at (-0.3052, 0.2231, 0) and the 2nd face " +
-                     "from the left, of 457.09 mm² at (2.0988, -1.5338, 0) touch in the profile, so leaning out, each grows into the other from the start.", outwards.Message);
+        Assert.Equal("A taper of -10° over a Distance of 4 mm can't be made: the 1st face from the left, of 3142.91 mm² at (-0.3052, 0.2231, 0) mm and the 2nd face " +
+                     "from the left, of 457.09 mm² at (2.0988, -1.5338, 0) mm touch in the profile, so leaning out, each grows into the other from the start.", outwards.Message);
         Assert.DoesNotContain(" 0 mm along", outwards.Message, StringComparison.Ordinal);
     }
 

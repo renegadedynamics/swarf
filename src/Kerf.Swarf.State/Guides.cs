@@ -46,7 +46,7 @@ public static class Guides
     public static Part? Mark(AppState s, NodeId node, ModelShape shown)
     {
         if (s.Graph.Find(node)?.Node is not { } n || s.ResultOf(node) is not { } result ||
-            !(result is CurveValue or JointFrameValue or JointValue || result is VectorValue && BuiltIn.IsPoint(n.Operation)))
+            !(result is CurveValue or JointFrameValue || result is VectorValue && BuiltIn.IsPoint(n.Operation)))
         {
             return null;
         }
@@ -64,8 +64,8 @@ public static class Guides
         };
 
         // Kept for the result while its curve and the shape it is shown on are the same: the mark is sized by that shape, and
-        // a selection may come in after the point that was taken from it. A joint's two parts are put together afresh each time they are shown.
-        if (!Marks.TryGetValue(result, out var kept) || !ReferenceEquals(kept.Along, along) || !ReferenceEquals(kept.On, shown) && result is not JointValue)
+        // a selection may come in after the point that was taken from it.
+        if (!Marks.TryGetValue(result, out var kept) || !ReferenceEquals(kept.Along, along) || !ReferenceEquals(kept.On, shown))
         {
             kept = new Marked(Safely(() => Marking(n, result, along, shown)), along, shown);
             Marks.AddOrUpdate(result, kept);
@@ -109,11 +109,6 @@ public static class Guides
             }
         }
 
-        if (result is JointValue joint)
-        {
-            parts.AddRange(JointMarks(joint, thin));
-        }
-
         if (result is VectorValue at)
         {
             parts.Add((Shape)(Placement.Translation(at.ToVector()) * (Part)new Sphere(5 * thin)).Shape);
@@ -122,81 +117,226 @@ public static class Guides
         return new Part(parts);
     }
 
-    // A joint, where its parts are: the axis it moves by, an arrow for where a turn is counted from on the part it is held to and a shorter one
-    // on the part that moves, and from nought to each value a row of dots round the axis or a rod along it, with a tick at each limit.
-    private static IEnumerable<Shape> JointMarks(JointValue joint, double thin)
+    /// <summary>What a joint's mark says: the line it moves along or turns about and the way that is positive; where its values are counted from; where the
+    /// part is; and how far it may go. The view gives each a colour of its own.</summary>
+    public enum JointSays { Axis, Zero, Value, Limit }
+
+    /// <summary>One of a joint's marks: its solid, drawn through the parts.</summary>
+    public sealed record JointMark(JointSays Says, Part Part);
+
+    /// <summary>Words at a joint's marks: what is there. <paramref name="Input"/> is the value it is of, for one a handle may say already.</summary>
+    public sealed record JointNote(JointSays Says, Point3D At, string Text, string? Input = null);
+
+    /// <summary>A joint's marks and the words at them.</summary>
+    public sealed record JointMarks(IReadOnlyList<JointMark> Marks, IReadOnlyList<JointNote> Notes);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, Tuple<double, NumberUnit, JointMarks?>> Joined = [];
+
+    /// <summary>
+    /// A joint, marked where its two parts are, as large as its handles: its axis, an arrow the way that is positive, nought, the value, and each limit. Null
+    /// where the node isn't a joint, or its parts have no places.
+    /// </summary>
+    public static JointMarks? Joint(AppState s, NodeId node)
+    {
+        if (s.Graph.Find(node)?.Node is not { } n || s.ResultOf(node) is not JointValue joint || Handles.JointSize(s, n) is not { Number: var size })
+        {
+            return null;
+        }
+
+        var unit = s.Graph.Settings.Length;
+        if (!Joined.TryGetValue(joint, out var kept) || kept.Item1 != size || kept.Item2 != unit)
+        {
+            JointMarks? made = null;
+            Safely(() =>
+            {
+                made = JointMarking(joint, size, s.Graph.Settings);
+                return null;
+            });
+            kept = new(size, unit, made);
+            Joined.AddOrUpdate(joint, kept);
+        }
+
+        return kept.Item3;
+    }
+
+    // Drawn at a size of its own: a turn on the ring its handle is (GripsOf.JointFigure), a slide along its axis.
+    private static JointMarks JointMarking(JointValue joint, double size, Settings settings)
     {
         static Vector3D V(Direction3D d) => new(d.X, d.Y, d.Z);
-        static Vector3D Round(Vector3D v, Vector3D axis, double degrees)
+        static Vector3D Turned(Vector3D v, Vector3D axis, double degrees)
         {
             var (x, y, z) = RigidTransform.Rotation((0, 0, 0), (axis.X, axis.Y, axis.Z), degrees).Apply((v.X, v.Y, v.Z));
             return new(x, y, z);
         }
 
-        var (full, half) = (5 * Arrow * thin, 2.5 * Arrow * thin);
+        var thin = Math.Max(1e-3, size / 90);
+        var head = 9 * thin;
+        var solids = new Dictionary<JointSays, List<Shape>>();
+        var notes = new List<JointNote>();
         var (held, moved) = ((joint.Against.Place * Placement.FromFrame(joint.Held)).Frame, joint.Move.Shown);
         var (z, x, y) = (V(held.ZDirection), V(held.XDirection), V(held.YDirection));
-        Shape Ball(Point3D at, double r) => (Shape)(Placement.Translation(new Vector3D(at.X, at.Y, at.Z)) * (Part)new Sphere(r)).Shape;
-        Part Rod(Point3D from, Vector3D way, double length) => Placement.FromFrame(Frame3D.At(from + way * (length / 2), zDirection: way)) * (Part)new Cylinder(thin, length);
-        IEnumerable<Shape> Pointing(Point3D from, Vector3D way, double length) => WithArrow(Rod(from, way, length), from + way * length, way, thin, head: true).Solids().Select(s => (Shape)s);
+        var o = held.Origin;
+        double Of(string input) => joint.Figures.FirstOrDefault(f => f.Input == input)?.Figure ?? 0;
+        // "least 0 mm" says where nought is too, and the two labels would lie on each other.
+        static bool LimitAtZero(JointFigure f) => f.Least is { } l && Math.Abs(l) < 1e-9 || f.Most is { } m && Math.Abs(m) < 1e-9;
 
-        yield return Ball(held.Origin, 4 * thin);
-        foreach (var s in joint.Type is Joints.Rigid or Joints.Ball ? Pointing(held.Origin, z, full) : Pointing(held.Origin + z * -full, z, 2 * full))
-        {
-            yield return s;
-        }
+        string Said(JointFigure f, double figure) => settings.Show((f with { Figure = figure }).Value);
 
-        var part = V(moved.XDirection);
-        foreach (var s in Pointing(moved.Origin, part, half))
+        void Add(JointSays says, Part part)
         {
-            yield return s;
-        }
-
-        // Where nought is: the part's X with its angle taken off. The same way as the part's, it would only thicken it.
-        var angle = joint.Figures.FirstOrDefault(f => f.Input == "angle");
-        var zero = Round(part, z, -(angle?.Figure ?? 0));
-        foreach (var s in Pointing(moved.Origin, joint.Type == Joints.Ball ? x : zero, 1.5 * half))
-        {
-            yield return s;
-        }
-
-        if (angle is not null)
-        {
-            var turn = Math.Sign(angle.Figure) * Math.Min(Math.Abs(angle.Figure), 360);
-            var dots = (int)Math.Ceiling(Math.Abs(turn) / 10);
-            for (var k = 1; k <= dots; k++)
+            if (!solids.TryGetValue(says, out var list))
             {
-                yield return Ball(moved.Origin + Round(zero, z, turn * k / dots) * half, 1.5 * thin);
+                solids[says] = list = [];
             }
 
-            foreach (var limit in new[] { angle.Least, angle.Most }.OfType<double>())
+            list.AddRange(part.Solids().Select(p => (Shape)p));
+        }
+
+        void Rod(JointSays says, Point3D from, Vector3D way, double length, double thick = 1)
+        {
+            if (length > 1e-9)
             {
-                var way = Round(zero, z, limit);
-                yield return (Shape)Rod(moved.Origin + way * (0.9 * half), way, 0.4 * half).Shape;
+                Add(says, Placement.FromFrame(Frame3D.At(from + way * (length / 2), zDirection: way)) * (Part)new Cylinder(thick * thin, length));
             }
         }
 
-        foreach (var (input, way, from) in new[] { ("along", z, held.Origin), ("across-x", x, held.Origin), ("across-y", y, held.Origin + x * (joint.Figures.FirstOrDefault(f => f.Input == "across-x")?.Figure ?? 0)) })
+        void Head(JointSays says, Point3D tip, Vector3D way) => Add(says, Placement.FromFrame(Frame3D.At(tip + way * (-head / 2), zDirection: way)) * (Part)new Cone(3.5 * thin, 0, head));
+
+        // Along a circle, from one angle to another, in short straight pieces.
+        void Arc(JointSays says, Point3D centre, Vector3D from, Vector3D axis, double radius, double start, double end, double thick = 1)
         {
-            if (joint.Figures.FirstOrDefault(f => f.Input == input) is not { } figure)
+            var steps = Math.Clamp((int)Math.Ceiling(Math.Abs(end - start) / 7.5), 1, 48);
+            for (var k = 0; k < steps; k++)
+            {
+                var (a, b) = (centre + Turned(from, axis, start + (end - start) * k / steps) * radius, centre + Turned(from, axis, start + (end - start) * (k + 1) / steps) * radius);
+                var way = b - a;
+                var length = Math.Sqrt(way.Dot(way));
+                Rod(says, a, way * (1 / length), length, thick);
+            }
+        }
+
+        var turns = joint.Figures.FirstOrDefault(f => f.Input == "angle");
+        // Where it turns: on a plane, wherever it has slid to.
+        var pivot = turns is null ? o : moved.Origin;
+        if (joint.Type is Joints.Rigid)
+        {
+            Rod(JointSays.Axis, o, z, size);
+            Head(JointSays.Axis, o + z * size, z);
+        }
+        else if (joint.Type is Joints.Revolute)
+        {
+            Rod(JointSays.Axis, o + z * -size, z, 2 * size);
+            notes.Add(new(JointSays.Axis, o + z * (1.12 * size), "axis"));
+        }
+
+        if (turns is { } angle)
+        {
+            if (joint.Type is Joints.Planar)
+            {
+                Rod(JointSays.Axis, pivot + z * (-0.5 * size), z, size);
+            }
+
+            var zero = Turned(V(moved.XDirection), z, -angle.Figure);
+            Rod(JointSays.Zero, pivot, zero, size);
+            if (!LimitAtZero(angle))
+            {
+                notes.Add(new(JointSays.Zero, pivot + zero * (1.14 * size), Said(angle, 0)));
+            }
+
+
+            // Which way is positive: a short arrow round from nought, inside the ring, so that the arc to the value never lies on it.
+            Arc(JointSays.Axis, pivot, zero, z, 0.62 * size, 6, 34);
+            var end = Turned(zero, z, 34);
+            Head(JointSays.Axis, pivot + end * (0.62 * size) + z.Cross(end) * head, z.Cross(end));
+            notes.Add(new(JointSays.Axis, pivot + Turned(zero, z, 20) * (0.8 * size), "+"));
+
+            if (Math.Abs(angle.Figure) > 1e-6)
+            {
+                Rod(JointSays.Value, pivot, V(moved.XDirection), size, 1.6);
+                Arc(JointSays.Value, pivot, zero, z, 0.4 * size, 0, Math.Clamp(angle.Figure, -360, 360), 1.6);
+            }
+
+            notes.Add(new(JointSays.Value, pivot + V(moved.XDirection) * (1.3 * size), Said(angle, angle.Figure), angle.Input));
+            foreach (var (limit, word) in new[] { (angle.Least, "least"), (angle.Most, "most") })
+            {
+                if (limit is { } at)
+                {
+                    var way = Turned(zero, z, at);
+                    Rod(JointSays.Limit, pivot + way * (0.8 * size), way, 0.4 * size, 1.6);
+                    notes.Add(new(JointSays.Limit, pivot + way * (1.34 * size), $"{word} {Said(angle, at)}"));
+                }
+            }
+        }
+
+        foreach (var (input, way, from, across) in new[] { ("along", z, o, x), ("across-x", x, o + y * Of("across-y"), z), ("across-y", y, o + x * Of("across-x"), z) })
+        {
+            if (joint.Figures.FirstOrDefault(f => f.Input == input) is not { } slide)
             {
                 continue;
             }
 
-            if (Math.Abs(figure.Figure) > 2 * Arrow * thin)
+            // Long enough for the value and the limits, and an arrow's length past them the way that is positive: past the
+            // handle's label too, and on a joint that slides flat past the label of the angle's nought, which lies on X.
+            var ends = new[] { 0, slide.Figure, slide.Least ?? 0, slide.Most ?? 0 };
+            var (low, high) = (ends.Min() - 0.25 * size, Math.Max(ends.Max() + 0.5 * size, slide.Figure + (joint.Type is Joints.Planar ? 1.4 : 0.95) * size));
+            Rod(JointSays.Axis, from + way * low, way, high - low);
+            Head(JointSays.Axis, from + way * high, way);
+            notes.Add(new(JointSays.Axis, from + way * (high + 0.12 * size), "+"));
+            Tick(JointSays.Zero, 0, 0.5, LimitAtZero(slide) ? null : Said(slide, 0));
+            if (Math.Abs(slide.Figure) > 1e-6)
             {
-                foreach (var s in Pointing(from, way * Math.Sign(figure.Figure), Math.Abs(figure.Figure)))
+                Rod(JointSays.Value, slide.Figure > 0 ? from : from + way * slide.Figure, way, Math.Abs(slide.Figure), 1.8);
+            }
+
+            notes.Add(new(JointSays.Value, from + way * slide.Figure + across * (-0.3 * size), Said(slide, slide.Figure), slide.Input));
+            foreach (var (limit, word) in new[] { (slide.Least, "least"), (slide.Most, "most") })
+            {
+                if (limit is { } at)
                 {
-                    yield return s;
+                    Tick(JointSays.Limit, at, 0.7, $"{word} {Said(slide, at)}");
                 }
             }
 
-            foreach (var limit in new[] { figure.Least, figure.Most }.OfType<double>())
+            void Tick(JointSays says, double at, double length, string? text)
             {
-                var across = input == "along" ? x : z;
-                yield return (Shape)Rod(from + way * limit + across * (-0.2 * half), across, 0.4 * half).Shape;
+                Rod(says, from + way * at + across * (-length / 2 * size), across, length * size, 1.6);
+                if (text is not null)
+                {
+                    notes.Add(new(says, from + way * at + across * ((length / 2 + 0.14) * size), text));
+                }
             }
         }
+
+        if (joint.Type == Joints.Ball)
+        {
+            // The way it points at nought and the way it points now, and the cone it may tip within; each turn's own ring is its handle's.
+            Add(JointSays.Axis, Placement.Translation(new Vector3D(o.X, o.Y, o.Z)) * (Part)new Sphere(4 * thin));
+            var tip = Turned(Turned(Turned(z, x, Of("turn-x")), y, Of("turn-y")), z, Of("turn-z"));
+            Rod(JointSays.Zero, o, z, size);
+            notes.Add(new(JointSays.Zero, o + z * (1.14 * size), "0"));
+            Rod(JointSays.Value, o, tip, size, 1.6);
+            Head(JointSays.Value, o + tip * size, tip);
+            foreach (var (figure, axis, name) in new[] { ("turn-x", x, "X"), ("turn-y", y, "Y"), ("turn-z", z, "Z") })
+            {
+                var f = joint.Figures.First(g => g.Input == figure);
+                Rod(JointSays.Axis, o, axis, 0.45 * size);
+                Head(JointSays.Axis, o + axis * (0.45 * size), axis);
+                notes.Add(new(JointSays.Value, o + axis * (0.62 * size), $"{f.Name} {Said(f, f.Figure)}", f.Input));
+            }
+
+            if (joint.TiltMost is { } most)
+            {
+                var (up, radius) = (size * Math.Cos(most * Math.PI / 180), size * Math.Sin(most * Math.PI / 180));
+                if (radius > thin)
+                {
+                    Arc(JointSays.Limit, o + z * up, x, z, radius, 0, 360, 1.3);
+                }
+
+                notes.Add(new(JointSays.Limit, o + z * up - (x + y) * (0.7 * radius + 0.2 * size), $"tilt at most {settings.Show(new NumberValue(most, Dimension.Angle))}"));
+            }
+        }
+
+        return new([.. solids.Select(p => new JointMark(p.Key, new Part(p.Value)))], notes);
     }
 
     // A guide that Kerf refuses to build (a path it can't sweep a tube along) is left undrawn: it is only a picture of an

@@ -27,14 +27,14 @@ public static class Joints
         const double rounding = 1e-9;
         if (least > most + rounding)
         {
-            throw new Refused(BadLimits, $"Its {name} is to be at least {Figure(least!.Value, unit)} and at most {Figure(most!.Value, unit)}, and no figure is both.", $"Make {name} at least the smaller of the two.");
+            throw new Refused(BadLimits, $"Its {name} is to be at least {Figure(least!.Value, unit)} and at most {Figure(most!.Value, unit)}, and no figure is both.", "Give the least the smaller figure of the two.");
         }
 
         var figure = given ?? shown ?? (least > 0 ? least.Value : most < 0 ? most.Value : 0);
         var past = figure < least - rounding ? least : figure > most + rounding ? most : null;
         return past is not { } limit ? figure
-            : throw new Refused(PastLimit, $"Its {name} is {(given is null ? "free, and shown at " : "")}{Figure(figure, unit)}, past the {(limit == least ? "least" : "most")} it may be, {Figure(limit, unit)}.",
-                $"Give {(given is null ? $"{name} shown at" : name)} {(least is { } l && most is { } m ? $"a figure from {Figure(l, unit)} to {Figure(m, unit)}" : $"{(limit == least ? "at least" : "at most")} {Figure(limit, unit)}")}, or change its limit.");
+            : throw new Refused(PastLimit, $"Its {name} is {(given is null ? "free, and shown at " : "")}{Figure(figure, unit)}, {(figure < limit ? "under the least" : "past the most")} it may be, {Figure(limit, unit)}.",
+                $"Give {(given is null ? $"{name} shown at" : name)} {(least is { } l && most is { } m ? $"a figure from {Figure(l, unit, up: true)} to {Figure(m, unit, up: false)}" : figure < limit ? $"at least {Figure(limit, unit, up: true)}" : $"at most {Figure(limit, unit, up: false)}")}, or change its limit.");
     }
 
     /// <summary>A ball's three turns, refused where together they tip it over by more than it may.</summary>
@@ -168,15 +168,19 @@ public static class Joints
         var names = Listed(System.Linq.Enumerable.Select(System.Linq.Enumerable.Order(round), j => joints[j].Name));
         return new Refused(Loop, start == end ? $"The joints {names} make a loop, so they would place a part twice, and Swarf can't work out a loop yet."
                 : $"The joints {names} run from one fixed part, {parts[System.Math.Min(start, end)].Name}, to another, {parts[System.Math.Max(start, end)].Name}, so they would place a part twice, and Swarf can't work that out yet.",
-            $"Suppress or delete one of them{(start == end ? "" : ", or set Placed by to Joints on one of the two")}.");
+            round.Count == 2 && start == end ? "Suppress or delete one of them: one is enough to hold the part, as with two hinges on one lid, which turn about one line."
+                : $"Suppress or delete one of them{(start == end ? "" : ", or set Placed by to Joints on one of the two")}.");
     }
 
     private static Placement About(Vector3D way, double degrees) =>
         degrees == 0 ? Placement.Identity : Placement.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(way.X, way.Y, way.Z)), Angle.FromDegrees(degrees));
 
-    // To four places, or to as many as show what is past a limit by less.
-    private static string Figure(double x, string unit) =>
-        (System.Math.Abs(x * 1e4 - System.Math.Round(x * 1e4)) < 1e-3 ? x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) : x.ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture)) + unit;
+    // To four places, or to as many as show what is past a limit by less. A figure to give is rounded so that it can be given.
+    private static string Figure(double x, string unit, bool? up = null)
+    {
+        var text = x.ToString(System.Math.Abs(x * 1e4 - System.Math.Round(x * 1e4)) < 1e-3 ? "0.####" : "0.#########", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/(unit == " mm" ? Values.InWords.Figure(x, text, null, up) : /*>*/text/*<*/)/*>*/ + unit;
+    }
 
     private static string Listed(System.Collections.Generic.IEnumerable<string> names)
     {
@@ -230,14 +234,14 @@ public static class Joints
         var tilt = System.Math.Atan2(System.Math.Sqrt(pz.X * pz.X + pz.Y * pz.Y), pz.Z) * 180 / System.Math.PI;
         if (tilt > AsBuiltWithin)
         {
-            throw new Refused("swarf.joint-as-built", $"{(type == Planar ? "The two faces of a planar joint are level with each other" : $"The two ways a {type} joint points run along one another")}, and these are {Said(tilt, "°")} out.",
-                "Turn one part so that they do, pick others, or join them as a ball.");
+            throw new Refused("swarf.joint-as-built", $"{(type == Planar ? "What slides flat is level with what it slides on" : $"The two picks of a {Called(type)} point along one line, or straight against each other")}, and these are {Said(tilt, "°")} out.",
+                "Turn one part so that they do, or pick others.");
         }
 
         var across = System.Math.Sqrt(apart.X * apart.X + apart.Y * apart.Y);
         if (type is Revolute or Cylindrical && across > AsBuiltWithin)
         {
-            throw new Refused("swarf.joint-as-built", $"A {type} joint's two axes are one, and these are {Said(across, " mm")} apart.", "Move one part so that they meet, or join them as a rigid, a slider or a planar joint.");
+            throw new Refused("swarf.joint-as-built", $"A {Called(type)} has one axis, and these two are {Said(across, " mm")} apart.", "Move one part so that they meet, or choose Fix or Slide.");
         }
 
         var round = Degrees(System.Math.Atan2(px.Y, px.X));
@@ -259,5 +263,12 @@ public static class Joints
 
     private static double Degrees(double radians) => System.Math.Round(radians * 180 / System.Math.PI, 9) + 0.0 is var d && d == -180 ? 180 : d;
 
-    private static string Said(double x, string unit) => (x < 0.001 ? x.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture) : Values.NumberValue.Format(System.Math.Round(x, 3))) + unit;
+    /// <summary>A kind of joint as the buttons that make it say it.</summary>
+    public static string Called(string type) => type switch { Revolute => "hinge", Rigid => "fixed joint", Slider => "slide", Cylindrical => "joint that turns and slides", Planar => "joint that slides flat", _ => "ball" };
+
+    private static string Said(double x, string unit)
+    {
+        var text = x < 0.001 ? x.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture) : Values.NumberValue.Format(System.Math.Round(x, 3));
+        return (unit == " mm" ? Values.InWords.Figure(x, text, x < 0.001 ? 5 : 3) : text) + unit;
+    }
 }

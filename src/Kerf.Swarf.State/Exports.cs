@@ -95,9 +95,9 @@ public static class Exports
         {
             null when result is OffValue => ("is off and hands nothing on, so there's nothing of it to export", "swarf.export-nothing"),
             null => ("is still being worked out; try again when it's done", "swarf.export-not-ready"),
-            ErrorValue e => ($"failed: {e.Message}", "swarf.export-node-failed"),
+            ErrorValue e => ($"failed: {e.Carrying.Message}", "swarf.export-node-failed"),
             SurfaceValue when needs is null && ShapeExport.IsMesh(format) => (ShapeExport.SurfaceRefused(format), ShapeExport.SurfaceNotWritten),
-            var v => ($"is {Kind(v)}; {needed}", outline ? "swarf.export-not-a-sketch" : "swarf.export-not-a-solid"),
+            var v => ($"is {Kind(v, s.Graph.Settings)}; {needed}", outline ? "swarf.export-not-a-sketch" : "swarf.export-not-a-solid"),
         };
         return new ShapeExportException($"The selected node, {name}, {said}.", code)
         {
@@ -107,7 +107,7 @@ public static class Exports
     }
 
     // What a value is, as a refusal says it: "a sketch", "a solid", "10 mm".
-    private static string Kind(Value value) => value switch
+    private static string Kind(Value value, Settings settings) => value switch
     {
         SketchValue => "a sketch",
         PartValue => "a solid",
@@ -122,7 +122,7 @@ public static class Exports
         JointValue => "a joint",
         ListValue => "a list with nothing in it to export",
         GroupValue => "a group with nothing in it to export",
-        _ => value.Summary,
+        _ => settings.Show(value),
     };
 
     // The node whose body a node's result is: itself; or, for a node that is off handing a part on (D2, "Suppress"), the
@@ -446,7 +446,7 @@ public static class Exports
         {
             var wayUp = PrintFace.Of(s, id, shape, [.. bodies.Select(b => b.Solid)]);
             notes.AddRange(wayUp.Warnings); // none within an export's own taking, which says them with the rest
-            if (wayUp.Doubt is { } doubt)
+            if (wayUp.DoubtCarrying is { } doubt)
             {
                 notes.Add(new Notice("swarf.export-not-turned", $"Not turned for printing: {doubt} It was written as drawn, its Z up, not on another face.")
                 {
@@ -461,7 +461,7 @@ public static class Exports
             var n = shape.Faces()[wayUp.Face!.Value].NormalAt();
             var turning = PrintGeometry.TurningExactly((n.X, n.Y, n.Z));
             notes.Add(new Notice("swarf.export-turned-for-print",
-                                 $"Turned for printing: {wayUp.Said}{(wayUp.Above > PrintGeometry.OnBed ? "" : $", the {(bodies.Count == 1 ? "solid" : "solids")} resting on the bed")}, as the document's print orientation says, {(ShapeExport.IsForPrinting(format) ? "so the slicer gets it the way up it was checked" : "the way up it was checked")}.")
+                                 $"Turned for printing: {wayUp.SaidCarrying}{(wayUp.Above > PrintGeometry.OnBed ? "" : $", the {(bodies.Count == 1 ? "solid" : "solids")} resting on the bed")}, as the document's print orientation says, {(ShapeExport.IsForPrinting(format) ? "so the slicer gets it the way up it was checked" : "the way up it was checked")}.")
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
@@ -552,7 +552,9 @@ public static class Exports
         var taken = KerfWarnings.Taken(() => Writing(s, format, node, withHidden, face, progress, cancellationToken, checkedReport, asDrawn));
         var file = taken.Value;
         var more = KerfWarnings.Said(taken.Warnings, "export", already: file.Warnings);
-        return more.Count == 0 ? file : file with { Warnings = [.. file.Warnings, .. more] };
+        // Its notes in the document's unit, for whoever says them.
+        var unit = s.Graph.Settings.Length;
+        return file with { Warnings = [.. file.Warnings.Concat(more).Select(n => n.In(unit))], Noted = [.. file.Noted.Select(n => n.In(unit))] };
     }
 
     private static ShapeFile Writing(AppState s, ShapeFormat format, NodeId? node, bool withHidden, int? face, IProgress<ExportProgress>? progress,
@@ -646,8 +648,8 @@ public static class Exports
             throw value switch
             {
                 null => new ShapeExportException($"{name} is still being worked out; try again when it's done.", "swarf.export-not-ready"),
-                ErrorValue e => new ShapeExportException($"{name} failed: {e.Message}", "swarf.export-node-failed"),
-                _ => NotOutline($"{name} is {value.Summary}"),
+                ErrorValue e => new ShapeExportException($"{name} failed: {e.Carrying.Message}", "swarf.export-node-failed"),
+                _ => NotOutline($"{name} is {s.Graph.Settings.Show(value)}"),
             };
         }
 

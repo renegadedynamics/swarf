@@ -110,7 +110,7 @@ public sealed partial class AssistantTools
 
         if (Core.Sketching.SketchNodes.Add(Graph[id], added, SketchText.Reader(Graph, id, InMillimetres), Graph.Settings.Length, refuseBare: !InMillimetres) is (null, { } problem))
         {
-            throw new AssistException($"Nothing added. {Renumber(problem, 0)}");
+            throw new AssistException($"Nothing added. {InWords.In(Renumber(problem, 0), Unit)}");
         }
 
         Edit(s => Sketched(s, id, k => Core.Sketching.SketchNodes.Add(k, added, SketchText.Reader(s.Graph, id, InMillimetres), s.Graph.Settings.Length, refuseBare: !InMillimetres).Sketch!));
@@ -161,7 +161,7 @@ public sealed partial class AssistantTools
         var line = $"{name}: {dimension.Trim()} = {value.Trim().TrimStart('@')}";
         if (Core.Sketching.SketchNodes.Add(Graph[id], [line], SketchText.Reader(Graph, id, InMillimetres), Graph.Settings.Length, refuseBare: !InMillimetres) is (null, { } problem))
         {
-            throw new AssistException($"Nothing added. {problem}");
+            throw new AssistException($"Nothing added. {InWords.In(problem, Unit)}");
         }
 
         Edit(s => Sketched(s, id, k => Core.Sketching.SketchNodes.Add(k, [line], SketchText.Reader(s.Graph, id, InMillimetres), s.Graph.Settings.Length, refuseBare: !InMillimetres).Sketch!));
@@ -187,7 +187,7 @@ public sealed partial class AssistantTools
         text == SketchText.Of(s.Graph, s.Graph[id]).Text ? s
         : Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre) is ({ }, null)
             ? Sketched(s, id, k => Core.Sketching.SketchNodes.WithText(k, text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre).Sketch!, id)
-            : throw new AssistException($"Nothing changed. {Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre).Problem}");
+            : throw new AssistException($"Nothing changed. {InWords.In(Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre).Problem, Unit)}");
 
     // An edit to a sketch made through the one way a sketch is written (SketchCommands.Redrawn): its drawing and its model
     // edges brought up to date together first, so they are stored of one moment; refused, saying why, where they can't be.

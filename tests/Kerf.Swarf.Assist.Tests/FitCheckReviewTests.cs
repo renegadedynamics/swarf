@@ -308,8 +308,8 @@ public sealed class FitCheckReviewTests(ITestOutputHelper output)
         var pair = Assert.Single((await Check(Graph.Of(b, List(Box(10, 10, 10, "a"), Moved(b, 10 - 0.004, 10 - 0.0004, 0, "b_at"))))).Pairs);
         Assert.Equal(FitKind.Overlap, pair.Kind);
         Assert.Contains("0.000016 mm³ shared", pair.Message);
-        Assert.Equal("0.000016", FitChecks.Mm(1.6e-5));
-        Assert.Equal("0.0042", FitChecks.Mm(0.0042));
+        Assert.Equal("0.000016", InWords.Plain(FitChecks.Mm(1.6e-5)));
+        Assert.Equal("0.0042", InWords.Plain(FitChecks.Mm(0.0042)));
     }
 
     [Fact]

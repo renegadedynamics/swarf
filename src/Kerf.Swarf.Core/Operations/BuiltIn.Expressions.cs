@@ -102,7 +102,7 @@ public static partial class BuiltIn
                 var x = apply(a.Number);
                 return double.IsFinite(x)
                     ? new NumberValue(x, keepsUnit ? a.Dimension : gives)
-                    : new ErrorValue("swarf.not-finite", $"{name} of {a.Summary} isn't a number{(name is "sqrt" or "asin" or "acos" ? " (it's outside what it can take)" : "")}.");
+                    : new ErrorValue("swarf.not-finite", $"{name} of {a.Worded} isn't a number{(name is "sqrt" or "asin" or "acos" ? " (it's outside what it can take)" : "")}.");
             },
             e => string.Format(System.Globalization.CultureInfo.InvariantCulture, csharp, e["a"]));
 
@@ -131,7 +131,7 @@ public static partial class BuiltIn
 
     /// <summary>Why a length can't be rounded, floored or ceiled, and what to write instead.</summary>
     public static string RoundingALength(string name) =>
-        $"{name} of a length would depend on its unit: write {name}(x / 1 in) × 1 in to work in inches, or the same with 1 mm.";
+        $"{name} of a length would depend on its unit: write {name}(x / 1 in) × 1 in to work in inches, or the same with {InWords.AsTyped("1 mm")}.";
 
     private static string Kind(Dimension d) => d switch { Dimension.Length => "a length", Dimension.Angle => "an angle", _ => "a plain number" };
 }

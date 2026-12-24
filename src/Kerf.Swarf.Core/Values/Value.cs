@@ -26,6 +26,9 @@ public abstract record Value
     /// <summary>A short summary for the output column: type, size, count.</summary>
     public abstract string Summary { get; }
 
+    /// <summary>The same for a message, its lengths carried (<see cref="InWords"/>).</summary>
+    internal virtual string Worded => Summary;
+
     /// <summary>
     /// Why this result might not be what the user meant, though it isn't an error: a selector picking by number, or
     /// one that now selects something quite different (C14). Loud, not wrong: the graph shows them on the node. Not
@@ -122,6 +125,8 @@ public sealed record NumberValue(double Number, Dimension Dimension) : Value
         _ => Format(Number),
     };
 
+    internal override string Worded => Dimension == Dimension.Length ? $"{InWords.Figure(Number, Format(Number), 4)} mm" : Summary;
+
     /// <summary>A number as Swarf shows it: up to four decimal places, invariant culture.</summary>
     public static string Format(double x) => x.ToString("0.####", CultureInfo.InvariantCulture);
 }
@@ -180,6 +185,10 @@ public sealed record VectorValue(double X, double Y, double Z) : Value
 {
     public override ValueKind Kind => ValueKind.Vector;
     public override string Summary => $"({NumberValue.Format(X)}, {NumberValue.Format(Y)}, {NumberValue.Format(Z)}) mm";
+
+    internal override string Worded =>
+        $"({InWords.Figure(X, NumberValue.Format(X), 4)}, {InWords.Figure(Y, NumberValue.Format(Y), 4)}, {InWords.Figure(Z, NumberValue.Format(Z), 4)}) mm";
+
     public Vector3D ToVector() => new(X, Y, Z);
 }
 
@@ -206,6 +215,8 @@ public sealed record PlaneValue(Frame3D Plane) : Value
     public override ValueKind Kind => ValueKind.Plane;
 
     public override string Summary => Operations.Planes.Describe(Plane, NumberUnit.Millimetre);
+
+    internal override string Worded => Operations.Planes.Describe(Plane);
 
     public bool Equals(PlaneValue? other) => other is not null && Key == other.Key && Plane.Equals(other.Plane);
 
@@ -235,6 +246,8 @@ public sealed record AxisValue(Axis3D Axis) : Value
     public override ValueKind Kind => ValueKind.Axis;
 
     public override string Summary => Operations.Planes.Describe(Axis, NumberUnit.Millimetre);
+
+    internal override string Worded => Operations.Planes.Describe(Axis);
 
     public bool Equals(AxisValue? other) => other is not null && Key == other.Key && Said == other.Said && Axis.Equals(other.Axis);
 
@@ -328,11 +341,13 @@ public sealed record PartValue(Part Part) : Value
     public override ValueKind Kind => ValueKind.Part;
     // The volume as Swarf shows every volume (Volumes): finer where Kerf's usual measure can be quietly off, and never measured
     // finely here, as the app reads a summary on its own thread: "volume: working…" until the evaluator has measured it.
-    public override string Summary
+    public override string Summary => InWords.Plain(Worded);
+
+    internal override string Worded
     {
         get
         {
-            var said = Operations.Volumes.Showing(Part, volume => volume.Said($"{NumberValue.Format(volume.Value)} mm³"));
+            var said = Operations.Volumes.Showing(Part, volume => volume.Said($"{InWords.Figure(volume.Value, NumberValue.Format(volume.Value), 4)} mm³"));
             return Imported is null ? $"solid, {said}" : $"solid, {(Part.Solids().Count is var n and not 1 ? $"{n} bodies, " : "")}{said}, from {Imported}";
         }
     }
@@ -438,7 +453,9 @@ public sealed record SketchValue(Sketch Sketch) : Value
 {
     public override ValueKind Kind => ValueKind.Sketch;
 
-    public override string Summary
+    public override string Summary => InWords.Plain(Worded);
+
+    internal override string Worded
     {
         get
         {
@@ -453,7 +470,7 @@ public sealed record SketchValue(Sketch Sketch) : Value
             static string Open(int n) => n == 1 ? "1 open curve" : $"{n} open curves";
             var made = faces == 0 && open > 0
                 ? $"sketch, {Open(open)}" // open curves alone: a path to sweep along (docs/sketch-nodes.md)
-                : $"sketch, {(faces == 1 ? "1 face" : $"{faces} faces")}, {NumberValue.Format(Sketch.Area)} mm²" + (open > 0 ? $", {Open(open)}" : "");
+                : $"sketch, {(faces == 1 ? "1 face" : $"{faces} faces")}, {InWords.Figure(Sketch.Area, NumberValue.Format(Sketch.Area), 4)} mm²" + (open > 0 ? $", {Open(open)}" : "");
             return made + (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points");
         }
     }
@@ -594,6 +611,8 @@ public sealed record OffValue(Graphs.NodeId Root, Value? Passed) : Value
 
     public override string Summary => Passed is { } passed ? $"off, passing on {passed.Summary}" : "off";
 
+    internal override string Worded => Passed is { } passed ? $"off, passing on {passed.Worded}" : "off";
+
     public override bool HandsNothingOn => Passed is null;
 
     /// <summary>What a value is as the model shows it: what an off node hands on (null for nothing), or the value itself.</summary>
@@ -614,17 +633,41 @@ public sealed record ErrorValue(string Code, string Message) : Value
 {
     public const string NotRunCode = "swarf.not-run";
 
+    // As given, its lengths carried (InWords).
+    private readonly string _message = InWords.Checked(Message);
+    private readonly string? _try, _detail;
+
     public override ValueKind Kind => ValueKind.Error;
     public override string Summary => Message;
 
+    internal override string Worded => Carrying.Message;
+
+    /// <summary>What failed, in Swarf's words, its lengths in millimetres: <see cref="In"/> gives them in a document's unit,
+    /// and words made from these are made from <see cref="Carrying"/>.</summary>
+    public string Message { get => InWords.Plain(_message); init => _message = InWords.Checked(value); }
+
     /// <summary>What to do about it, where Swarf knows; null where it doesn't.</summary>
-    public string? Try { get; init; }
+    public string? Try { get => InWords.Plain(_try); init => _try = InWords.Checked(value); }
+
+    /// <summary>The message and what to try as given, each length in them carried as a value (<see cref="InWords"/>): for
+    /// words made from them, never to show.</summary>
+    public (string Message, string? Try) Carrying => (_message, _try);
+
+    /// <summary>The error with its words in a document's unit, and Kerf's said to be in millimetres where that isn't it.</summary>
+    public ErrorValue In(NumberUnit unit) => unit == NumberUnit.Millimetre ? this : this with
+    {
+        Message = InWords.In(_message, unit), Try = InWords.In(_try, unit), Detail = InWords.Detail(_detail, unit),
+        Where = [.. Where.Select(p => p.In(unit))], Warnings = [.. Warnings.Select(w => w.In(unit))],
+    };
 
     /// <summary>The edges, faces and points it concerns: Kerf's own, carried through, wherever Kerf names them.</summary>
     public IReadOnlyList<Place> Where { get; init; } = [];
 
     /// <summary>The kernel's own words, shown under the message, never in its place; null for Swarf's own errors.</summary>
-    public string? Detail { get; init; }
+    public string? Detail { get => InWords.Plain(_detail); init => _detail = value; }
+
+    /// <summary>The detail as given: whether it is Kerf's words, and its lengths where it isn't (<see cref="InWords.NotKerfs"/>).</summary>
+    public string? CarryingDetail => _detail;
 
     /// <summary>
     /// The node whose failure is the root: on a node that failed itself, that node; on a "not run", the node at the
@@ -722,7 +765,7 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// </summary>
     public static ErrorValue Of(Refused refused)
     {
-        var error = new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail, RanOutOfTime = refused.RanOutOfTime };
+        var error = new ErrorValue(refused.Code, refused.Carrying.Said) { Try = refused.Carrying.Try.Length > 0 ? refused.Carrying.Try : null, Detail = refused.Detail, RanOutOfTime = refused.RanOutOfTime };
         var bug = refused.Diagnostics.Where(d => d.IsError && KerfFaults.IsBug(d.Code.Value)).ToList();
         if (bug.Count == 0)
         {
@@ -734,8 +777,8 @@ public sealed record ErrorValue(string Code, string Message) : Value
         var notice = bug.Any(d => KerfFaults.IsNotice(d.Code.Value));
         return error with
         {
-            Message = $"{refused.Said} {(notice ? Values.Explain.Interrupted : Values.Explain.Beneath)}",
-            Try = error.Try is { } t ? $"{t} {Values.Explain.ReportAfter}" : Values.Explain.Report,
+            Message = $"{refused.Carrying.Said} {(notice ? Values.Explain.Interrupted : Values.Explain.Beneath)}",
+            Try = error.Carrying.Try is { } t ? $"{t} {Values.Explain.ReportAfter}" : Values.Explain.Report,
             Detail = Words(string.Join(' ', new[] { Words(refused.Detail) }.Concat(bug.Select(d => Words(d.Message))).OfType<string>())),
             KerfCodes = [refused.Code, .. bug.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
         };
@@ -750,7 +793,7 @@ public sealed record ErrorValue(string Code, string Message) : Value
     // objects), the detail, the cause and the warnings. So an error worked out again is the same value, and a cache keyed
     // by it (Is error's) still finds it.
     public bool Equals(ErrorValue? other) =>
-        other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
+        other is not null && Code == other.Code && Carrying == other.Carrying && Detail == other.Detail &&
         Cause == other.Cause && DetailCountsGiven == other.DetailCountsGiven && Where.SequenceEqual(other.Where) &&
         Warnings.SequenceEqual(other.Warnings);
 
@@ -763,8 +806,28 @@ public sealed record ErrorValue(string Code, string Message) : Value
 /// </summary>
 public sealed record Notice(string Code, string Message)
 {
+    // As given, their lengths carried (InWords).
+    private readonly string _message = InWords.Checked(Message);
+    private readonly string? _try, _detail, _carriedAs, _carriedTry, _own;
+
+    /// <summary>What may not be what was meant, in Swarf's words, its lengths in millimetres: <see cref="In"/> gives them in
+    /// a document's unit, and words made from these are made from <see cref="Carrying"/>.</summary>
+    public string Message { get => InWords.Plain(_message); init => _message = InWords.Checked(value); }
+
     /// <summary>What to do about it, where Swarf knows.</summary>
-    public string? Try { get; init; }
+    public string? Try { get => InWords.Plain(_try); init => _try = InWords.Checked(value); }
+
+    /// <summary>The message and what to try as given, each length in them carried as a value (<see cref="InWords"/>): for
+    /// words made from them, never to show.</summary>
+    public (string Message, string? Try) Carrying => (_message, _try);
+
+    /// <summary>The warning with its words in a document's unit, and Kerf's said to be in millimetres where that isn't it.</summary>
+    public Notice In(NumberUnit unit) => unit == NumberUnit.Millimetre ? this : this with
+    {
+        Message = InWords.In(_message, unit), Try = InWords.In(_try, unit), Detail = InWords.Detail(_detail, unit),
+        Own = InWords.In(_own, unit), CarriedAs = InWords.In(_carriedAs, unit), CarriedTry = InWords.In(_carriedTry, unit),
+        Where = [.. Where.Select(p => p.In(unit))],
+    };
 
     /// <summary>
     /// Whether it is as serious as an error, though the node keeps its result (the owner's ruling of 1 December 2026, C10): a
@@ -778,7 +841,10 @@ public sealed record Notice(string Code, string Message)
     public IReadOnlyList<Place> Where { get; init; } = [];
 
     /// <summary>The kernel's own words, where the warning is Kerf's.</summary>
-    public string? Detail { get; init; }
+    public string? Detail { get => InWords.Plain(_detail); init => _detail = value; }
+
+    /// <summary>The detail as given: whether it is Kerf's words, and its lengths where it isn't (<see cref="InWords.NotKerfs"/>).</summary>
+    public string? CarryingDetail => _detail;
 
     /// <summary>How many times it was raised: a warning Kerf repeats is one notice, counted, not several.</summary>
     public int Count { get; init; } = 1;
@@ -841,10 +907,10 @@ public sealed record Notice(string Code, string Message)
     /// from fillet, whose selection changed: …", so a step carrying it never reads as at fault itself. Null where it is
     /// carried in its own words (a model edge's, a grave one's). Not part of equality: <see cref="Carried"/> gives the form.
     /// </summary>
-    public string? CarriedAs { get; init; }
+    public string? CarriedAs { get => InWords.Plain(_carriedAs); init => _carriedAs = InWords.Checked(value); }
 
     /// <summary>What to try, said with <see cref="CarriedAs"/> on a step carrying it.</summary>
-    public string? CarriedTry { get; init; }
+    public string? CarriedTry { get => InWords.Plain(_carriedTry); init => _carriedTry = InWords.Checked(value); }
 
     /// <summary>The code it is carried under, said with <see cref="CarriedAs"/>, so a carrier isn't taken for the step
     /// whose selection changed (<c>swarf.made-from-changed-selection</c>: an assistant remembers at the source, never here).</summary>
@@ -860,12 +926,12 @@ public sealed record Notice(string Code, string Message)
     /// that step's shape. As it is where it has no such words, or is already so.
     /// </summary>
     public Notice Carried() =>
-        CarriedAs is { } words && Message != words
-            ? this with { Message = words, Try = CarriedTry, Where = [], Own = Own ?? Message, Code = CarriedCode ?? Code, OwnCode = OwnCode ?? Code }
+        _carriedAs is { } words && _message != words
+            ? this with { Message = words, Try = _carriedTry, Where = [], Own = _own ?? _message, Code = CarriedCode ?? Code, OwnCode = OwnCode ?? Code }
             : this;
 
     /// <summary>Whether this is a carried form (<see cref="Carried"/>), not the warning where it was raised.</summary>
-    public bool IsCarried => CarriedAs is { } words && Message == words;
+    public bool IsCarried => _carriedAs is { } words && _message == words;
 
     /// <summary>
     /// The words as first said, where the message has since been put after the name of where it came from (an input's
@@ -873,7 +939,7 @@ public sealed record Notice(string Code, string Message)
     /// the message is still its own. Not part of what the maker sees, so not of equality: two changed selections at one
     /// step are carried in words that say which (C24), so they stay two.
     /// </summary>
-    public string? Own { get; init; }
+    public string? Own { get => InWords.Plain(_own); init => _own = InWords.Checked(value); }
 
     /// <summary>Its message, how many times where more than once, where, and Kerf's words after it, where it has them:
     /// "Kerf warns about this volume. Kerf: …", as a line of text says a warning outside a node (Measure, Check fit, the
@@ -887,11 +953,11 @@ public sealed record Notice(string Code, string Message)
     public string Line => $"{Text} ({Code})";
 
     /// <summary>The same warning's message put after <paramref name="where"/>, keeping its own words.</summary>
-    public Notice After(string where) => this with { Message = $"{where}: {Message}", Own = Own ?? Message };
+    public Notice After(string where) => this with { Message = $"{where}: {_message}", Own = _own ?? _message };
 
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>
-        other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
+        other is not null && Code == other.Code && Carrying == other.Carrying && Detail == other.Detail &&
         Count == other.Count && Grave == other.Grave && Note == other.Note && RaisedAt == other.RaisedAt && RaisedIn == other.RaisedIn && Where.SequenceEqual(other.Where);
 
     public override int GetHashCode() => HashCode.Combine(Code, Message, Try, Detail, Count, Where.Count);
@@ -955,6 +1021,18 @@ public enum PlaceSource
 /// <param name="Description">The place in words.</param>
 public sealed record Place(string Description)
 {
+    // As given, its lengths carried (InWords).
+    private readonly string _description = InWords.Checked(Description);
+
+    /// <summary>The place in words, its lengths in millimetres (<see cref="In"/> gives them in a document's unit).</summary>
+    public string Description { get => InWords.Plain(_description); init => _description = InWords.Checked(value); }
+
+    /// <summary>The words as given, each length in them carried as a value (<see cref="InWords"/>): for words made from them.</summary>
+    public string Carrying => _description;
+
+    /// <summary>The place in words in a document's unit.</summary>
+    public Place In(NumberUnit unit) => unit == NumberUnit.Millimetre ? this : this with { Description = InWords.In(_description, unit) };
+
     /// <summary>Kerf's own shape, where Kerf named one; null for a sketch's entity.</summary>
     public Shape? Shape { get; init; }
 
@@ -981,7 +1059,7 @@ public sealed record Place(string Description)
 
     // Equal over what the maker sees (D17), not Kerf's shape object, which is a new one each time it's worked out.
     public bool Equals(Place? other) =>
-        other is not null && Description == other.Description && Kind == other.Kind && Number == other.Number &&
+        other is not null && _description == other._description && Kind == other.Kind && Number == other.Number &&
         Source == other.Source && Input == other.Input;
 
     public override int GetHashCode() => HashCode.Combine(Description, Kind, Number, Source, Input);
@@ -1037,13 +1115,15 @@ public sealed record GroupValue(ISchematiqDictionary<string, Value> Named) : Val
     /// <summary>The group's shape (a solid, a sketch, a list of them), or null if nothing in it makes one.</summary>
     public Value? Shape { get; init; }
 
-    public override string Summary
+    public override string Summary => InWords.Plain(Worded);
+
+    internal override string Worded
     {
         get
         {
             var names = Named.Count == 0 ? "" : string.Join(", ", Named.Keys.Order(StringComparer.Ordinal));
             return Shape is { } shape
-                ? names == "" ? $"{shape.Summary} (a group)" : $"{shape.Summary} (a group: {names})"
+                ? names == "" ? $"{shape.Worded} (a group)" : $"{shape.Worded} (a group: {names})"
                 : names == "" ? "an empty group" : $"a group: {names}";
         }
     }

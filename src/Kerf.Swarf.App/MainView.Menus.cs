@@ -493,7 +493,7 @@ public sealed partial class MainView
     // Hole here made a hole: say what it is held to, and open its size, where the maker chooses it next.
     private void HoleMade(HoleSpot spot)
     {
-        ShowMessage($"A hole {spot.Where}. {spot.Follows}", error: false);
+        ShowMessage($"A hole {spot.Where}. {Core.Values.InWords.In(spot.Follows, Store.State.Graph.Settings)}", error: false);
         _inspector.OpenChoice("size");
     }
 }

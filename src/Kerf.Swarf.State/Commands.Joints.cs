@@ -60,65 +60,56 @@ public static partial class Commands
         ? pick.Index < shape.Edges().Count && shape.Edges()[pick.Index].GeometryKind == GeometryKind.Circle
         : pick.Index < shape.Faces().Count && shape.Faces()[pick.Index].GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone or GeometryKind.Sphere);
 
-    /// <summary>Which of two parts a joint between them moves, and why it isn't the first picked, where it isn't; or why neither can.</summary>
-    public static (bool First, string? Said, string? Problem) Mover(AppState s, Registry registry, JointPicks picks)
+    /// <summary>Which of two parts a joint between them moves, and why it isn't the first picked, where it isn't; or why neither can. <c>With</c> is the fixed
+    /// part that has to be placed by joints from then on too, as the part that moves is held to it.</summary>
+    public static (bool First, string? Said, string? Problem, NodeId? With) Mover(AppState s, Registry registry, JointPicks picks)
     {
         var block = s.Graph[picks.Assembly].Block(Flow.BlocksOf(Flow.Assembly)[0])!.Nodes.ToList();
         var offs = HandingOn.Offs(s.Graph, registry);
-        var ties = AssemblyShapes.Ties(s.Graph, block, offs).Where(t => t is { Off: null, Moves: >= 0, Against: >= 0 }).Select(t => (t.Moves, t.Against)).ToList();
+        var ties = AssemblyShapes.Ties(s.Graph, block, offs).Where(t => t is { Off: null, Moves: >= 0, Against: >= 0 }).ToList();
         var (a, b) = (block.FindIndex(n => n.Id == picks.First), block.FindIndex(n => n.Id == picks.Second));
         string Name(int i) => AssemblyShapes.Called(block, i);
+        bool Fixed(int i) => !AssemblyShapes.ByJoints(block[i]);
         bool Asked(int i) => block[i].Arguments.GetValueOrDefault("grounded") is { } said && said is not Literal { Value: BooleanValue { Boolean: false } };
         var ground = Enumerable.Range(0, block.Count).Any(i => block[i].Operation == Flow.Part && Asked(i)) ? -1 : block.FindIndex(n => n.Operation == Flow.Part && !AssemblyShapes.ByJoints(n));
+        bool Still(int i) => i == ground || Asked(i);
 
-        // Whether the joints make a tree with this part's place given over to them: each part reached one way from the fixed ones, this one among them.
-        bool Holds(int moves)
+        // The parts a part's joints reach, itself among them.
+        HashSet<int> Together(int part)
         {
-            var root = Enumerable.Range(0, block.Count + 1).ToArray();
-            int Root(int i) => root[i] == i ? i : root[i] = Root(root[i]);
-            foreach (var i in Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Flow.Part && i != moves && !AssemblyShapes.ByJoints(block[i])))
-            {
-                root[i] = block.Count;
-            }
-
-            foreach (var (one, other) in ties.Append((a, b)))
-            {
-                if (Root(one) == Root(other))
-                {
-                    return false;
-                }
-
-                root[Root(one)] = Root(other);
-            }
-
-            return true;
-        }
-
-        bool Reached(int part)
-        {
-            var seen = new HashSet<int>(Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Flow.Part && !AssemblyShapes.ByJoints(block[i])));
+            var seen = new HashSet<int> { part };
             while (ties.FindIndex(t => seen.Contains(t.Moves) != seen.Contains(t.Against)) is >= 0 and var next)
             {
                 seen.Add(ties[next].Moves);
                 seen.Add(ties[next].Against);
             }
 
-            return seen.Contains(part);
+            return seen;
         }
 
-        // One that nothing holds yet moves, whichever was picked first; else the first picked, unless it is what stays still.
-        bool Loose(int i) => AssemblyShapes.ByJoints(block[i]) && !Reached(i);
-        bool Free(int i) => !AssemblyShapes.ByJoints(block[i]) && !Asked(i);
-        foreach (var i in new[] { a, b }.Where(Loose).Concat(new[] { a, b }.Where(i => Free(i) && i != ground)).Concat(new[] { a, b }.Where(Free)))
+        var (with, others) = (Together(a), Together(b));
+        if (with.Contains(b))
         {
-            if (Holds(i))
-            {
-                return (i == a, i == a ? null : $"{Name(b)} moves, as {Name(a)} {(Asked(a) || a == ground ? "is the part that stays still" : AssemblyShapes.ByJoints(block[a]) ? "is held by joints already" : "can't")}.", null);
-            }
+            return (true, null, "Nothing was added: " + (ties.FirstOrDefault(t => t.Moves == a && t.Against == b || t.Moves == b && t.Against == a) is { } already
+                ? $"{Name(a)} and {Name(b)} are joined already, by {already.Name}. One joint is enough to hold a part, even where there are two hinges on one line; a second would close a loop. To join them another way, change {already.Name}'s Kind."
+                : $"{Name(a)} and {Name(b)} are held together already, through {AssemblyValue.Listed([.. with.Except([a, b]).Order().Select(Name)])}, so another joint between them would close a loop. Delete one of the joints between them first."), null);
         }
 
-        return (true, null, $"Nothing was added: {Name(a)} and {Name(b)} are both held already, by joints or as the part that stays still, so another joint between them would close a loop. " +
-                            "Delete one of the joints between them first.");
+        // One that nothing holds yet moves, whichever was picked first; then one fixed by itself, the first picked before the other; then one held to a
+        // fixed part, which comes with it. Never the part that stays still, nor what is held to that.
+        (int Part, HashSet<int> Of)[] both = [(a, with), (b, others)];
+        int Root((int Part, HashSet<int> Of) one) => one.Of.Where(Fixed).DefaultIfEmpty(-1).First();
+        var order = both.Where(p => Root(p) < 0).Concat(both.Where(p => Root(p) == p.Part && !Still(p.Part))).Concat(both.Where(p => Root(p) >= 0 && Root(p) != p.Part && !Still(Root(p)))).ToList();
+        if (order.Count == 0)
+        {
+            return (true, null, $"Nothing was added: {Name(a)} and {Name(b)} are both said to stay still, or held to what is. Set Grounded to no on one of them first.", null);
+        }
+
+        var (moves, root) = (order[0].Part, Root(order[0]));
+        var why = moves == a ? null
+            : $"{Name(b)} moves, as {Name(a)} {(Still(a) ? "is the part that stays still" : Fixed(a) ? "is fixed" : Root(both[0]) is >= 0 and var held && Still(held) ? $"is held to {Name(held)}, which stays still" : "is held by joints already")}.";
+        var carried = root < 0 || root == moves ? null : $"{Name(root)}, which {Name(moves)} is held to, comes with it, and is placed by joints from now on too.";
+        return (moves == a, why is null ? carried : carried is null ? why : $"{why} {carried}", null, carried is null ? null : block[root].Id);
     }
 
     /// <summary>Adds a joint of a kind from a pick on each of two parts (<see cref="ReadJoint"/>).</summary>
@@ -134,7 +125,7 @@ public static partial class Commands
             return s with { Refusal = "Nothing was added: " + (ReadJoint(s).Problem ?? PickTwoParts) };
         }
 
-        var (first, said, problem) = Mover(s, registry, picks);
+        var (first, said, problem, with) = Mover(s, registry, picks);
         if (problem is not null)
         {
             return s with { Refusal = problem };
@@ -157,13 +148,12 @@ public static partial class Commands
             return (((PlacedValue)s.ResultOf(part)!).Place * Placement.FromFrame(JointFrames.Of(one, shape, Key("points"), JointFrames.Middle, Key("zero"), null, JointFrames.Out, default, 0, ""))).Frame;
         }
 
+        string? turned = null;
         var arguments = new List<(string, Argument)> { ("type", new Literal(new ChoiceValue(type))), ("move", new NodeReference(mine.Id)), ("against", new NodeReference(its.Id)) };
         try
         {
             var (here, there) = (At(moves, movesBy, mine), At(against, againstBy, its));
-            var outs = new[] { mine, its }.Count(n => n.Arguments["points"] is Literal { Value: ChoiceValue { Choice: JointFrames.Out } });
-            // Two faces meet, facing; two axes run the same way; and an axis with a face as they are now, since neither says.
-            var facing = outs == 2 || (outs == 1 && Dot(here.ZDirection, there.ZDirection) < 0);
+            var facing = MeetFacing(mine, its, () => (here, there));
             if (asTheySit)
             {
                 var built = Joints.AsBuilt(type, here, there);
@@ -191,15 +181,31 @@ public static partial class Commands
             }
 
             arguments.Add(("ways", new Literal(new ChoiceValue(facing ? BuiltIn.Facing : BuiltIn.SameWay))));
+
+            // A part the maker had turned, that the picks turn another way: said, as it may look like a mistake of Swarf's.
+            if (!asTheySit && s.ResultOf(moves) is PlacedValue { ByJoints: false } was && Tilt(was.Place.Frame, Placement.Identity.Frame) > 1)
+            {
+                var drawn = Placement.FromFrame(here).Inverted() * was.Place; // the part's own shape, in its frame
+                var to = (Placement.FromFrame(there) * Joints.Between(Placement.Identity.Frame, Placement.Identity.Frame, facing, default, 0, default, default) * drawn).Frame;
+                if (Tilt(was.Place.Frame, to) is > 1 and var by)
+                {
+                    turned = $"Joining turned it {s.Graph.Settings.Show(new NumberValue(Math.Round(by), Dimension.Angle))} from how its own Angle had it, so that the two picks meet. To keep it as it was, undo this and choose one that says \"where they are\"; or set the joint's Ways to {(facing ? "The same way" : "Facing each other")} if it is only the wrong way up.";
+                }
+            }
         }
         catch (Refused refusal)
         {
-            return s with { Refusal = $"Nothing was added: {refusal.Message} {refusal.Try}".TrimEnd() };
+            return s with { Refusal = $"Nothing was added: {refusal.Carrying.Said} {refusal.Carrying.Try}".TrimEnd() };
         }
 
         var node = Node.Create(joint.Id, joint.Version, [.. arguments]);
         var part = s.Graph[moves];
         var graph = AssemblyShapes.ByJoints(part) ? s.Graph : s.Graph.Replace(part.WithArgument("placed-by", new Literal(new ChoiceValue(BuiltIn.JointedPart))));
+        if (with is { } comes)
+        {
+            graph = graph.Replace(graph[comes].WithArgument("placed-by", new Literal(new ChoiceValue(BuiltIn.JointedPart))));
+        }
+
         graph = InsertFrame(InsertFrame(graph, moves, mine), against, its);
         var block = Flow.BlocksOf(Flow.Assembly)[0];
         graph = graph.InsertInto(picks.Assembly, block, graph[picks.Assembly].Block(block)!.Nodes.Count, node);
@@ -208,11 +214,55 @@ public static partial class Commands
         var stem = type switch { Joints.Revolute => "hinge", Joints.Slider => "slide", Joints.Rigid => "fix", Joints.Ball => "ball", _ => "joint" };
         node = node.WithName(taken.Contains(stem) ? NextFree(stem, taken) : stem);
         graph = Names.OnDemand(graph.Replace(node), registry);
-        var told = new Told { Node = node.Id, Said = $"{node.Name} now places {Telling.Name(graph, moves)}.{(AssemblyShapes.ByJoints(part) ? "" : " Its own Offset and Angle are kept, and not used.")}{(said is null ? "" : " " + said)}" };
+        var told = new Told
+        {
+            Node = node.Id,
+            Said = $"{node.Name} now places {Telling.Name(graph, moves)}.{(AssemblyShapes.ByJoints(part) ? "" : " Its own Offset and Angle are kept, and not used.")}{(said is null ? "" : " " + said)}{(turned is null ? "" : " " + turned)}",
+        };
         return ExpandNew(Edit(s with { Picked = new HashSet<ElementRef>() }, graph, node.Id, told), node);
     }
 
+    /// <summary>Whether two frames meet facing each other, by what they were taken from: two that point out of a face do; two axes run the same way; and an axis
+    /// with a face lies as the two are now, since neither says.</summary>
+    /// <param name="one">One Joint frame node.</param>
+    /// <param name="other">The other.</param>
+    /// <param name="now">Where the two are now, asked only of an axis with a face; null where that isn't known.</param>
+    public static bool MeetFacing(Node one, Node other, Func<(Frame3D One, Frame3D Other)?> now)
+    {
+        var outs = new[] { one, other }.Count(n => (n.Arguments.GetValueOrDefault("points") ?? new Literal(new ChoiceValue(JointFrames.Out))) is Literal { Value: ChoiceValue { Choice: JointFrames.Out } });
+        return outs == 2 || outs == 1 && now() is var (a, b) && Dot(a.ZDirection, b.ZDirection) < 0;
+    }
+
+    /// <summary>A joint with its Ways as making it from two picks would have it (<see cref="MeetFacing"/>), for one whose maker didn't say (an assistant). The same state where its frames aren't there yet.</summary>
+    public static AppState WaysAsPicked(AppState s, NodeId joint)
+    {
+        Node? Frame(string input) => s.Graph[joint].Arguments.GetValueOrDefault(input) is NodeReference { Node: var of } && s.Graph.Find(of)?.Node is { Operation: Flow.JointFrame } frame ? frame : null;
+        Frame3D? Now(Node frame) => s.ResultOf(frame.Id) is JointFrameValue value ? value.Shown : null;
+        return Frame("move") is { } mine && Frame("against") is { } its
+            ? s with { Graph = s.Graph.Replace(s.Graph[joint].WithArgument("ways", new Literal(new ChoiceValue(MeetFacing(mine, its, () => Now(mine) is { } a && Now(its) is { } b ? (a, b) : null) ? BuiltIn.Facing : BuiltIn.SameWay)))) }
+            : s;
+    }
+
+    // How far one frame is turned from another, in degrees.
+    private static double Tilt(Frame3D a, Frame3D b) =>
+        Math.Acos(Math.Clamp((Dot(a.XDirection, b.XDirection) + Dot(a.YDirection, b.YDirection) + Dot(a.ZDirection, b.ZDirection) - 1) / 2, -1, 1)) * 180 / Math.PI;
+
     private static double Dot(Direction3D a, Direction3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    // Copies of parts that joints place, with no joint of their own: placed by their own Offset and Angle, and said, rather than failing the assembly.
+    private static (Graph Graph, string? Said) Unheld(Graph graph, Registry registry, IReadOnlyList<Node> copies)
+    {
+        var loose = copies.Where(c => c.Operation == Flow.Part && AssemblyShapes.ByJoints(c) && graph.Find(c.Id) is { } place &&
+                                      place.Nodes.ToList() is var block && AssemblyShapes.Ties(graph, block, HandingOn.Offs(graph, registry)) is var ties &&
+                                      ties.All(t => t.Moves != place.Index && t.Against != place.Index)).ToList();
+        if (loose.Count == 0)
+        {
+            return (graph, null);
+        }
+
+        graph = graph.ReplaceAll([.. loose.Select(c => graph[c.Id].WithArgument("placed-by", new Literal(new ChoiceValue("offset"))))]);
+        return (graph, $"No joint holds {(loose.Count == 1 ? "it" : AssemblyValue.Listed([.. loose.Select(c => Telling.Name(graph, c.Id))]))} yet, so {(loose.Count == 1 ? "it is" : "they are")} placed by {(loose.Count == 1 ? "its" : "their")} own Offset and Angle.");
+    }
 
     // A joint from the palette or an assistant: from the picks where there are two on two parts; else an empty one in the assembly, which asks for its frames.
     private static AppState AddJointNode(AppState s, Registry registry, Operation op, bool settle, string? stem)

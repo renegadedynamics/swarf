@@ -342,7 +342,7 @@ public static class Handles
     }
 
     // How big a joint's handles are drawn (GripsOf.JointSize): null where either part isn't placed.
-    private static NumberValue? JointSize(AppState s, Node joint)
+    internal static NumberValue? JointSize(AppState s, Node joint)
     {
         var least = double.PositiveInfinity;
         foreach (var input in new[] { "move", "against" })
@@ -480,6 +480,11 @@ public static class Handles
     /// </summary>
     public static (decimal Typed, GripSnap? Named) Dragged(Handle handle, double value, decimal step, bool exact)
     {
+        if (Past(handle, value) is { } limit)
+        {
+            return ((decimal)handle.Unit.FromValue(limit.Value), limit);
+        }
+
         if (exact)
         {
             return (Unsnapped(handle, value), null);
@@ -487,6 +492,10 @@ public static class Handles
 
         return Named(handle, value, step) is { } named ? ((decimal)handle.Unit.FromValue(named.Value), named) : (Snapped(handle, value, step), null);
     }
+
+    /// <summary>The limit a value has gone past, or reached (<see cref="Grip.Least"/>): where a drag or an arrow key stops, in words said there. Null within them.</summary>
+    public static GripSnap? Past(Handle handle, double value) =>
+        handle.Grip.Most is { } most && value >= most ? new GripSnap(most, "its most") : handle.Grip.Least is { } least && value <= least ? new GripSnap(least, "its least") : null;
 
     /// <summary>A value in the handle's unit, not snapped: rounded only to what is shown (a millionth of a unit), so what
     /// is written is what the box shows.</summary>

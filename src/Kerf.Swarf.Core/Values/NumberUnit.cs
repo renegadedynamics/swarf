@@ -119,7 +119,7 @@ public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Ang
     public static string? Problem(string what, Graphs.Literal value) => (what, value.Value) switch
     {
         ("tolerance", NumberValue { Dimension: Dimension.Length, Number: var t }) => t is >= Finest and <= 10 && double.IsFinite(t) ? null
-            : $"the tolerance must be from 0.001 mm to 10 mm; it is {NumberValue.Format(t)} mm",
+            : $"the tolerance must be from {InWords.Figure(Finest, "0.001", up: true)} mm to {InWords.Figure(10, "10", up: false)} mm; it is {InWords.Figure(t, NumberValue.Format(t), 4)} mm",
         ("tolerance", _) => "the tolerance is a length",
         ("angle", NumberValue { Dimension: Dimension.Angle, Number: var a }) => a is > 0 and <= 90 ? null
             : $"the angle must be more than 0° and at most 90°; it is {NumberValue.Format(a)}°",
@@ -142,7 +142,7 @@ public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Ang
     /// <summary>What a document's export settings want changing before it can export, or null: a tolerance finer than
     /// <see cref="Finest"/>, read from an earlier file.</summary>
     public string? Unmet => Millimetres < Finest
-        ? $"The export tolerance is {NumberValue.Format(Millimetres)} mm, finer than Swarf meshes to: exports are refused until it is 0.001 mm or more (0.01 mm is finer than any printer shows)."
+        ? $"The export tolerance is {InWords.Figure(Millimetres, NumberValue.Format(Millimetres), 4)} mm, finer than Swarf meshes to: exports are refused until it is {InWords.Figure(Finest, "0.001", up: true)} mm or more ({InWords.Figure(0.01, "0.01")} mm is finer than any printer shows)."
         : null;
 
     public bool Equals(ExportSettings? other) =>
@@ -179,10 +179,17 @@ public sealed record Settings(NumberUnit Length)
         PlaneValue plane => Operations.Planes.Describe(plane.Plane, Length),
         AxisValue axis => Operations.Planes.Describe(axis.Axis, Length),
         SketchValue k when Length != NumberUnit.Millimetre => k.Summary.Replace($"{NumberValue.Format(k.Sketch.Area)} mm²", Area(k.Sketch.Area), StringComparison.Ordinal),
+        SurfaceValue s when Length != NumberUnit.Millimetre => s.Summary.Replace($"{NumberValue.Format(s.Area)} mm²", Area(s.Area), StringComparison.Ordinal),
+        GroupValue { Shape: { } shape } g when Length != NumberUnit.Millimetre => Show(shape) + g.Summary[shape.Summary.Length..],
+        PlacedValue { Shape: { } placed } p when Length != NumberUnit.Millimetre => p.Summary[..^placed.Summary.Length] + Show(placed),
+        OffValue { Passed: { } passed } o when Length != NumberUnit.Millimetre => o.Summary[..^passed.Summary.Length] + Show(passed),
         VectorValue v when Length != NumberUnit.Millimetre =>
             $"({NumberValue.Format(Length.FromValue(v.X))}, {NumberValue.Format(Length.FromValue(v.Y))}, {NumberValue.Format(Length.FromValue(v.Z))}){Length.Written}",
-        _ => value.Summary,
+        _ => InWords.In(value.Worded, Length),
     };
+
+    /// <summary>A value's summary in this document's unit: in millimetres, the summary itself.</summary>
+    public string Summary(Value value) => Length == NumberUnit.Millimetre ? value.Summary : Show(value);
 
     /// <summary>A length in millimetres as this document shows it, the unit after it: <c>1.5 in</c>.</summary>
     public string ShowLength(double millimetres) => Length.Show(Length.FromValue(millimetres));

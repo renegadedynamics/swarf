@@ -453,7 +453,7 @@ public static class SketchFaces
         var names = Names(path.Edges.Select(e => e.Name));
         return Nearly(path)
             ? new Refused(NotClosed,
-                $"Every closed path needs each outline closed, and the one of {names} isn't: its ends at {Place((path.From.X + path.To.X) / 2, (path.From.Y + path.To.Y) / 2)} are {Length(gap)} mm apart, {(Length(gap) == Length(Meets) ? "just " : "")}more than a sketch joins ({Length(Meets)} mm), so the face it bounds can't be told inside or out.",
+                $"Every closed path needs each outline closed, and the one of {names} isn't: its ends at {Place((path.From.X + path.To.X) / 2, (path.From.Y + path.To.Y) / 2)} are {Length(gap)} mm apart, {(/*<*/Values.InWords.Plain(/*>*/Length(gap)/*<*/)/*>*/ == /*<*/Values.InWords.Plain(/*>*/Length(Meets)/*<*/)/*>*/ ? "just " : "")}more than a sketch joins ({Length(Meets)} mm), so the face it bounds can't be told inside or out.",
                 "Close it (join the ends, or drag one onto the other), or choose Every region.")
             : new Refused(NotClosed,
                 $"Every closed path needs every face bounded by closed paths, and {names} is an open path (its ends at {Place(path.From.X, path.From.Y)} and {Place(path.To.X, path.To.Y)} meet no other curve's end, so it closes no path, even where an end is held on a curve) that bounds a face.",
@@ -579,10 +579,10 @@ public static class SketchFaces
         };
     }
 
-    private static string Length(double x) => x.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Length(double x) => /*<*/Values.InWords.Figure(x, /*>*/x.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)/*<*/)/*>*/;
 
     private static string Place(double x, double y) =>
-        "(" + (Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ", " +
-        (Math.Round(y, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ")";
+        "(" + /*<*/Values.InWords.Figure(x, /*>*/(Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/ + ", " +
+        /*<*/Values.InWords.Figure(y, /*>*/(Math.Round(y, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/ + ") mm";
     // </exported>
 }

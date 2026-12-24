@@ -11,14 +11,16 @@ joint of its kind does: a hinge turns, a slide slides. Change the box, and the l
 ## Steps
 
 1. Put the parts in an Assembly, and select it, so that all of them show.
-2. **Shift+click** a face or an edge on the part that is to move: the inside of its hinge's hole, or the face it sits on.
+2. **Shift+click** a face or an edge on the part that is to move: the inside of its hinge's hole, or the face it sits on. For a drawer, pick an edge that runs the way it slides, or its front face: it slides along the edge, or the way the face points.
 3. **Shift+click** the one it meets on the other part.
 4. In the panel, choose **Hinge**, **Slide**, **Fix** or another. Two round things offer a hinge first; anything else, fixing.
 
 The part you picked first moves so that the two meet: two faces face each other, two axes run the same way. If it is the part that
-stays still, or something holds it already, the other one moves, and Swarf says so.
+stays still, or something holds it already, the other one moves, and Swarf says so. What that one is joined to comes with it.
 
-To keep the parts **where they are**, choose one of the last three instead. The joint then says how far apart and how far
+**One joint is enough** to hold a part. A lid with two hinges on one line needs only one of them joined: the second would close a loop.
+
+To keep the parts **where they are**, choose one that says so instead. Do that if you turned a part by its own Angle and want it kept that way: a joint otherwise turns it so that the two picks meet, and Swarf says by how much. The joint then says how far apart and how far
 round they stand. If a hinge can't hold them there, it says by how much they are out.
 
 ## What each kind leaves free
@@ -35,8 +37,9 @@ round they stand. If a hinge can't hold them there, it says by how much they are
 - **A value left empty is free.** The part is drawn at 0, or at the limit nearest to it, or where **shown at** says. The assembly's
   row counts what is free, and its inspector names it: *hinge's Angle, shown at 0°*.
 - **A value given puts the part there.** It can be an [expression](/swarf/tutorials/make-it-parametric/), so one number opens a lid.
-- **Drag the handle** in the view, with the joint selected. The joint's own axis, its zero and its limits are drawn there too.
-- **Limits**, under More options: the least and the most a value may be. A value past one is an error, never pulled back quietly.
+- **Drag the handle** in the view, with the joint selected. It stops at a limit. A ring seen edge on can't be dragged: turn the view first.
+- **The marks** in the view show the joint's axis, with a **+** the way that is positive, where its zero is, its value, and its least and most.
+- **Limits**, under More options: the least and the most a value may be. A value typed past one is an error, never pulled back quietly.
 - **Offset** and **Turn**, under More options too, hold the two apart by a gap or a washer, or part way round.
 
 Angles are anticlockwise, seen from the tip of the arrow on the part it is held to.

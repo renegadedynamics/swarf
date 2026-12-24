@@ -881,7 +881,9 @@ public static partial class Commands
             graph = KeptAsCopies(graph, registry, new Dictionary<NodeId, NodeId> { [copy.Id] = id });
         }
 
+        (graph, var unheld) = Unheld(graph, registry, [copy]);
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
+        told = unheld is null ? told : (told ?? new Told { Node = copy.Id, Copy = true }) with { Said = unheld };
         return ExpandNew(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copy);
     }
 
@@ -2525,7 +2527,7 @@ public static partial class Commands
             ? s.Selections.Where(k => k.Key.Way is { } way && Ways.Through(way, instance)).ToList()
             : [];
         var changed = under.Where(k => k.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && !w.IsCarried))
-            .Select(k => (k.Key.Way!, k.Value.Warnings.First(w => w.Code == BuiltIn.SelectionChanged).Message))
+            .Select(k => (k.Key.Way!, InWords.In(k.Value, s.Graph.Settings.Length).Warnings.First(w => w.Code == BuiltIn.SelectionChanged).Message))
             .OrderBy(c => c.Item1, CaseMap.WayOrder.Instance).ToList();
         return new RememberingAll(under.Count, changed);
     }

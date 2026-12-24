@@ -277,8 +277,8 @@ public sealed class SketchFollowTests
         Near(new(0, -5), followed.Solved.Value.Position("a.end"), "the joint");
         var said = Assert.Single(followed.Troubles);
         Assert.Equal(SketchFollow.Flipped, said.Code);
-        Assert.Equal("The corner where a and b meet, at (0, -5), now turns the other way from how it was drawn: the two went through a straight line as the " +
-                     "sketch followed its model edges", said.Words);
+        Assert.Equal("The corner where a and b meet, at (0, -5) mm, now turns the other way from how it was drawn: the two went through a straight line as the " +
+                     "sketch followed its model edges", Values.InWords.Plain(said.Words));
         Assert.Equal(["a", "b"], said.Geometry);
         Assert.True(followed.Solves <= 68, $"{followed.Solves} solves");
     }
@@ -303,7 +303,7 @@ public sealed class SketchFollowTests
         var said = Assert.Single(followed.Troubles);
         Assert.Equal(SketchFollow.Flipped, said.Code);
         Assert.Equal("a now sweeps 36.87°, where it was drawn sweeping 330°: its end went past its start, its sweep through a whole turn, as the sketch " +
-                     "followed its model edges", said.Words);
+                     "followed its model edges", Values.InWords.Plain(said.Words));
         Assert.Equal(["a"], said.Geometry);
         Assert.True(followed.Solves <= 93, $"{followed.Solves} solves");
     }
@@ -453,7 +453,7 @@ public sealed class SketchFollowTests
         var followed = SketchFollow.Follow(sketch, was);
         TestContext.Current.TestOutputHelper?.WriteLine($"{what}: {followed.Solves} solves; {string.Join(" | ", followed.Troubles.Select(t => t.Words))}");
         Assert.True(followed.Stopped is null, followed.Stopped?.Words);
-        return Assert.Single(followed.Troubles).Words;
+        return Values.InWords.Plain(Assert.Single(followed.Troubles).Words);
     }
 
     private static readonly SketchFollow.Was[] LeftOnly = [new("left", Start: new(-30, -20), End: new(-30, 20))];
@@ -474,7 +474,7 @@ public sealed class SketchFollowTests
             .Distance("d3", "rib.start", "front", 10).Distance("d4", "rib.end", "front", 10);
         var words = SaidOnce(sketch, [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20)),
             new("front", Start: new(-30, -20), End: new(30, -20))], "the rib held by distances");
-        Assert.Equal("rib went through no length as the sketch followed its model edges, and now runs the other way, from (2.5, -10) to (-2.5, -10)", words);
+        Assert.Equal("rib went through no length as the sketch followed its model edges, and now runs the other way, from (2.5, -10) mm to (-2.5, -10) mm", words);
     }
 
     [Fact]
@@ -483,7 +483,7 @@ public sealed class SketchFollowTests
         // From (−20, 0), fixed, to a point on the left edge level with it: the edge moved from −30 to −10, the line from
         // (−20, 0) to (−10, 0), running right where it was drawn running left. Said.
         var sketch = LeftAt(-10).Line("l", new(-20, 0), new(-30, 0)).Fix("f1", "l.start", new(-20, 0)).On("o1", "l.end", "left").Horizontal("h1", "l.end", "l.start");
-        Assert.Equal("l went through no length as the sketch followed its model edges, and now runs the other way, from (-20, 0) to (-10, 0)",
+        Assert.Equal("l went through no length as the sketch followed its model edges, and now runs the other way, from (-20, 0) mm to (-10, 0) mm",
             SaidOnce(sketch, LeftOnly, "the line to a passing edge"));
     }
 
@@ -496,7 +496,7 @@ public sealed class SketchFollowTests
             .Point("origin", new(0, 0)).Reference("origin")
             .Line("left", new(10, -20), new(10, 20)).Reference("left").Line("right", new(-10, -20), new(-10, 20)).Reference("right")
             .Line("l", new(-30, 0), new(30, 0)).On("o1", "l.start", "left").On("o2", "l.end", "right").Horizontal("h1", "l.start", "origin").Horizontal("h2", "l.end", "origin");
-        Assert.Equal("l went through no length as the sketch followed its model edges, and now runs the other way, from (10, 0) to (-10, 0)",
+        Assert.Equal("l went through no length as the sketch followed its model edges, and now runs the other way, from (10, 0) mm to (-10, 0) mm",
             SaidOnce(sketch, [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20))], "the line between passing edges"));
     }
 
@@ -508,8 +508,8 @@ public sealed class SketchFollowTests
         // from −30 to −10: the radius went through nothing, and it is now the upper-right quarter, from (−10, 0) to (−20, 10).
         var sketch = LeftAt(-10).Arc("a", new(-20, 0), new(-30, 0), new(-20, -10)).Fix("f1", "a.center", new(-20, 0))
             .On("o1", "a.start", "left").Horizontal("h1", "a.start", "a.center").Vertical("v1", "a.end", "a.center");
-        Assert.Equal("a closed to nothing as the sketch followed its model edges and has opened again, the other way round: it now runs from (-10, 0) to (-20, 10) " +
-                     "about (-20, 0)", SaidOnce(sketch, LeftOnly, "the arc through nothing"));
+        Assert.Equal("a closed to nothing as the sketch followed its model edges and has opened again, the other way round: it now runs from (-10, 0) mm to (-20, 10) mm " +
+                     "about (-20, 0) mm", SaidOnce(sketch, LeftOnly, "the arc through nothing"));
     }
 
     [Fact]
@@ -519,7 +519,7 @@ public sealed class SketchFollowTests
         // −10, the radius went through nothing, and q is now on the other side of the centre, at (−10, 0). Said.
         var sketch = LeftAt(-10).Circle("c", new(-20, 0), 10).Point("q", new(-30, 0)).Fix("f1", "c.center", new(-20, 0))
             .On("o1", "q", "c").On("o2", "q", "left").Horizontal("h1", "q", "c.center");
-        Assert.Equal("c's radius went through nothing as the sketch followed its model edges: it is now 10 about (-20, 0)",
+        Assert.Equal("c's radius went through nothing as the sketch followed its model edges: it is now 10 mm about (-20, 0) mm",
             SaidOnce(sketch, LeftOnly, "the circle through nothing"));
     }
 
@@ -542,7 +542,7 @@ public sealed class SketchFollowTests
             .Distance("d3", "rib.start", "front", 10).Distance("d4", "rib.end", "front", 11);
         var words = SaidOnce(sketch, [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20)),
             new("front", Start: new(-30, -20), End: new(30, -20))], $"the slanted rib at ±{half}");
-        Assert.Equal(FormattableString.Invariant($"rib has turned round as the sketch followed its model edges, and now runs from ({Math.Round(10 - half, 3)}, -10) to ({Math.Round(half - 10, 3)}, -9)"), words);
+        Assert.Equal(FormattableString.Invariant($"rib has turned round as the sketch followed its model edges, and now runs from ({Math.Round(10 - half, 3)}, -10) mm to ({Math.Round(half - 10, 3)}, -9) mm"), words);
     }
 
     [Theory]
@@ -559,7 +559,7 @@ public sealed class SketchFollowTests
         Near(new(x, Math.Sqrt(9 - (x + 20) * (x + 20))), followed.Solved.Value.Position("arm.end"), "the arm's end");
         if (turnedRound)
         {
-            Assert.StartsWith("arm has turned round as the sketch followed its model edges, and now runs from (-20, 0) to", Assert.Single(followed.Troubles).Words,
+            Assert.StartsWith("arm has turned round as the sketch followed its model edges, and now runs from (-20, 0) mm to", Values.InWords.Plain(Assert.Single(followed.Troubles).Words),
                 StringComparison.Ordinal);
         }
         else
@@ -799,7 +799,7 @@ public sealed class SketchFollowTests
             Near(new(-10, 5), followed.Solved.Value.Position("p"), "the free point");
             if (crossed)
             {
-                Assert.StartsWith("p is now on the other side of left from where it was drawn: one went across the other", Assert.Single(followed.Troubles).Words,
+                Assert.StartsWith("p is now on the other side of left from where it was drawn: one went across the other", Values.InWords.Plain(Assert.Single(followed.Troubles).Words),
                     StringComparison.Ordinal);
             }
             else
