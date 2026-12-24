@@ -80,9 +80,10 @@ public static partial class ExportedSource
         [.. Members([.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')]).Select(m => m.Name).OfType<string>().Distinct(StringComparer.Ordinal)];
 
     /// <summary>The marked lines of an embedded source as a nested class of the exported class, named
-    /// <paramref name="name"/>, under its summary; only what <paramref name="uses"/> uses, where given.</summary>
-    public static string Nested(string resource, string name, string summary, string? uses = null) =>
-        $"\n    /// <summary>{summary}</summary>\n    private static class {name}\n    {{\n{Members(resource, 4, uses)}\n    }}\n";
+    /// <paramref name="name"/>, under its summary; only what <paramref name="uses"/> uses, where given. One that others are built on, or
+    /// that is built on another (<paramref name="on"/>), isn't static: a static class can't be either.</summary>
+    public static string Nested(string resource, string name, string summary, string? uses = null, bool builtOn = false, string? on = null) =>
+        $"\n    /// <summary>{summary}</summary>\n    private {(builtOn || on is not null ? "abstract" : "static")} class {name}{(on is null ? "" : $" : {on}")}\n    {{\n{Members(resource, 4, uses)}\n    }}\n";
 
     /// <summary>
     /// The members of a class's lines that a program uses (C9: a program carries only what it uses): a member is kept where

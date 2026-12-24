@@ -206,7 +206,7 @@ public static class CSharpExport
         string Uses() => program + added;
         bool Calls(params string[] names) => names.Any(n => Uses().Contains(n, StringComparison.Ordinal));
         void Add(string text) => added.Append(text.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
-        void Nested(string resource, string name, string summary) => Add(ExportedSource.Nested(resource, name, summary, Uses()));
+        void Nested(string resource, string name, string summary, bool builtOn = false, string? on = null) => Add(ExportedSource.Nested(resource, name, summary, Uses(), builtOn, on));
         // Swarf's helpers written as text, each in a nested class of its own (never a bare member of the model's class,
         // where its name could hide a type the model names: Kerf's Unit), its calls in the model then qualified.
         var groups = new List<(string Name, IReadOnlyList<string> Members)>();
@@ -553,13 +553,19 @@ public static class CSharpExport
         // What a Joint frame remembers, and what it says of a change: only where the program has one.
         if (Calls("FrameMemory."))
         {
-            Nested("Kerf.Swarf.Core.Selection.FrameMemory.cs", "FrameMemory", "Swarf's comparison of a joint's frame, and the part it is on, with what they were when it was made (C9, C34).");
+            Nested("Kerf.Swarf.Core.Selection.FrameMemory.cs", "FrameMemory", "Swarf's comparison of a joint's frame, and the part it is on, with what they were when it was made (C9, C34).", on: "PartPlaces");
         }
 
         if (Calls("Selections."))
         {
             Nested("Kerf.Swarf.Core.Selection.Expectation.cs", "Selections",
                 "Swarf's comparison of a selection with what its selector selected when made (C9, D6), as Swarf runs it.");
+        }
+
+        // A part's places, and how it was turned or moved: what both of those go by.
+        if (Calls("FrameMemory.", "PartPlaces."))
+        {
+            Nested("Kerf.Swarf.Core.Selection.PartPlaces.cs", "PartPlaces", "A part's places, and the motion that puts them where the part has them now (C9, C14, C34).", builtOn: true);
         }
 
         // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft):
@@ -634,7 +640,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "Joints", "FrameMemory", "KeptWays", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "Joints", "FrameMemory", "PartPlaces", "KeptWays", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
