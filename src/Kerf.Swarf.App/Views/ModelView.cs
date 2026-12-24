@@ -1669,7 +1669,7 @@ public sealed partial class ModelView : UserControl
         // handle from under the pointer. Let go, they are worked out again.
         var held = _handleDrag is not null && amount > 0 && _explodedScene is { Moved: true } was ? was : null;
         var offsets = held is not null ? bodies.ToDictionary(b => b.Id, b => held.OffsetOf(b.Id), StringComparer.Ordinal)
-            : assembly is null ? Exploding.Offsets(bodies, amount) : Exploding.Along(bodies, amount, assembly.Holds, assembly.Still);
+            : assembly is null ? Exploding.Offsets(bodies, amount) : Apart(bodies, amount, assembly);
         // What marks a part focused on (where a joint holds it) goes with the part.
         if (assembly is not null && _shown is { IsWhole: false } one && offsets.TryGetValue(one.Node.Value, out var by))
         {
@@ -1688,6 +1688,18 @@ public sealed partial class ModelView : UserControl
         }
     }
 
+    // An assembly's parts wholly apart, worked out once for the same parts: a slider moved asks many times over, and a thousand parts take a fifth of a second.
+    private IReadOnlyDictionary<string, System.Numerics.Vector3> Apart(List<SceneItem> bodies, float amount, AssemblyExploded assembly)
+    {
+        if (_apart is not { } last || !last.Assembly.Equals(assembly) || !last.Bodies.SequenceEqual(bodies))
+        {
+            _apart = last = (bodies, assembly, Exploding.Along(bodies, 1, assembly.Holds, assembly.Still));
+        }
+
+        return last.Offsets.ToDictionary(o => o.Key, o => o.Value * amount, StringComparer.Ordinal);
+    }
+
+    private (List<SceneItem> Bodies, AssemblyExploded Assembly, IReadOnlyDictionary<string, System.Numerics.Vector3> Offsets)? _apart;
     private SceneModel? _explodedScene;
     private (float Amount, AssemblyExploded? Assembly) _explodedBy;
 
