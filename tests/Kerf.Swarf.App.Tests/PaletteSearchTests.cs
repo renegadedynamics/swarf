@@ -249,6 +249,15 @@ public sealed class PaletteSearchTests
         Assert.True(promising.Count == 0, "These promise what may not come:\n" + string.Join("\n", promising));
     }
 
+    /// <summary>"mate" finds the Assembly that joints go in, not a Bill of materials for the start of its last word.</summary>
+    [AvaloniaFact]
+    public void Mate_finds_the_Assembly_that_joints_go_in()
+    {
+        var mate = Find("mate");
+        Assert.Equal("Assembly", mate.Found[0].Item.Title);
+        Assert.Null(mate.Absent);
+    }
+
     [AvaloniaFact]
     public void Thread_finds_the_Thread_and_the_Hole_that_cut_real_threads()
     {

@@ -32,6 +32,14 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   refused by name for now. A **Joint frame** is where a joint holds a part, and warns if it may have gone to another hole or face.
 - **An assembly explodes along its joints.** The **Explode** slider takes each part out along the joint that holds it, with whatever is joined
   to it, so you can see how it goes together. Only the view moves.
+- **An assembly warns of parts that overlap,** naming both and the volume they share. For a press fit, or a plain rod standing in for a
+  thread, write the other part's name in **Meant to overlap**. If that name stops excusing anything, it says so. Where it can't tell whether two parts
+  overlap, it says that too, and why. Shapes in an assembly inside it count too, by the way to them (`left hinge.pin`).
+  A big assembly shows at once when you change it, and its **Overlaps** line says "still looking for any" until they are worked out.
+- **Check fit gives the volume shared with a mesh.** A solid's curved face too near a mesh to tell is said to be, with how near that is: 0.01 mm
+  for most faces, more for a few that are harder to follow.
+- **Bill of materials.** Lists an assembly's parts: each kind, how many, its volume, its size and its colour. Export it as CSV for a spreadsheet, from
+  the app, `swarf export` or an assistant. An assembly inside another is counted shape by shape.
 - **What you pick on a suppressed step's shape is kept.** With the last step suppressed, the view shows the shape it hands on. An edge or a
   face picked on that is now a new Fillet's or Shell's first pick, where before it was dropped.
 - **An assembly says what looks wrong:** two parts of one shape in the same place, and a part whose shape a later step has changed.
@@ -173,6 +181,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Fixed
 
+- **Check fit no longer misses an overlap where a part is a mesh,** 0.12.0's known fault: two thin plates that overlap at a corner, two meshes that
+  share a plane, or a part where two pieces of a mesh overlap. Meshes that only touch are no longer said to overlap when they are turned. If you
+  relied on its answer for a mesh, check again.
 - **Round corners keeps a hole made of two curves.** A drop-shaped hole with one corner was filled in without a word. Kerf 0.13 rounds
   it rightly.
 - **A menu stays open.** One opened by a right-click on a node, or with Shift+F10, closed by itself when a volume or a result

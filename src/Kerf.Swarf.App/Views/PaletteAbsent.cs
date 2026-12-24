@@ -1,8 +1,12 @@
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>Something a maker may look for that Swarf hasn't got: the words for it, what the palette says, and the
-/// items (by operation id or command title) that are the way round it today, if any.</summary>
-public sealed record PaletteAbsence(IReadOnlyList<string> Words, string Message, IReadOnlyList<string> Ways);
+/// items (by operation id or command title) that are the way round it today, if any. <c>Beside</c>, words that do find something, and are for this too
+/// ("mate" finds Assembly): what they find is shown, and the message with it.</summary>
+public sealed record PaletteAbsence(IReadOnlyList<string> Words, string Message, IReadOnlyList<string> Ways)
+{
+    public IReadOnlyList<string> Beside { get; init; } = [];
+}
 
 /// <summary>
 /// The words for what Swarf hasn't got yet (wrong must be loud): searched for, the palette says so plainly rather
@@ -56,6 +60,9 @@ public static class PaletteAbsent
 
         return null;
     }
+
+    /// <summary>The absence to be said beside what a search finds, if any: a word typed is one of its <see cref="PaletteAbsence.Beside"/>.</summary>
+    public static PaletteAbsence? AlongWith(string[] typed) => Table.FirstOrDefault(a => a.Beside.Any(typed.Contains));
 
     private static bool Names(string typed, string word) =>
         typed == word || (word.Length >= 4 && typed.StartsWith(word, StringComparison.Ordinal))

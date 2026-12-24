@@ -252,15 +252,19 @@ public sealed partial class ModelView
                 drag.Running?.Cancel();
                 var cancel = new CancellationTokenSource();
                 drag.Running = cancel;
-                var own = new TaskCompletionSource<Value>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var own = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var results = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, Value>();
+                // The dragged node's own; and for one in an assembly, that and the assemblies it may be in too, as a part is shown among the rest, never alone.
+                var owners = after.Graph.Find(node)?.Owners ?? [];
+                NodeId[] first = owners.Any(o => o.Owner.Operation == Flow.Assembly)
+                    ? [node, .. owners.Select(o => o.Owner.Id), .. after.Graph.Nodes.Where(n => n.Operation == Flow.Assembly).Select(n => n.Id)] : [node];
                 var selections = new System.Collections.Concurrent.ConcurrentDictionary<SelectorPlace, Value>();
                 var run = _store.Preview(after.Graph, cancel.Token, r =>
                 {
                     results[r.Node] = r.Value;
-                    if (r.Node == node)
+                    if (first.All(results.ContainsKey))
                     {
-                        own.TrySetResult(r.Value);
+                        own.TrySetResult();
                     }
                 }, sel => selections[sel.Place] = sel.Value, upTo: node);
                 await Task.WhenAny(own.Task, run).ConfigureAwait(true);
@@ -276,13 +280,14 @@ public sealed partial class ModelView
                     Stale = !settled || !_store.PreviewsWhole, Evaluating = !settled,
                 };
 
-                if (own.Task.IsCompleted && own.Task.Result is ErrorValue refused)
+                var mine = own.Task.IsCompleted || run.IsCompleted ? results.GetValueOrDefault(node) : null;
+                if (mine is ErrorValue refused)
                 {
                     drag.Refused = refused.In(_store.State.Graph.Settings.Length).Message;
                     ShowHandles();
                     ShowStatus();
                 }
-                else if (own.Task.IsCompleted)
+                else if (mine is not null)
                 {
                     drag.Refused = null;
                     drag.Shown = Showing(settled: false);

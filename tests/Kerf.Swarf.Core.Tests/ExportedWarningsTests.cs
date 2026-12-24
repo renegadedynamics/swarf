@@ -98,6 +98,12 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "following's solve of the sketch as it is: given back in Followed.Solved where following ends on it, kept by SketchFollow.Solve, else a step superseded",
         ["SketchFollow.Follow: its warnings aren't kept: Placed(sketch, null, paths, 0, _ => null).Solve()"] =
             "following's measuring of the drawing as stored, the start of its search, which the solve it ends on supersedes",
+        ["Clashes.OfTwo: its warnings aren't kept: Kerf.Booleans.BooleanOperations.Intersect([a], [b], null, null, default)"] =
+            "what two parts of an assembly share: every warning is kept (Warned.KeepOnce) but that they share nothing, which is the answer hoped for; one that " +
+            "leaves the answer in doubt, or a failure, is said of the pair as not known",
+        ["Clashes.Finer: its warnings aren't kept: Kerf.Meshing.Mesher.Mesh(solid, options)"] =
+            "a solid's triangles once more, finer, where the first are too far off it: used only where Kerf warns of nothing in them but how far off they are, which " +
+            "the program measures itself; the first's warnings are kept either way (Clashes.Meshed)",
         ["MeshSolids.Body: its warnings aren't kept: global::Kerf.Meshing.TriangleMesh.Make(p, t)"] =
             "a 3MF body's triangles as Kerf holds them: their diagnostics are given back beside the mesh, and MeshSolids.BodyWords says each " +
             "in Swarf's words, which the program's MeshShape keeps (Warned.Add) or throws, as the node's MeshTaken does",

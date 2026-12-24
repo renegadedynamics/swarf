@@ -441,6 +441,7 @@ internal static partial class ExportSweep
         NumberValue n => ["number", n.Number],
         BooleanValue b => ["yes or no", b.Boolean],
         TextValue t => ["text", t.Text],
+        BillValue bill => ["text", bill.Csv(NumberUnit.Millimetre)],
         ChoiceValue c => ["text", c.Choice],
         VectorValue v => ["vector", v.X, v.Y, v.Z],
         PlaneValue p => Framed(p.Plane),

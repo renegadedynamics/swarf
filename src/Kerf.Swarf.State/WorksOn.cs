@@ -14,7 +14,8 @@ namespace Kerf.Swarf.State;
 /// <item>a part selected, or something picked on one, means that part's shape: the new node goes after the node that makes it and works on it alone.
 /// Where no one node makes it, or the operation can't work on it, nothing is added, and why is said;</item>
 /// <item>with an assembly selected, or nothing selected and an assembly the last thing made, what needs no shape goes just above
-/// the assembly, where a part can place it and the assembly stays the model; what needs one is refused, as an assembly is none.</item>
+/// the assembly, where a part can place it and the assembly stays the model; what needs one is refused, as an assembly is none;</item>
+/// <item>what is of a whole assembly (a bill of materials) is of that one, and goes after it.</item>
 /// </list>
 /// </summary>
 /// <param name="State">The state to add to: the shape's node selected, with the picks on a part as picks on its shape.</param>
@@ -40,6 +41,14 @@ public sealed record WorksOn(AppState State, Chains.Candidate? On = null, ValueK
 
         var takes = Takes(op);
         var said = given is not null && (op.Chain.Lead is { } lead && given(lead) || op.Chain.Base is { } @base && given(@base));
+        // What is of a whole assembly (a bill of its parts) is of the one selected, or the one the part selected is in, and goes after it.
+        if (op.Lead is { Kind: ValueKind.Assembly })
+        {
+            return !said && Beside(s, registry) is { } whole
+                ? new(Commands.Select(s, whole.Node.Id), new Chains.Candidate(new NodeReference(whole.Node.Id), ValueKind.Assembly, whole.Node.Id))
+                : new(s);
+        }
+
         if (OfPart(s, registry, op, takes, said) is { } part)
         {
             return part;

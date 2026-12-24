@@ -118,6 +118,7 @@ public static class Exports
         AxisValue => "an axis",
         AssemblyValue => "an assembly",
         PlacedValue => "a part of an assembly",
+        BillValue => "a bill of materials",
         JointFrameValue => "a joint's frame",
         JointValue => "a joint",
         ListValue => "a list with nothing in it to export",
@@ -568,9 +569,38 @@ public static class Exports
         return file with { Warnings = [.. file.Warnings.Concat(more).Select(n => n.In(unit))], Noted = [.. file.Noted.Select(n => n.In(unit))] };
     }
 
+    /// <summary>
+    /// A bill of materials as CSV, in the document's unit: the node given, or the one selected, or the graph's only one; its bytes begin with UTF-8's mark,
+    /// without which a spreadsheet may read a name's accents, and the ³ of the heading, as something else. What the bill warns of is said with the file.
+    /// </summary>
+    private static ShapeFile Listed(AppState s, NodeId? node)
+    {
+        const string how = "Add a Bill of materials of the assembly, and export that.";
+        var bills = s.Graph.AllNodes().Where(n => n.Operation == BuiltIn.BillId).ToList();
+        var id = node ?? (s.SelectedNode is { Operation: BuiltIn.BillId } selected ? selected.Id : bills.Count == 1 ? bills[0].Id
+            : throw new ShapeExportException(bills.Count == 0 ? "There is no bill of materials to write as CSV." : $"There are {bills.Count} bills of materials, and a CSV holds one.",
+                                             "swarf.export-no-bill") { Try = bills.Count == 0 ? how : "Select the one to export." });
+        var name = ModelTaken.Named(s, id);
+        return s.ResultOf(id) switch
+        {
+            BillValue bill => new ShapeFile([.. System.Text.Encoding.UTF8.Preamble, .. System.Text.Encoding.UTF8.GetBytes(bill.Csv(s.Graph.Settings.Length))], id, [.. bill.Warnings.Where(w => !w.Note)])
+            {
+                Noted = [.. bill.Warnings.Where(w => w.Note)],
+            },
+            ErrorValue e => throw new ShapeExportException($"{name} failed: {e.Message}", "swarf.export-node-failed"),
+            null => throw new ShapeExportException($"{name} is still being worked out; try again when it's done.", "swarf.export-not-ready"),
+            var v => throw new ShapeExportException($"{name} is {(v is OffValue ? "off" : Kind(v, s.Graph.Settings))}; a CSV is written of a bill of materials.", "swarf.export-no-bill") { Try = how },
+        };
+    }
+
     private static ShapeFile Writing(AppState s, ShapeFormat format, NodeId? node, bool withHidden, int? face, IProgress<ExportProgress>? progress,
                                      CancellationToken cancellationToken, PrintReport? checkedReport, bool asDrawn)
     {
+        if (format == ShapeFormat.Csv)
+        {
+            return Listed(s, node);
+        }
+
         // Which node was taken, where it is the model's end and that isn't the graph's last node: said with the file, as a
         // note, never a warning (ModelTaken.Said), so the file is never taken for the last node's.
         IReadOnlyList<Notice> taken = (face is null && node is null && PickedFace(s) is not null) || Taken(s, format, node) is not { } said ? [] : [said];

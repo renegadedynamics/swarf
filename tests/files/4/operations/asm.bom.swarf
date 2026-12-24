@@ -1,0 +1,106 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "z5tuccdkab",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "dsdid3q94g",
+      "operation": "asm.assembly",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "vzab73fyjb",
+              "operation": "asm.part",
+              "arguments": {
+                "shape": {
+                  "node": "z5tuccdkab"
+                },
+                "offset": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 0,
+                      "unit": "mm"
+                    }
+                  }
+                },
+                "axis": {
+                  "axis": "Z"
+                },
+                "angle": {
+                  "number": 0,
+                  "unit": "deg"
+                },
+                "grounded": {
+                  "boolean": false
+                },
+                "colour": {
+                  "choice": "automatic"
+                },
+                "overlaps": {
+                  "text": ""
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xwsasu74sf",
+      "operation": "asm.bom",
+      "arguments": {
+        "assembly": {
+          "node": "dsdid3q94g"
+        }
+      }
+    }
+  ]
+}
