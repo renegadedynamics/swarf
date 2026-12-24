@@ -153,9 +153,15 @@ public static partial class BuiltIn
             {
                 Frame = up is { } axis ? ModelSweepFrame.Up(axis.Direction) : ModelSweepFrame.MinimalTwist,
                 Corners = CornersOf(i.Choice("corners")),
-                Tolerance = Sweeping.Nearness, // and not Kerf's own, which is worse for being finer
             };
-            return Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options).Map(swept => swept.Shape));
+            try
+            {
+                return Combined(i, "sweep", NearSweep.Made(sketch, path, options, up?.Direction.ToVector()).Map(swept => swept.Shape));
+            }
+            catch (Refused refused)
+            {
+                return Refusal(refused);
+            }
         },
         Export = e =>
         {
@@ -179,7 +185,7 @@ public static partial class BuiltIn
                 : $"({path}.PlacementAt(0, frameMode: CurveFrameMode.{(up is null ? "MinimalTwist" : "Frenet")}) * {e["sketch"]})";
             var frame = up is null ? "ModelSweepFrame.MinimalTwist" : $"ModelSweepFrame.Up(({up}).Direction)";
             var corners = CornersOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "round");
-            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners}, Tolerance = {Sweeping.Nearness.ToString(System.Globalization.CultureInfo.InvariantCulture)} }})).Value.Shape");
+            return Combined(e, "sweep", $"Warned.Kept(NearSweep.Made({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }}{(up is null ? "" : $", up: ({up}).Direction.ToVector()")})).Value.Shape");
         },
     };
 

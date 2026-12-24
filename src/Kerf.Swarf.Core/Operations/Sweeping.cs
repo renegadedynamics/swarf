@@ -82,14 +82,6 @@ public static class Sweeping
     // each place round it. As Kerf says of a loft.
     private const double Stray = 0.05;
 
-    /// <summary>
-    /// How near Kerf is asked to keep a sweep, in millimetres. Kerf 0.13.0's own is a share of the profile's size, finer than 0.12.1's
-    /// 0.0001, and a profile it then follows along a curve through many points comes out wrong: a disc 2.4 mm across round one through 48
-    /// points, its side a fiftieth of its radius out, its mesh 7% short, and a cut from it half of what it should be. This is a little looser
-    /// than 0.12.1's: measured, it is right at two and three times that size too, where 0.0001 isn't, and looser still changes nothing.
-    /// </summary>
-    public const double Nearness = 3e-4;
-
     /// <summary>Something to warn of: its code, what is so, and what to try.</summary>
     public sealed record Doubt(string Code, string Said, string Try);
 
@@ -155,8 +147,8 @@ public static class Sweeping
             Unturned(sections, route, at, frames, beside is not null ? "the Rail" : "the axis", doubts);
         }
 
-        var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1, Tolerance = Nearness };
-        var (part, report, apart) = sections.Count == 1 ? One(sections[0], route, options) : Several(sections, route, options, at, frames, beside, doubts);
+        var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1, Tolerance = NearSweep.Nearness };
+        var (part, report, apart) = sections.Count == 1 ? One(sections[0], route, options, up) : Several(sections, route, options, at, frames, beside, doubts);
         (double, double, double)? near = null;
         if (beside is not null)
         {
@@ -424,9 +416,9 @@ public static class Sweeping
 
     // ----- The sweep
 
-    private static (Part, SweepReport, bool) One(Sketch profile, Route route, ModelSweepOptions options)
+    private static (Part, SweepReport, bool) One(Sketch profile, Route route, ModelSweepOptions options, Vector3D? up)
     {
-        var swept = Warned.Value(global::Kerf.Modeling.Operations.Sweep(profile, route.Path, options));
+        var swept = Warned.Value(NearSweep.Made(profile, route.Path, options, up));
         return (swept.Shape, swept.Report, false);
     }
 
@@ -445,7 +437,7 @@ public static class Sweeping
         var warned = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
         foreach (var chain in drawn)
         {
-            if (Tried(chain, route, options) is not { } one)
+            if (Tried(chain, route, options, again: true) is not { } one)
             {
                 break;
             }
@@ -587,9 +579,14 @@ public static class Sweeping
 
     // The same, or nothing where Kerf can't make it; a bug of Kerf's is said as one. What Kerf warns is given with it, for
     // whoever keeps it to say.
-    private static (Part Part, SweepReport Report, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Kerfs)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options)
+    private static (Part Part, SweepReport Report, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Kerfs)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options, bool again = false)
     {
-        var swept = global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options);
+        // All of it at once, asked again where Kerf says it folds; a stretch of it only as it is, as many are tried.
+        var swept = again ? NearSweep.Through(sections, route.Path, options)
+            : global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options);
+        // <not-exported>
+        Values.Explain.IsSweeps(swept.Diagnostics);
+        // </not-exported>
         if (!swept.TryGetValue(out var made))
         {
             return swept.Diagnostics.Any(d => d.Code.Value == "kerf.engine-fault") ? throw new KerfRefused(swept.Diagnostics) : null;

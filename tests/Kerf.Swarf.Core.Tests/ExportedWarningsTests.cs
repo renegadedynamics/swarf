@@ -116,6 +116,8 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "whose warnings are kept",
         ["Sweeping.Tried: its warnings aren't kept: global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options)"] =
             "one way of several to make a sweep, given back with what Kerf warned of it: Several keeps those of the way it ends on, and of none put aside",
+        ["Sweeping.Tried: its warnings aren't kept: NearSweep.Through(sections, route.Path, options)"] =
+            "the same, asked for again where Kerf says it folds: given back with the part in the same way",
         ["SketchFollow.Follow: its warnings aren't kept: trial.Solve()"] =
             "a step of following's search, given back in Followed.Solved only where it is the one following ends on, kept by SketchFollow.Solve",
     };

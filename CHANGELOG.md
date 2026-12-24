@@ -135,6 +135,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   could be meant. **Try for** says how long it may take, 2 minutes unless you choose.
 - **A sweep along a curve through many points is right.** Kerf 0.13.0 by itself makes one that is a little out, whose mesh and cuts are far out;
   Swarf now asks for what measured best. Where Kerf still can't keep to the path, as on a very large one, the Sweep warns that it is likely wrong.
+- **Springs of a square wire that keep facing their axis are made.** Kerf 0.13.0 refuses some of many turns as folding, though they don't. Swarf asks
+  again, and then sweeps them a turn at a time, which leaves an edge across each side at each turn.
 - **A Patch that is refused can be given a Tolerance,** under More options: how far off its edges it may be. The message says when it would help,
   and what to give. Left out, it is as near as it always was.
 - **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a

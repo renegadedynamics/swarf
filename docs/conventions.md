@@ -10413,14 +10413,29 @@ rail.**
 - **Kerf 0.13.0's own is finer, and worse.** It is a share of the profile's size (0.000012 mm for a disc of 2.4 mm) where 0.12.1 worked to 0.0001. Along a curve through many
   points the surface then leaves its profile, and Kerf calls it valid: for that disc round a loop through 48 points, the side is 0.02 mm out, the volume a two-thousandth, the
   mesh 7% short, and a cut from it half of what it should be (Kerf's fault, and to be fixed there). At 0.0003 all of these are right (`SweepNearnessTests`).
-- **0.0003, and not 0.12.1's 0.0001,** by measuring a disc and a square round that loop at eight sizes from a twentieth to ten times, through 12 to 120 points, and pipes and springs. At 0.0001 the
+- **0.0003, and not 0.12.1's 0.0001,** by measuring a disc and a square round that loop at eight sizes from a twentieth to ten times, through 12 to 120 points, and pipes and round springs. At 0.0001 the
   disc is wrong or warned of from one and a half times the size up; at 0.0003 it is right and silent to twice, and at three times through 48 points. Nothing was worse for it, and
   looser still, to 0.01, changed nothing.
-- **Every sweep Swarf makes asks for it** (`Sweeping.Nearness`): of one section, of several, and the line drawn to show a pattern's path. The exported C# has it in
+- **Every sweep Swarf makes asks for it** (`NearSweep.Nearness`): of one section, of several, and the line drawn to show a pattern's path. The exported C# has it in
   so many words. Threads aren't Kerf's sweep, and don't need it.
+- **A sweep of one section that Kerf says folds is asked for again,** at 0.000001 mm (`NearSweep`, in the node and the exported C# alike). Kerf 0.13.0 says it of square springs that
+  keep facing their axis and don't fold, and which it says it of changes with the tolerance. Of eleven such springs of eight turns (12 to 50 mm across, the square a third to two
+  thirds of the pitch) all are refused at 0.0003 and 0.000001 makes seven; at eleven tolerances from Kerf's own to 0.01 mm the other four are refused at every one. None between the two was the only
+  one to make a spring, and none looser made any. Two of six turns are made at 0.0003 and refused at 0.000001, so 0.0003 stays first.
+- **One still refused, that can be shown not to fold, is swept along the same path in pieces of a turn each,** all in one sweep. That makes the other four, and two springs of
+  16 turns and one of 12, each with its area by the path's length to a millionth. Its sides are then in pieces end to end, with an edge between them at each turn, where a spring
+  made whole has one face a side. Fewer pieces would do, but which number makes a spring can't be told beforehand, and they take far longer: for the one of 12 turns two take 32 s and
+  twelve 2 s. It is shown not to fold by the profile's reach being less than the path's tightest bend and half the way to any other part of the path, for one smooth
+  curve and a profile that stays square to it. Any other is said to fold, as Kerf says.
+- **None of these is taken with Kerf's warning that it couldn't keep to the path:** on the loop above, every sweep that came out wrong at any of seven tolerances had that warning.
+- **Where no way makes it, it is refused as Kerf's fault** (`swarf.sweep-not-folded`), with a way round it: half the turns and a copy moved along and joined, or not facing the axis.
+  No spring tried comes to that.
+- **It takes the longer for it:** a spring of eight turns made at once takes 2 to 4 s, one made at 0.000001 mm 4 to 7 s, and one in pieces 6 to 12 s. One of more than ten turns that can be shown not
+  to fold isn't asked for whole again, but in pieces at once, as that can take three times as long as the first and mostly comes to nothing (one of 12 turns: 60 s with it, 15 s without). A sweep of
+  several sections that Kerf says folds is asked for again at 0.000001 mm, and then made a stretch at a time, as it was.
 - **It isn't an input.** A maker has nothing to judge it by: no other value was found to be better, and a finer one is worse.
 - **One that Kerf still can't keep to its path is said to be likely wrong,** not to be an approximation to look over: its volume, its mesh and what is cut from it can be out by far more
-  than Kerf's figure. It is met where the model is large: the same rail at five times the size. What it says to try, the path in pieces, was right at five and ten times the size.
+  than Kerf's figure. It is met where the model is large: the same rail at five times the size. Only what Kerf says of the sweep itself is said so: the same warning from a Join or a Cut in the node is an approximation of theirs. What it says to try, the path in pieces, was right at five and ten times the size.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026, step 12b of docs/kerf-features.md): **what a loft follows.**
 

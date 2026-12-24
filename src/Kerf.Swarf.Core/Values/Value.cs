@@ -979,7 +979,7 @@ public sealed record Notice(string Code, string Message)
     {
         Detail = ErrorValue.Words(diagnostic.Message),
         Where = Place.Of(diagnostic.Shapes),
-        KerfValues = [.. diagnostic.Values.Select(v => (v.Name, v.Value))],
+        KerfValues = Values.Explain.ValuesOf(diagnostic),
         Unexplained = true,
         // Kerf's info (its decision 3371, the owner's request of 15 December 2026): worth knowing, needing no attention, as
         // a Boolean Kerf made again and checked sound; a note, never a warning.

@@ -521,6 +521,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Sweeping.cs", "Sweeping", "Swarf's rules for a sweep through several sections, or turned to face a rail (C9): where each section goes, and what the sweep did.");
         }
 
+        // How near Kerf is asked to keep a sweep, and what is done where it mistakes one for folding. After those rules, which ask it too.
+        if (Calls("NearSweep."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.NearSweep.cs", "NearSweep", "A profile swept along a path, as near as Swarf asks Kerf to keep it (C9).");
+        }
+
         // Loft's rules: Swarf's own code, as Swarf runs it. Before the curves', which its rails are read by.
         if (Calls("Lofts."))
         {

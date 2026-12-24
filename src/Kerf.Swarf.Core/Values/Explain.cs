@@ -50,6 +50,25 @@ public static class Explain
         : operation.StartsWith("part.", StringComparison.Ordinal) && display is not null ? display.ToLowerInvariant()
         : display?.ToLowerInvariant() ?? "result";
 
+    /// <summary>The value a notice has beside Kerf's own where Kerf gave it on a sweep, and not on what the sweep's node did after.</summary>
+    internal const string OfSweep = "swarf.of-sweep";
+
+    // Kerf's diagnostics on sweeps, by the object itself, which a solid made from one carries; weak, so one goes when nothing holds it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Kerf.Diagnostic, object> Sweeps = [];
+
+    /// <summary>Marks what Kerf said of a sweep as the sweep's own (<see cref="OfSweep"/>).</summary>
+    internal static void IsSweeps(IEnumerable<Kerf.Diagnostic> diagnostics)
+    {
+        foreach (var diagnostic in diagnostics)
+        {
+            Sweeps.AddOrUpdate(diagnostic, OfSweep);
+        }
+    }
+
+    /// <summary>Kerf's figures on a warning, and whether it is a sweep's own.</summary>
+    internal static IReadOnlyList<(string Name, double Value)> ValuesOf(Kerf.Diagnostic diagnostic) =>
+        [.. diagnostic.Values.Select(v => (v.Name, v.Value)), .. Sweeps.TryGetValue(diagnostic, out _) ? new[] { (OfSweep, 1.0) } : []];
+
     /// <summary>What Swarf knows about one failure: the operation, its inputs where they're known, and the error.</summary>
     private sealed record Case(string Operation, string Noun, Operations.Inputs? Inputs, IReadOnlyList<Place> Where, IReadOnlyList<string> Codes,
                                IReadOnlyList<(string Code, string Name, double Value)> Values)
@@ -1138,7 +1157,8 @@ public static class Explain
         // A sweep kept past the tolerance Swarf asks for is one whose surface has left its profile, and Kerf goes on to call it valid:
         // measured, its side was out by a fifth of a millimetre where its volume was out by a two-thousandth, its mesh by a fourteenth and
         // what was cut from it by half. So it is said as wrong, not as an approximation to look over.
-        new(["op.sweep"], ["geometry.conversion-inexact"], c =>
+        // Only of the sweep's own: a Join's or a Cut's in the same node is an approximation of theirs, said as such below.
+        new(["op.sweep"], ["geometry.conversion-inexact"], c => c.Value("geometry.conversion-inexact", OfSweep) is null ? null :
             ("This sweep is likely wrong: " + (c.Value("geometry.conversion-inexact", "largest") is { } off
                  ? $"Kerf couldn't keep to the path, and was off by up to {Plain(off)} (by its own measure, which may not be in millimetres) where it was asked for {Plain(c, "tolerance")}. "
                  : "Kerf couldn't keep to the path, or prove how far off it is. ") +
