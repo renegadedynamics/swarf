@@ -3219,7 +3219,7 @@ written inline in an argument.
         A face tipped 2° at a time is said once it has gone 10°, and so is an axis taken from an edge (one taken from a hole's wall, at 30°). The box round more than 256 elements goes along only when it is carried exactly.
       - **When.** Inside the next edit, from what the graph before it gave (`Followings`): in that edit's undo step, so undo is one step and takes the memory back too.
         A copy has its original's memory, for each pass and call as well as outside them; one pasted where the original is gone and the part has changed since says so.
-      - **Edits it missed.** Where the graph before an edit gave no selection to go by, the memory can't go along: a step above in error, an edit made before the last was worked out, a rule
+      - **Edits it missed** (*settled*, owner, 24 December 2026: the extra checks stay for now, and are to be made fewer later, perhaps by working through the edits missed). Where the graph before an edit gave no selection to go by, the memory can't go along: a step above in error, an edit made before the last was worked out, a rule
         that found nothing. One rule covers them all. Once more than one change has been made to what the selector's shape is made from since the memory was true, it is marked `missed`; and from
         then on nothing found is no proof. It stays quiet only where the part is plainly as it was: every corner and round edge remembered in its place and made as it was, sizes free, with the chosen elements and
         those like them where they were, and no more of any. Otherwise it says that the selection couldn't be followed through those changes and to check it, and that stands as any other warning does. Changes that come to
