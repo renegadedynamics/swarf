@@ -667,6 +667,12 @@ test on a warning #159, and `DistanceTo` where the kernel gives the figure #172.
 `Enclose` #170. A fitted network with 20 times the poles of the exact one #171. Asked for: a loft smooth with a level face at each end #173, threads #174, a list of every clash #175 and
 reading 3MF #176. The guide: `Wire.FromEdges` #177. Found by a review of the overlap check: a turned spline with an inflection meshed up to 0.4 mm off at 0.01, and warned of, #178.
 
+*From the third batch, and from building Move faces (24 December 2026).* **Wrong and silent:** a shell opened through a face whose edges were rounded first is left closed, with a lid in its mesh #179 (Swarf
+refuses it), and `Hollow` with sharp joins can leave a wall far too thin #180. Worse than in 0.12.1, and warned of: a sweep along a many-point spline at the new default tolerance #181, and so
+Booleans with it #189 and its mesh #191. Refused: the end of a D-shaped bar moved #182, `OffsetFaces`' own volume check on faces that lean both ways #183, and two faces open with the
+default join #184. Slow: `FillOutline` on many splines #185, and ties joined to a swept rail #190. Asked for: a sweep level across and square to its path #186, and several
+thicknesses in one hollow #187. Easily misread: a vertex's `Position` #188.
+
 ### 140. Distance misses that a shape is inside a compound
 
 **What:** `Shape.Distance` to an outer compound, which is what a `Part`'s `Shape` is, gives the distance to its surface with `IsInside` false and no diagnostics when the first shape is
