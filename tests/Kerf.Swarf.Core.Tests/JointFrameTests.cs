@@ -253,7 +253,7 @@ public sealed class JointFrameTests
         var error = await Failed(new Plate(Sink: 2), Frame(Of(inner, true)));
         Assert.Equal((JointFrames.BadWay, "points"), (error.Code, error.Input));
         Assert.Contains("borders no flat face", error.Message);
-        Assert.Equal("Set Points to +Z, or to −Z for the other way.", error.Try);
+        Assert.Equal("Point it towards +Z, or towards −Z for the other way.", error.Try);
         Is(await Made(new Plate(Sink: 2), Frame(Of(inner, true), "plus-z")), (-10, 0, 3), (0, 0, 1), (1, 0, 0));
     }
 
@@ -292,21 +292,21 @@ public sealed class JointFrameTests
             Assert.Equal(tries, error.Try);
         }
 
-        await Refuses(Frame(Of(Hole)), JointFrames.BadWay, "points", "no way out of lid", "Set Points to +Z, or to −Z for the other way.");
-        await Refuses(Frame(Of(Hole), "plus-x", zero: "y"), JointFrames.BadWay, "points", "within 5° of square to +X", "Set Points to +Z, or to −Z for the other way.");
-        await Refuses(Frame(Of(".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()", true)), JointFrames.BadWay, "points", "no way out of lid", "Set Points to +Z, or to −Z for the other way.");
-        await Refuses(Frame(Of(Top), "plus-y"), JointFrames.BadWay, "points", "within 5° of square to +Y", "Set Points to +Z, or to −Z for the other way.");
+        await Refuses(Frame(Of(Hole)), JointFrames.BadWay, "points", "no way out of lid", "Point it towards +Z, or towards −Z for the other way.");
+        await Refuses(Frame(Of(Hole), "plus-x", zero: "y"), JointFrames.BadWay, "points", "within 5° of square to +X", "Point it towards +Z, or towards −Z for the other way.");
+        await Refuses(Frame(Of(".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()", true)), JointFrames.BadWay, "points", "no way out of lid", "Point it towards +Z, or towards −Z for the other way.");
+        await Refuses(Frame(Of(Top), "plus-y"), JointFrames.BadWay, "points", "within 5° of square to +Y", "Point it towards +Z, or towards −Z for the other way.");
         await Refuses(Frame(Of(Top), zero: "z"), JointFrames.BadZero, "zero", "within 5° of lid's own Z", "Set Zero from to X.");
         await Refuses(Frame(Of(End)), JointFrames.BadZero, "zero", "within 5° of lid's own X", "Set Zero from to Y.");
         await Refuses(Frame(Of(Top), at: "end"), JointFrames.BadPlace, "at", "a flat face", "Set Where to Its middle, or pick a straight edge.");
         await Refuses(Frame(Of("")), JointFrames.BadPick, "pick", "finds 7 faces", "Pick the one you mean on lid.");
-        await Refuses(Frame(Of(Top), zero: "pick", more: [("zero-pick", Of(".GroupBy(ShapeKey.Length).Last().GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()", true))]), JointFrames.BadZeroWay, "zero-points", "runs two ways", "Set Zero points to +X, or to −X for the other way.");
+        await Refuses(Frame(Of(Top), zero: "pick", more: [("zero-pick", Of(".GroupBy(ShapeKey.Length).Last().GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()", true))]), JointFrames.BadZeroWay, "zero-points", "runs two ways", "Point its zero towards +X, or towards −X for the other way.");
         await Refuses(Frame(Of(Top), zero: "pick", more: [("zero-pick", Of(Hole))]), JointFrames.BadZeroPick, "zero-pick", "a round face", "Pick a straight edge or a flat face, or set Zero from to X, Y or Z.");
         // What each of them says to do works.
         Assert.NotEqual(default, await Made(plate, Frame(Of(End), zero: "y")));
         // Either side of the 5° it is allowed: told, or refused, never turned round.
         Assert.True((await Made(new Plate(Turn: 84, Axis: "Y"), Frame(Of(Hole), "plus-z", zero: "y"))).ZDirection.Z > 0.1);
-        await Refuses(Frame(Of(Hole), "plus-z", zero: "y"), JointFrames.BadWay, "points", "within 5° of square to +Z", "Set Points to +X, or to −X for the other way.", new Plate(Turn: 86, Axis: "Y"));
+        await Refuses(Frame(Of(Hole), "plus-z", zero: "y"), JointFrames.BadWay, "points", "within 5° of square to +Z", "Point it towards +X, or towards −X for the other way.", new Plate(Turn: 86, Axis: "Y"));
     }
 
     [Fact]

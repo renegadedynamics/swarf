@@ -565,7 +565,8 @@ public static partial class BuiltIn
     /// a warning, and so is a selector that remembers nothing (<c>"expect": "unset"</c>), which could never warn of a
     /// change. An error is given back as it is.
     /// </summary>
-    public static Value Remembered(Value selection, Expectation? expect, Selects of)
+    /// <param name="axis">Whether an axis is taken from it (<see cref="AxisSources"/>), so that which way its line runs matters.</param>
+    public static Value Remembered(Value selection, Expectation? expect, Selects of, bool axis = false)
     {
         if (selection is not SelectionValue { Now: { } now } value)
         {
@@ -588,7 +589,7 @@ public static partial class BuiltIn
                     : "Check the selection, then remember it.",
             };
         }
-        else if (expect.Differences(now, what) is { } difference)
+        else if (expect.Differences(now, what, axis) is { } difference)
         {
             warning = new Notice(SelectionChanged, difference)
             {

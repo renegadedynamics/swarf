@@ -1342,6 +1342,8 @@ all wait on it.
   `"frame": {"x": […], "normal": […]}`: both, since a face that flips over keeps its X and turns its normal (#167).
   If the normal has turned by more than 30°, or, after the old frame is carried onto the new normal by the smallest
   turn, X has, the node warns as any changed selection does.
+  Since 24 December 2026 one of a straight edge, or of a cylinder's or a cone's face, records its line, `"line": […]`, a direction
+  either way along it, compared where an axis is taken from it (D10 in conventions.md). A file without it opens as before.
 - **Swarf's frame is the one Kerf is given, always.** Swarf builds a Kerf `Plane` from the origin, X and normal above
   and passes that: to place a sketch, to project references (D11), to mirror or split. It never calls
   `new Plane(face)` or `ConstrainedSketch.OnFace(face)`, which choose frames of their own. One function in Core,

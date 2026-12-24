@@ -9,6 +9,12 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **An axis picked from an edge or a face keeps the way it ran.** A Rotate about a level edge used to turn the other way, without a word,
+  when a change tilted the edge by a hair. Now the way it pointed when you picked it is written down, for every input that takes an axis.
+  **Turn it round** in the inspector points it the other way. Where the line comes within 5° of square to that way, it can't be told, and
+  the node is an error that says so. Where one change turns the line by 30° or more, it warns, as the axis may now point the other
+  way along it; a line turned right round, by 180° in one change, looks the same and can't be told. Axis of an edge and Axis of a face have it as **Points**. A file written by hand has to say it.
+  Place against's **Axes in line** keeps the way of both its faces the same, so a peg in a level hole no longer turns over.
 - **Messages speak your unit.** In a document in inches, every length and place in an error, a warning or a report is in
   inches, in the app, at the command line and to Claude; until now they were in millimetres. Change the unit and they change
   at once. A place says its unit too, "at (20, 0, 5) mm", in every document and in exported C#. Kerf's own words, quoted

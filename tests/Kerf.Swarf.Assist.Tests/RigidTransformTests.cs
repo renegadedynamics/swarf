@@ -83,6 +83,13 @@ public sealed class RigidTransformTests
             ["against"] = new FacesValue(new ShapeList<Face>([how == "axes" ? Round(theirs) : Top(theirs)]), theirs),
             ["how"] = new ChoiceValue(how),
         };
+        if (how == "axes")
+        {
+            // The boss stands up; the bore points the way a pick of it would.
+            given["face-points"] = new ChoiceValue("plus-z");
+            given["against-points"] = new ChoiceValue(Planes.PickedWay(given["against"])!);
+        }
+
         foreach (var (name, value) in more)
         {
             given[name] = value;

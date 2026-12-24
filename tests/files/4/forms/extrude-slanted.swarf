@@ -129,44 +129,53 @@
           "choice": "slanted"
         },
         "along": {
-          "select": "edges",
-          "of": {
-            "node": "ec6z3rbtxt"
-          },
-          "steps": [
-            {
-              "step": "near",
-              "point": {
-                "call": "value.vector",
-                "arguments": {
-                  "x": {
-                    "number": 5.866,
-                    "unit": "mm"
+          "call": "axis.of-edge",
+          "arguments": {
+            "edge": {
+              "select": "edges",
+              "of": {
+                "node": "ec6z3rbtxt"
+              },
+              "steps": [
+                {
+                  "step": "near",
+                  "point": {
+                    "call": "value.vector",
+                    "arguments": {
+                      "x": {
+                        "number": 5.866,
+                        "unit": "mm"
+                      },
+                      "y": {
+                        "number": 1,
+                        "unit": "mm"
+                      },
+                      "z": {
+                        "number": 8.16,
+                        "unit": "mm"
+                      }
+                    }
                   },
-                  "y": {
-                    "number": 1,
-                    "unit": "mm"
-                  },
-                  "z": {
-                    "number": 8.16,
-                    "unit": "mm"
+                  "count": {
+                    "number": 1
                   }
                 }
-              },
-              "count": {
-                "number": 1
+              ],
+              "expect": {
+                "count": 1,
+                "types": [
+                  "line"
+                ],
+                "shape": {"centre": [5, 0, 8.6603], "size": [11.7321, 2, 18.3205], "mean": [5, 0, 8.6603]},
+                "elements": [
+                  {"type": "line", "at": [5.866, 1, 8.1603], "size": [10, 0, 17.3205], "measure": 20, "facing": [[0, 1, 0], [0.866, 0, -0.5]]}
+                ],
+                "line": [0.5, 0, 0.866]
               }
+            },
+            "points": {
+              "choice": "plus-z"
             }
-          ],
-          "expect": {
-            "count": 1,
-            "types": [
-              "line"
-            ],
-            "shape": {"centre": [5, 0, 8.6603], "size": [11.7321, 2, 18.3205], "mean": [5, 0, 8.6603]},
-            "elements": [
-              {"type": "line", "at": [5.866, 1, 8.1603], "size": [10, 0, 17.3205], "measure": 20, "facing": [[0, 1, 0], [0.866, 0, -0.5]]}
-            ]
           }
         }
       }

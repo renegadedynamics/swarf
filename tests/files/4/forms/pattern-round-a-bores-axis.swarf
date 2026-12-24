@@ -146,25 +146,34 @@
           "number": 4
         },
         "axis": {
-          "select": "faces",
-          "of": {
-            "node": "7dvknc3zns"
-          },
-          "steps": [
-            {
-              "step": "type",
-              "is": "cylinder"
+          "call": "axis.of-face",
+          "arguments": {
+            "face": {
+              "select": "faces",
+              "of": {
+                "node": "7dvknc3zns"
+              },
+              "steps": [
+                {
+                  "step": "type",
+                  "is": "cylinder"
+                }
+              ],
+              "expect": {
+                "count": 1,
+                "types": [
+                  "cylinder"
+                ],
+                "shape": {"centre": [0, 0, 2], "size": [60, 40, 4], "mean": [3.6, 0, 2]},
+                "elements": [
+                  {"type": "cylinder", "at": [18, 0, 2], "size": [6, 6, 4], "measure": 75.3982, "facing": [[-1, 0, 0]]}
+                ],
+                "line": [0, 0, 1]
+              }
+            },
+            "points": {
+              "choice": "plus-z"
             }
-          ],
-          "expect": {
-            "count": 1,
-            "types": [
-              "cylinder"
-            ],
-            "shape": {"centre": [0, 0, 2], "size": [60, 40, 4], "mean": [3.6, 0, 2]},
-            "elements": [
-              {"type": "cylinder", "at": [18, 0, 2], "size": [6, 6, 4], "measure": 75.3982, "facing": [[-1, 0, 0]]}
-            ]
           }
         },
         "result": {

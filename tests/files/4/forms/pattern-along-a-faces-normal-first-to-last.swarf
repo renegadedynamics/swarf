@@ -47,41 +47,49 @@
           "number": 3
         },
         "direction": {
-          "select": "faces",
-          "of": {
-            "node": "tf5dz453dv"
-          },
-          "steps": [
-            {
-              "step": "group",
-              "along": {
-                "axis": "Z"
+          "call": "axis.of-face",
+          "arguments": {
+            "face": {
+              "select": "faces",
+              "of": {
+                "node": "tf5dz453dv"
               },
-              "take": {
-                "number": -1
-              }
-            }
-          ],
-          "expect": {
-            "count": 1,
-            "types": [
-              "plane"
-            ],
-            "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
-            "elements": [
-              {"type": "plane", "at": [0, 0, 10], "size": [10, 10, 0], "measure": 100, "facing": [[0, 0, 1]]}
-            ],
-            "frame": {
-              "x": [
-                1,
-                0,
-                0
+              "steps": [
+                {
+                  "step": "group",
+                  "along": {
+                    "axis": "Z"
+                  },
+                  "take": {
+                    "number": -1
+                  }
+                }
               ],
-              "normal": [
-                0,
-                0,
-                1
-              ]
+              "expect": {
+                "count": 1,
+                "types": [
+                  "plane"
+                ],
+                "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
+                "elements": [
+                  {"type": "plane", "at": [0, 0, 10], "size": [10, 10, 0], "measure": 100, "facing": [[0, 0, 1]]}
+                ],
+                "frame": {
+                  "x": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "normal": [
+                    0,
+                    0,
+                    1
+                  ]
+                }
+              }
+            },
+            "points": {
+              "choice": "plus-z"
             }
           }
         },

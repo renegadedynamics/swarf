@@ -47,6 +47,7 @@
     <EmbeddedResource Include="Operations/Sweeping.cs" LogicalName="Kerf.Swarf.Core.Operations.Sweeping.cs" />
     <EmbeddedResource Include="Operations/Joints.cs" LogicalName="Kerf.Swarf.Core.Operations.Joints.cs" />
     <EmbeddedResource Include="Operations/JointFrames.cs" LogicalName="Kerf.Swarf.Core.Operations.JointFrames.cs" />
+    <EmbeddedResource Include="Operations/KeptWays.cs" LogicalName="Kerf.Swarf.Core.Operations.KeptWays.cs" />
     <EmbeddedResource Include="Operations/Placing.cs" LogicalName="Kerf.Swarf.Core.Operations.Placing.cs" />
     <EmbeddedResource Include="Refused.cs" LogicalName="Kerf.Swarf.Core.Refused.cs" />
     <EmbeddedResource Include="..\Kerf.Swarf.Scene\Boxes.cs" LogicalName="Kerf.Swarf.Core.Values.Boxes.cs" />

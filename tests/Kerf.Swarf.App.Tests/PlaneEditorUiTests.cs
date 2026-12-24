@@ -203,7 +203,17 @@ public sealed class PlaneEditorUiTests
         view.Store.Dispatch(s => Commands.UseSelection(s, registry, rotate, "axis", Core.Selection.Selects.Edges,
             Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"), null, plate));
         await Settle(view);
-        Assert.IsType<Selector>(Argument(view, "axis"));
+        Assert.Equal("plus-y", AxisWays.KeyOf(AxisWays.Taken(Argument(view, "axis"))!.Value.Points));
+        Assert.EndsWith(", pointing along +Y", Find<TextBlock>(view, "Words.axis").Text);
+
+        // One button turns it round, and turns it back.
+        Assert.Equal("Turn it round", Find<Button>(view, "Way.axis").Content switch { TextBlock t => t.Text, var c => c });
+        Find<Button>(view, "Way.axis").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
+        Assert.Equal("minus-y", AxisWays.KeyOf(AxisWays.Taken(Argument(view, "axis"))!.Value.Points));
+        Assert.EndsWith(", pointing along −Y", Find<TextBlock>(view, "Words.axis").Text);
+        Find<Button>(view, "Way.axis").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
         Assert.EndsWith(", pointing along +Y", Find<TextBlock>(view, "Words.axis").Text);
 
         // A plane the same: Mirror waits for a face.
@@ -227,6 +237,7 @@ public sealed class PlaneEditorUiTests
         view.Store.Dispatch(s => Commands.Rename(s, bore, "bore"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.rotate"));
         var rotate = view.Store.State.Graph.Nodes[^1].Id;
+        await Settle(view); // the cylinder is seen before its face is picked
         view.Store.Dispatch(s => Commands.SetArgument(s, rotate, "axis",
             Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".Where(GeomType.Cylinder)"), new NodeReference(bore)), registry));
         await Settle(view);
@@ -269,6 +280,7 @@ public sealed class PlaneEditorUiTests
             view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.rotate"));
             var rotate = view.Store.State.Graph.Nodes[^1].Id;
             view.Store.Dispatch(s => Commands.SetArgument(s, rotate, "shape", new NodeReference(plate), registry));
+            await Settle(view);
             view.Store.Dispatch(s => Commands.SetArgument(s, rotate, "axis", Faces(bore, ".Where(GeomType.Cylinder)"), registry));
             await Settle(view);
             Assert.Equal("the axis of the cylinder face of bore, pointing up (+Z)", Find<TextBlock>(view, "Words.axis").Text);

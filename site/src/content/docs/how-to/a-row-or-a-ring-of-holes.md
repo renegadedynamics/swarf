@@ -25,9 +25,9 @@ the row of hole solids it makes (on Join, joined to the first hole, copies that 
 solids), and cut with the second.
 
 The Direction can be any axis: pick a straight edge of the plate, a sketch's line, or a face (its normal, so the row
-runs out from the face), and choose **Use for Pattern in a line's Direction**. An edge or a line points up, or along +X
-for a level one, or else +Y, whichever way it was drawn; the view draws the direction with an arrow while the pattern
-is selected, and a negative Spacing runs the other way. Under **More
+runs out from the face), and choose **Use for Pattern in a line's Direction**. An edge or a line you pick points up, or along +X
+for a level one, or else +Y, whichever way it was drawn, and [keeps that way](/swarf/concepts/planes-and-axes/#which-way-an-axis-points). The
+view draws the direction with an arrow while the pattern is selected. **Turn it round** or a negative Spacing runs the other way. Under **More
 options**, **Spacing is** can be **First to last**: the Spacing is then the whole row's length, from the first hole to
 the last, as in a sketch's pattern.
 
@@ -41,7 +41,8 @@ the last, as in a sketch's pattern.
 3. Add **Pattern round a circle**. Count is 6 and Angle 360° by default, so the six copies are spaced evenly round the
    Z axis through the origin. For a ring round a boss or a bore that isn't on Z, pick its round face in the view and
    choose **Use for Pattern round a circle's Axis**: the copies turn about its axis, and follow it if the bore moves.
-   A straight edge, a flat face (about its normal through its centre) or an axis node will do too.
+   A straight edge, a flat face (about its normal through its centre) or an axis node will do too. The ring goes round the way
+   the axis pointed when you picked it, and [keeps that way](/swarf/concepts/planes-and-axes/#which-way-an-axis-points); **Turn it round** changes it.
 4. Set Result to **Cut** and Target to `disc`.
 
 You should see six 5 mm holes on a 40 mm circle. With an angle less than 360°, the first copy and the last are that

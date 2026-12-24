@@ -645,7 +645,8 @@ public static class NodeText
         Literal l => l.Value.Summary,
         Call c when Expressions.Is(c) || Literals.IsVector(c) => Expressions.Write(graph, from, c),
         // A plane moved along its normal, as the tools write it (D19): XY + 5 mm.
-        Call { Operation: PlaneArguments.Offset or PlaneArguments.AxisThrough } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
+        // An axis taken from an edge or a face likewise, and which way it points.
+        Call { Operation: PlaneArguments.Offset or PlaneArguments.AxisThrough or BuiltIn.AxisOfEdgeId or BuiltIn.AxisOfFaceId } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
         // A selector in the tools' text, as they read it back (D19), for every input that takes one: edges and faces, and
         // the face or edge a plane or an axis is taken from.
         Selector s when nameBefore => Selectors.Written(graph, from, s),

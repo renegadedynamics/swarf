@@ -105,7 +105,7 @@ with no name by its place, `node 3`), so check each node works on what you meant
 | `yes`, `no` | yes or no |
 | `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys); or a Choice node, `@screw` |
 | `XY`, `XY + 5 mm`, `XZ - 2 mm` | a plane: a standard one, moved along its normal; or `@plane1`, or a selector of one flat face |
-| `Z`, `X`, `Z through (10 mm, 0 mm, 0 mm)` | an axis through the origin, or moved through a point; or `@axis1`, or a selector of one straight edge or one round face |
+| `Z`, `X`, `Z through (10 mm, 0 mm, 0 mm)` | an axis through the origin, or moved through a point; or `@axis1`, or a selector of one straight edge or one face, and which way it points: `edges(@plate: .ParallelTo(Axis.X).First()) towards +X` |
 | `above` | shorthand for the node before the one the argument is for, read once, when you give it, and kept as a reference to that node |
 | `@plate`, `@3` | another node, by name or place |
 | `@design.plate.length`, `@radii[1]` | a named node in a group, an item of a list (from 0) |
@@ -367,7 +367,7 @@ radius left = 8 mm                            # or a value written here
   solid to move, which names it; `against`, a selector of one face of the other solid; `how` `on` (faces together,
   centre on centre: a lid on a box), `flush` (faces level, moved only along the normal) or `axes` (two round faces'
   axes in line: a peg in a hole); then `turn`, `slide-x`, `slide-y` (along the other face's own X and Y), `along` (for
-  `axes`), `gap`, `flip`; it turns the part as little as possible (turned over about its own X where it must turn right over),
+  `axes`), `gap`, `flip`; for `axes`, `face-points` and `against-points` (`plus-z`) hold which way each axis points and are filled in as you set the faces; it turns the part as little as possible (turned over about its own X where it must turn right over),
   follows both faces, and in a List takes the part's place; use it rather than
   working out a Move and a Rotate by hand); `op.scale` (a solid or a sketch; `factor`, a plain number more than 0, 2 doubling every size; `about`, the
   point that stays put, the origin unless given; the same in every direction, so holes stay round; for a mirror image,
@@ -525,9 +525,14 @@ radius left = 8 mm                            # or a value written here
   `op.rotate`, `op.mirror`, `op.split`, `op.draft`, `op.revolve`, `op.pattern-circle`, `op.pattern-line` (its direction)
   and `sketch.place` take one: `op.mirror plane=faces(@part:
   .GroupBy(Axis.X).Last())` mirrors about a side; `op.rotate 'axis=faces(@part: .Where(GeomType.Cylinder))'` turns about a hole.
-  A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a round face points up (+Z), or
-  for a level one towards +X, or else +Y, however the model was built; there is no `-Z`: for the other way, give a
-  negative angle (Rotate, Revolve and Pattern round a circle all take one).
+  A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a face has two ways along it, and
+  says which it points: `towards +X` after the selector (or `-X`, `+Y`, `-Y`, `+Z`, `-Z`; an `axis.of-edge` or `axis.of-face`
+  node's `points`, `plus-x`). Leave it out and it is filled in as you set it: up (+Z), or for a level one towards +X, or else
+  +Y. It is kept as the model changes, and filled in anew when you set another edge or face. A way is also read as `-X`, `minus-x`
+  or `towards -X`. Where the line has come within 5° of square to its way, the node is an error, `swarf.axis-way`, that names the
+  two to choose from: set it again, with one or as it was. Where one change turned the line by 30° or more, a warning says so: the axis
+  may now point the other way along it, so check it (`remember` accepts it). A line turned by 180° in one change can't be told. X, Y and Z have
+  no `-Z`: give a negative angle (Rotate, Revolve and Pattern round a circle all take one).
 - **Points and curves in space:** a point is a vector, typed or from a node: `point.along` (curve; `measured` `part`, 0 to
   1 of its length, or `distance`; `reverse`) and `point.meeting` (curve, face; `which` `only`, `first`, `last` or
   `number`: one that meets the face several times is an error listing the places until you choose). Curves:
