@@ -1,0 +1,108 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "azkd72ui6e",
+      "name": "ball",
+      "operation": "part.sphere",
+      "arguments": {
+        "diameter": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "to-latitude": {
+          "number": 0,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "id": "z4xggmuaua",
+      "operation": "op.patch",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "azkd72ui6e"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "circle"
+            ],
+            "shape": 1,
+            "elements": [
+              {"type": "circle", "at": [-10, 0, 10], "size": [20, 20, 0], "measure": 62.8319, "facing": [[-1, 0, 0], [0, 0, 1]], "middle": [0, 0, 10]}
+            ],
+            "others": []
+          }
+        },
+        "beside": {
+          "choice": "curvature"
+        },
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "azkd72ui6e"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "sphere"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "sphere"
+            ],
+            "shape": 1,
+            "elements": [
+              {"type": "sphere", "at": [10, 0, 10], "size": [20, 20, 10], "measure": 628.3185, "facing": [[1, 0, 0]], "middle": [0, 0, 10]}
+            ],
+            "others": []
+          }
+        }
+      }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 5],
+      "size": [20, 20, 10],
+      "mean": [5, 0, 5],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, 0, 10], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ball", "outline": false, "at": [0, 0, 10], "size": 10}
+      ]
+    }
+  ]
+}

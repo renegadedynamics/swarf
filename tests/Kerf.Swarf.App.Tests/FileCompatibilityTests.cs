@@ -1606,6 +1606,13 @@ public sealed class FileCompatibilityTests
                 yield return ("enclose-cut-from-a-solid", Graph.Of(can, post, shut, N("op.enclose", ("faces", Ref(shut)), ("result", Choice("cut")), ("target", Ref(post)))));
             }
 
+            // Curves from faces and other curves (steps 24 to 27): a ball run on with its curvature; an opening of a sheet with a hole, patched; a bridge
+            // part-way along an arc of edges, reaching further; a line laid on a can, chosen by a point; where a can meets a plate; and one from two views.
+            {
+                var globe = N("part.sphere", ("diameter", Mm(20)), ("to-latitude", new Literal(new NumberValue(0, Dimension.Angle)))).WithName("ball");
+                yield return ("patch-with-curvature", Graph.Of(globe, N("op.patch", ("edges", Sel.Edges(Ref(globe), ".GroupBy(Axis.Z).Last()")), ("beside", Choice("curvature")), ("faces", Faces(globe, ".Where(GeomType.Sphere)")))));
+            }
+
             // What a loft follows (step 12b): rails given as nodes in a written list, a bend in a sketch as its centreline, both
             // together, and a ring.
             static Node Curve(params (double X, double Y, double Z)[] points) => N("curve.spline", ("points", new ArgumentList([.. points.Select(p =>

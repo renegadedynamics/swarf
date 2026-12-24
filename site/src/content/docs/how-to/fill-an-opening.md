@@ -36,6 +36,10 @@ its Target to `can`.
 Set **Beside the loop** to **Carry on faces** and pick the faces beside the loop, on the outside of it. The patch runs on from them with no crease.
 Over the flat top of half a ball, that gives the other half.
 
+Set it to **Carry on faces, curvature too** to have the patch bend as they do as well, so a reflection runs on across the join. The loop's other
+edges must leave the faces bending as they do: draw them with a curve that does, not a straight line.
+The inspector says how nearly it bends as the faces do, and it warns if that's more than 0.1% off.
+
 A patch can't stand square to its own loop, so it can't carry on the upright walls of a box or a cylinder. Round or slope the tops of the
 walls first.
 

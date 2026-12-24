@@ -14,7 +14,7 @@ public static partial class BuiltIn
     public const string EncloseId = "op.enclose";
 
     // A patch's join to what is beside it, in the words a loft's ends have.
-    private static ChoiceOption[] PatchBesides => [new(FreeEnd, "Free"), new(TangentEnd, "Carry on faces")];
+    private static ChoiceOption[] PatchBesides => [new(FreeEnd, "Free"), new(TangentEnd, "Carry on faces"), new(CurvatureEnd, "Carry on faces, curvature too")];
 
     private static ValueKind[] AcrossEdges => [ValueKind.Sketch, ValueKind.Curve, ValueKind.Surface, ValueKind.List];
 
@@ -40,11 +40,12 @@ public static partial class BuiltIn
             ChoiceOf("beside", "Beside the loop", PatchBesides, FreeEnd) with
             {
                 Documentation = "How it meets what is beside it. Free: as the edges alone shape it. Carry on faces: running on from the faces beside the loop, with no " +
-                                "crease along the edges they share with it. It can't stand square to its own loop, so it can't carry on a box's or a cylinder's walls.",
+                                "crease along the edges they share with it; or bending as they bend there too, so a reflection runs on across the edge. That suits a loop of three to eight " +
+                                "sides whose other edges leave the faces bending as they do. It can't stand square to its own loop, so it can't carry on a box's or a cylinder's walls.",
             },
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                AlsoAccepts = [ValueKind.Surface, ValueKind.List], OnlyWhen = new UsedWhen("beside", [TangentEnd]), Picking = "the patch carries on",
+                AlsoAccepts = [ValueKind.Surface, ValueKind.List], OnlyWhen = new UsedWhen("beside", [TangentEnd, CurvatureEnd]), Picking = "the patch carries on",
                 Documentation = "The faces it carries on, outside the loop, each with an edge of it: picked on a solid, or a surface; or a List of these. Along edges " +
                                 "that are on none of them it is free, and the node says along how many it carries on.",
                 WhenMissing = "Choose A selector for the Patch's Faces, then click the faces beside the loop, outside it, which the patch is to carry on.",
@@ -52,6 +53,8 @@ public static partial class BuiltIn
             new Parameter("points", "Through points", ValueKind.List)
             {
                 Item = new Parameter("point", "Point", ValueKind.Vector), Optional = true, Tucked = true, NotGiven = "not given: none",
+                // Kerf holds a surface through points to no curvature (a plate), so with it there are none to give.
+                OnlyWhen = new UsedWhen("beside", [FreeEnd, TangentEnd]),
                 Documentation = "Points inside the loop that it passes through, to raise it or hold it in: each three lengths, or a node that gives a point; or a list of " +
                                 "points a loop makes. A loop with sharp corners can often take only a slight rise: round its corners first.",
             },
@@ -63,7 +66,7 @@ public static partial class BuiltIn
         {
             try
             {
-                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? PointsKept(i["points"]) : null, TryForSeconds(i, TryForLonger));
+                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? PointsKept(i["points"]) : null, TryForSeconds(i, TryForLonger), i.Choice("beside") == CurvatureEnd);
                 var said = made.Said.Select(s => new Notice(s.Code, s.Said) { Try = s.Try });
                 var surface = SurfaceValue.From(made.Shell);
                 return surface with { Figures = PatchFigures(made), Warnings = [.. surface.Warnings, .. said] };
@@ -84,6 +87,11 @@ public static partial class BuiltIn
             if (TryForSeconds(e, TryForLonger) is { } seconds)
             {
                 more.Add($"seconds: {seconds}");
+            }
+
+            if (Chosen(e.Literal("beside")) == CurvatureEnd)
+            {
+                more.Add("curvature: true");
             }
 
             return $"Patches.Patching({e["edges"]}{string.Concat(more.Select(m => $", {m}"))})";
@@ -110,6 +118,11 @@ public static partial class BuiltIn
             var how = along == all ? (all == 1 ? "all round" : $"along all {all} edges") : $"along {along} of its {all} edges";
             // Looked for all along each edge, and so the most that was found: Kerf gives an angle bare, with no basis.
             figures.Add(angle.Degrees < 0.001 ? new Figure("Carries on", $"the faces beside it, {how}") : new Figure("Carries on", $"the faces beside it, {how}, to within {{0}}", new NumberValue(Math.Ceiling(angle.Degrees * 1e3) / 1e3, Dimension.Angle)) { Basis = Kerf.FigureBasis.Measured });
+        }
+
+        if (report.CurvatureError is { } bends)
+        {
+            figures.Add((bends.Value < 1e-3 ? new Figure("Bends as they do", "to within 0.1%") : new Figure("Bends as they do", $"to within {NumberValue.Format(Math.Ceiling(bends.Value * 1000) / 10)}%")) with { Basis = bends.Basis });
         }
 
         if (report.PointDeviations.Length > 0)

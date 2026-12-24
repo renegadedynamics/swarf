@@ -126,6 +126,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   points, and how far it rises. One that folds back on itself, or swells far past its loop, warns; one that passes through itself,
   however narrowly, or can't come near enough, is an error; and where Swarf can't tell, it warns. It warns too of one that reaches outside its own edges, and, on a ball, where either part the loop leaves
   could be meant. **Try for** says how long it may take, 2 minutes unless you choose.
+- **A Patch can bend as the faces beside it do,** not only meet them with no crease, so a reflection runs on across the join: set
+  Beside the loop to **Carry on faces, curvature too**. The node says how nearly it bends as they do, and warns past 0.1%.
 - **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
   List, and Enclose makes a solid of them, or joins it to a target or cuts it from one. A gap is an error that says where it is and how wide.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges

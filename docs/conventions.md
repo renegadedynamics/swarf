@@ -10558,6 +10558,15 @@ close enclose a solid.**
 - **One face given twice is one face; two that lie on each other are refused** (`swarf.enclose-twice`), as which closes the solid can't be told. Two separate
   solids, or one inside another, are refused: Enclose makes one, with no space inside it.
 
+*Proposed* (24 December 2026; step 24 of docs/kerf-features.md): **a patch may bend as the faces beside it do.**
+
+- **It is a third choice of Beside the loop,** Carry on faces, curvature too, in a loft's own words. Which faces is the same input.
+- **It is held as near as Kerf can, and how near is said.** Within 0.1% (Kerf's own limit) nothing is warned of. Kerf refuses most loops that ask for that on a surface
+  drawn by hand, some by a hair, so Swarf then takes up to 5%, and last a distance of a ten-thousandth of the loop's size in place of a hundred-thousandth, and warns
+  of what it took (`swarf.patch-bends-apart`; `swarf.patch-off` past 0.001 mm). Past those it is refused. It never falls back to direction alone: that is a choice the maker makes.
+- **Through points is hidden with it,** as Kerf holds a surface through points to no curvature.
+- **A free edge must leave the faces bending as they do too,** which a straight line from a curved face doesn't; the refusal says to use a Bridge.
+
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**
 

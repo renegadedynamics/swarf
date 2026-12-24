@@ -354,9 +354,18 @@ public static class Explain
             ("The loop crosses or touches itself, so no one surface fills it.", "Move the edges apart, or fill each side of the crossing with a Patch of its own.")),
         new(["op.patch"], ["modeling.patch-degenerate"], _ =>
             ("The loop encloses next to nothing: its edges lie along one line, or on one another.", "Check that the edges go round a gap, not along one and back.")),
-        new(["op.patch"], ["modeling.patch-corner-overconstrained"], _ =>
+        new(["op.patch"], ["modeling.patch-corner-overconstrained"], c => c.Value("modeling.patch-corner-overconstrained", "reason") is > 2.5
+                ? ("The patch can't bend as the faces do at a corner of the loop: they, or the edge beside them that is free, bend different ways there, and a surface bends one way at a point.",
+                   "Draw the free edges so that they bend as the faces do where they leave them, as a Bridge does; choose fewer of the faces; or set Beside the loop to Carry on faces, without their curvature.")
+                :
             ("The patch can't carry on the faces at a corner of the loop: they, or the edge beside them that is free, lean different ways there, and a surface leans one way at a point.",
              "Carry on fewer of the faces, those that run smoothly into one another where they meet; round the corner between them; or set Beside the loop to Free.")),
+        new(["op.patch"], ["modeling.patch-not-curvature-continuous"], c =>
+            c.Value("modeling.patch-not-curvature-continuous", "error") is { } bends
+                ? ($"The patch can't bend as the faces do along the edges it shares with them: the nearest bends {NumberValue.Format(Math.Round(100 * bends, 1))}% differently, and no more than 5% is taken.",
+                   "Make the loop's other edges bend as the faces do where they leave them, as a Bridge does; fill the loop in smaller parts; or set Beside the loop to Carry on faces, without their curvature.")
+                : ("No patch across this loop can bend as the faces beside it do. That takes a loop of three to eight sides, with a plain corner between each two.",
+                   "Set Beside the loop to Carry on faces, without their curvature; or draw an edge across the loop, so that each part has three or four sides.")),
         new(["op.patch"], ["modeling.patch-tangent-face"], _ =>
             ("The patch can't carry on the faces chosen: one of them has none of the loop's edges, or two of them share one.",
              "Choose only faces beside the loop, one at each edge. An edge of a solid has a face each side of it: choose the one the patch is to run on from.")),
