@@ -283,7 +283,7 @@ public sealed partial class ModelView : UserControl
         _showAll.Name = "ShowAll";
         // Exploding (docs/picking-and-seeing.md, part 3): shown only while several shapes are, from together to apart.
         _explode = new Slider { Minimum = 0, Maximum = 1, Width = 110, Name = "Explode", VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(_explode, "Draw the shapes shown apart, moved out from their middle; only the view moves, and exporting writes them where they are");
+        ToolTip.SetTip(_explode, "Draw the shapes shown apart, moved out from their middle, or an assembly's parts along the joints that hold them; only the view moves, and exporting writes them where they are");
         _explode.ValueChanged += (_, e) =>
         {
             if (!_showingExplode && BodiesOf(_shown) is { } of)
@@ -952,8 +952,11 @@ public sealed partial class ModelView : UserControl
             }
         }
 
-        // Check fit's, drawn where the model is (its pairs are between bodies, so not on one shape's place alone).
-        marks.AddRange(_fitMarks);
+        // Check fit's, drawn where the model is (its pairs are between bodies, so not on one shape's place alone): on nothing, exploded.
+        if (Explosion() == 0)
+        {
+            marks.AddRange(_fitMarks);
+        }
 
         // Set only when it changes, so the renderer builds the lines again only then.
         if (!marks.SequenceEqual(_measureMarks))
@@ -1636,30 +1639,45 @@ public sealed partial class ModelView : UserControl
     }
 
     /// <summary>The list or group whose shapes the view shows together, whole or round a focused one, so they can be
-    /// exploded; null when it shows one shape.</summary>
-    private static Core.Graphs.NodeId? BodiesOf(Shown? shown) =>
-        shown is null ? null : shown.IsWhole ? shown.Node : shown.FocusedAmong;
+    /// exploded; null when it shows one shape, or a list or an assembly of one.</summary>
+    /// <remarks>Never a joint's two parts: its marks and its handle are where the parts are, and would be false of parts drawn apart.</remarks>
+    private Core.Graphs.NodeId? BodiesOf(Shown? shown) =>
+        shown is null || OfAJoint(shown) || shown.Items.Count == 1 ? null : shown.IsWhole ? shown.Node : shown.FocusedAmong;
+
+    private bool OfAJoint(Shown shown) => _store.State.Graph.Find(shown.Node)?.Node.Operation == Core.Operations.Flow.Joint;
 
     /// <summary>How far the shapes shown are exploded: the state's amount if it's for them, else 0 (together).</summary>
     private float Explosion() =>
         _store.State.View.Exploded is { } e && BodiesOf(_shown) == e.Of ? e.Amount : 0;
 
     /// <summary>The scene drawn exploded as far as the state says: every shape shown moved out from their middle, not a
-    /// Boolean's tool. Only the view moves (SceneModel offsets); the shapes, and so picks, exports and the model, don't.</summary>
+    /// Boolean's tool, or an assembly's parts each along the joint that holds it (<see cref="AssemblyExploded"/>). Only the view
+    /// moves (SceneModel offsets); the shapes, and so picks, exports and the model, don't.</summary>
     private void Explode()
     {
         var scene = Session.Scene;
         var amount = Explosion();
-        var still = amount > 0 && BodiesOf(_shown) is { } of ? State.Shown.Grounded(_store.State, of) : null;
-        if (ReferenceEquals(scene, _explodedScene) && (amount, still) == _explodedBy)
+        var assembly = amount > 0 && BodiesOf(_shown) is { } of ? AssemblyExploded.Of(_store.State, of) : null;
+        if (ReferenceEquals(scene, _explodedScene) && amount == _explodedBy.Amount && Equals(assembly, _explodedBy.Assembly))
         {
             return;
         }
 
         // Not the rest of the model, ghosted behind: it stays where the model is.
         var bodies = scene.Items.Where(i => _extras.All(t => t.Id != i.Id) && !i.Id.EndsWith(State.Shown.ContextSuffix, StringComparison.Ordinal)).ToList();
-        var exploded = scene.WithOffsets(Exploding.Offsets(bodies, amount, still));
-        (_explodedScene, _explodedBy) = (exploded, (amount, still));
+        // While a handle is dragged, each is drawn as far out as it was: a part's own way out turns as the part moves, and would take the
+        // handle from under the pointer. Let go, they are worked out again.
+        var held = _handleDrag is not null && amount > 0 && _explodedScene is { Moved: true } was ? was : null;
+        var offsets = held is not null ? bodies.ToDictionary(b => b.Id, b => held.OffsetOf(b.Id), StringComparer.Ordinal)
+            : assembly is null ? Exploding.Offsets(bodies, amount) : Apart(bodies, amount, assembly);
+        // What marks a part focused on (where a joint holds it) goes with the part.
+        if (assembly is not null && _shown is { IsWhole: false } one && offsets.TryGetValue(one.Node.Value, out var by))
+        {
+            offsets = offsets.Concat(_extras.Select(e => KeyValuePair.Create(e.Id, by))).ToDictionary(StringComparer.Ordinal);
+        }
+
+        var exploded = scene.WithOffsets(offsets);
+        (_explodedScene, _explodedBy) = (exploded, (held is null ? amount : -1, assembly));
         if (scene.Moved || exploded.Moved)
         {
             Session.Scene = exploded;
@@ -1670,8 +1688,20 @@ public sealed partial class ModelView : UserControl
         }
     }
 
+    // An assembly's parts wholly apart, worked out once for the same parts: a slider moved asks many times over, and a thousand parts take a fifth of a second.
+    private IReadOnlyDictionary<string, System.Numerics.Vector3> Apart(List<SceneItem> bodies, float amount, AssemblyExploded assembly)
+    {
+        if (_apart is not { } last || !last.Assembly.Equals(assembly) || !last.Bodies.SequenceEqual(bodies))
+        {
+            _apart = last = (bodies, assembly, Exploding.Along(bodies, 1, assembly.Holds, assembly.Still));
+        }
+
+        return last.Offsets.ToDictionary(o => o.Key, o => o.Value * amount, StringComparer.Ordinal);
+    }
+
+    private (List<SceneItem> Bodies, AssemblyExploded Assembly, IReadOnlyDictionary<string, System.Numerics.Vector3> Offsets)? _apart;
     private SceneModel? _explodedScene;
-    private (float Amount, string? Still) _explodedBy;
+    private (float Amount, AssemblyExploded? Assembly) _explodedBy;
 
     /// <summary>Peels away the face under the cursor (V).</summary>
     public void PeelHovered()
@@ -1769,7 +1799,7 @@ public sealed partial class ModelView : UserControl
         _handlesLegible = HandlesLegible();
         GripMark? Of(string? input) => input is null ? null : Session.Grips.FirstOrDefault(g => g.Id == $"{node.Value}/{input}" || g.Id == $"{node.Value}/{input}-shown");
         Session.Notes = [.. joint.Notes.Select(n => (Note: n, Grip: Of(n.Input))).Where(n => n.Grip is null || !Session.GripLegible(n.Grip))
-            .Select(n => new Note(new((float)n.Note.At.X, (float)n.Note.At.Y, (float)n.Note.At.Z), n.Grip is null ? n.Note.Text : $"{n.Note.Text}, edge on", JointColour(n.Note.Says)))];
+            .Select(n => new Note(new((float)n.Note.At.X, (float)n.Note.At.Y, (float)n.Note.At.Z), n.Grip is null ? n.Note.Text : $"{n.Note.Text}, edge on", JointColour(n.Note.Says)) { GivesWay = true })];
     }
 
     /// <summary>What's ghosted: a Boolean's tool in its tint, and while focused the other shapes round the focused one,
@@ -2447,6 +2477,11 @@ public sealed partial class ModelView : UserControl
             Session.Underlay = shown.Others.Where(o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
             ShowBodies(shown);
             Explode();
+            if (Session.Scene.Moved)
+            {
+                ShowHandles(); // they go with the shape, which may be drawn elsewhere now
+            }
+
             if (shown.FocusedAmong is { } among && _fitted != (among, shown.Node))
             {
                 // Focusing on a shape fits it, as Fusion's does (where it's drawn, exploded or not); moving round it after doesn't.
@@ -2718,7 +2753,11 @@ public sealed partial class ModelView : UserControl
 
             if (Explosion() > 0)
             {
-                parts.Add("Exploded: only the view has moved them; exporting writes them as modelled");
+                parts.Add("Exploded: only the view has moved them; exporting writes them as modelled" + (_fitMarks.Count > 0 ? ". Check fit's marks show when they are together" : ""));
+            }
+            else if (s.View.Exploded is { Amount: > 0 } && OfAJoint(shown))
+            {
+                parts.Add("Its parts are drawn together, as its marks and its handle are where they are; select the assembly and it is exploded again");
             }
 
             if (shown.FocusedAmong is { } among)

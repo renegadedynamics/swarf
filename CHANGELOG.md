@@ -28,6 +28,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   parts and choose **Hinge**, **Slide**, **Fix** or another; or keep the parts where they are. The part that moves then follows the other. A
   joint's values take expressions, may have limits, and are free when left empty: the assembly says what is free to move, and a handle in the view drags it, as far as its limits. Joints that close a loop are
   refused by name for now. A **Joint frame** is where a joint holds a part, and warns if it may have gone to another hole or face.
+- **An assembly explodes along its joints.** The **Explode** slider takes each part out along the joint that holds it, with whatever is joined
+  to it, so you can see how it goes together. Only the view moves.
 - **What you pick on a suppressed step's shape is kept.** With the last step suppressed, the view shows the shape it hands on. An edge or a
   face picked on that is now a new Fillet's or Shell's first pick, where before it was dropped.
 - **An assembly says what looks wrong:** two parts of one shape in the same place, and a part whose shape a later step has changed.

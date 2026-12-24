@@ -32,7 +32,9 @@ public sealed class JointViewTests
         new(part.Id.Value, ElementKind.Face, ((PartValue)((PlacedValue)s.ResultOf(part.Id)!).Shape).Part.Faces().Select((f, i) => (f, i)).First(x => x.f.GeometryKind == GeometryKind.Cylinder).i);
 
     // The lid's hole joined to the base's, by a joint of a kind with these inputs, selected; and the whole in view.
-    private static async Task<(Window Window, MainView View, NodeId Joint)> Joined(string type, params (string, Argument)[] inputs)
+    private static Task<(Window Window, MainView View, NodeId Joint)> Joined(string type, params (string, Argument)[] inputs) => Joined(s => Hole(s, Lid), type, inputs);
+
+    private static async Task<(Window Window, MainView View, NodeId Joint)> Joined(Func<AppState, ElementRef> on, string type, params (string, Argument)[] inputs)
     {
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var kept = new MemoryPreferences();
@@ -42,7 +44,7 @@ public sealed class JointViewTests
         window.Show();
         await view.OpenExampleAsync(Graph.Of(Plate, Drill, Bored, Swing, Box), "Example");
         await Settle(view);
-        view.Store.Dispatch(s => Commands.AddJoint(s with { Picked = new PickList([Hole(s, Lid), Hole(s, Base)]) }, view.Store.Registry, type));
+        view.Store.Dispatch(s => Commands.AddJoint(s with { Picked = new PickList([on(s), Hole(s, Base)]) }, view.Store.Registry, type));
         var joint = view.Store.State.Selected!.Value;
         foreach (var (input, argument) in inputs)
         {
@@ -126,9 +128,94 @@ public sealed class JointViewTests
     public async Task The_size_said_is_the_parts_and_none_of_the_marks()
     {
         var (window, view, _) = await Joined("slider", ("along", Assembled.Mm(0)), ("along-most", Assembled.Mm(500)));
-        // The view is fitted with its limits in it, 500 mm up; the size is of the two plates, one in the other's place.
+        // Its limit is marked 500 mm up; the size is of the two plates, one in the other's place.
         Assert.True(view.Model.Session.Scene.Bounds.Max.Z > 500);
         Assert.Contains("60 × 30 × 10 mm", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "ViewStatus").Text);
+        window.Close();
+    }
+
+    // The lid is bored through its middle, so held by an edge at its end it is all on one side of the axis: X, or not X, by which end.
+    [AvaloniaTheory]
+    [InlineData(-1, 0, "same")]
+    [InlineData(1, 0, "same")]
+    [InlineData(-1, 110, "same")]
+    [InlineData(1, 110, "facing")]
+    [InlineData(-1, -75, "facing")]
+    public async Task Its_nought_and_its_pointer_are_on_the_side_of_the_axis_its_part_is(int end, double angle, string ways)
+    {
+        // An upright edge of the lid's, at the end asked for.
+        ElementRef Corner(AppState s) => new(Lid.Id.Value, ElementKind.Edge, ((PartValue)((PlacedValue)s.ResultOf(Lid.Id)!).Shape).Part.Edges().Select((e, i) => (Box: Boxes.Of(e).Box, i))
+            .First(e => e.Box.Maximum.Z - e.Box.Minimum.Z > 9 && Math.Abs(e.Box.Minimum.X - end * 30) < 0.1 && Math.Abs(e.Box.Maximum.X - end * 30) < 0.1).i);
+        var (window, view, joint) = await Joined(Corner, "revolute", ("angle", Assembled.Deg(angle)), ("ways", new Literal(new ChoiceValue(ways))));
+        var value = Assert.IsType<JointValue>(view.Store.State.ResultOf(joint));
+        var middle = Boxes.Of(((PlacedValue)view.Store.State.ResultOf(Lid.Id)!).Shown).Box.Center;
+        var out_ = middle - value.Move.Shown.Origin;
+        var grip = Assert.Single(view.Model.Session.Grips);
+        var pointer = grip.Tip - grip.From;
+        Assert.True(out_.X * pointer.X + out_.Y * pointer.Y > 0.5 * pointer.Length() * Math.Sqrt(out_.X * out_.X + out_.Y * out_.Y), $"The pointer {pointer} is away from the part, {out_}.");
+        // The handle and the marks agree, and what is dragged is still the angle.
+        var said = Guides.Joint(view.Store.State, joint)!.Notes;
+        var at = said.Single(n => n.Input == "angle").At;
+        Assert.True((new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z) - grip.From - pointer * 1.3f).Length() < 0.01f);
+        Assert.Equal(angle, grip.Along, 3);
+        Assert.Equal(angle, Figure(view, joint, "angle"));
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("planar", 1000, 800, 1)]
+    [InlineData("planar", 620, 420, 1)]
+    [InlineData("planar", 2000, 1600, 2)]
+    [InlineData("cylindrical", 1000, 800, 1)]
+    [InlineData("ball", 1000, 800, 1)]
+    [InlineData("revolute", 1000, 800, 1)]
+    [InlineData("slider", 1000, 800, 1)]
+    public async Task No_label_covers_another_or_a_handle(string type, int width, int height, double scale)
+    {
+        var (window, view, _) = await Joined(type, [.. BuiltIn.FiguresOf(type).Select(f => (f.Input, (Argument)(f.Turns ? Assembled.Deg(35) : Assembled.Mm(12))))]);
+        var session = view.Model.Session;
+        session.Resize(width, height, scale);
+        foreach (var look in new System.Numerics.Vector3[] { new(-1, 1, -1), new(1, 1, -1), new(0, 1, 0), new(0, 0, -1), new(-1, 0, 0), new(-1, 3, -0.4f), new(2, 1, 1) })
+        {
+            session.LookAlong(look, animate: false);
+            await Settle(view);
+            var (notes, _) = session.DrawnNotes();
+            var drawn = notes.Select(n => (n.Text, At: NoteLayout.Rect(session.Camera.Project(n.At, width, height)!.Value, n.Text, scale))).ToList();
+            foreach (var (one, i) in drawn.Select((d, i) => (d, i)))
+            {
+                foreach (var other in drawn.Skip(i + 1))
+                {
+                    Assert.False(one.At.X < other.At.X + other.At.Width && other.At.X < one.At.X + one.At.Width && one.At.Y < other.At.Y + other.At.Height && other.At.Y < one.At.Y + one.At.Height,
+                        $"{type} along {look}: \"{one.Text}\" and \"{other.Text}\" lie on each other.");
+                }
+
+                for (var x = one.At.X; x <= one.At.X + one.At.Width; x += 2)
+                {
+                    for (var y = one.At.Y; y <= one.At.Y + one.At.Height; y += 2)
+                    {
+                        Assert.False(session.Grips.Any(g => session.GripDrawnAt(g, x, y)), $"{type} along {look}: \"{one.Text}\" covers a handle.");
+                    }
+                }
+            }
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_fit_is_to_the_parts_so_a_far_limit_leaves_them_as_large()
+    {
+        var (window, view, joint) = await Joined("slider", ("along", Assembled.Mm(0)));
+        var session = view.Model.Session;
+        var near = session.Camera.Pose;
+        view.Store.Dispatch(s => Commands.SetArgument(s, joint, "along-most", Assembled.Mm(5000), view.Store.Registry));
+        await Settle(view);
+        Assert.True(session.Scene.Bounds.Max.Z > 5000);
+        session.FitAll(animate: false);
+        Assert.Equal(near, session.Camera.Pose);
+        session.LookAlong(new(0, 1, 0), animate: false);
+        var (top, foot) = (session.Camera.Project(new(30, 0, 0), session.Width, session.Height)!.Value, session.Camera.Project(new(-30, 0, 0), session.Width, session.Height)!.Value);
+        Assert.True((top - foot).Length() > 0.4 * session.Height);
         window.Close();
     }
 
@@ -150,10 +237,10 @@ public sealed class JointViewTests
             var way = Math.Sign(up.Y - foot.Y);
             var press = Enumerable.Range(1, 60).Select(k => (tip.X, Y: tip.Y + way * k)).First(p => session.GripAt(p.X, p.Y) == handle.Id);
             session.PointerDown(press.X, press.Y, PointerButton.Left);
-            session.PointerMove(press.X, press.Y + Math.Sign(by) * way * 300, exact ? Modifiers.Alt : Modifiers.None);
+            session.PointerMove(press.X, press.Y + Math.Sign(by) * way * 900, exact ? Modifiers.Alt : Modifiers.None);
             await Settle(view);
             Assert.IsNotType<ErrorValue>(view.Store.State.ResultOf(joint));
-            session.PointerUp(press.X, press.Y + Math.Sign(by) * way * 300, PointerButton.Left, exact ? Modifiers.Alt : Modifiers.None);
+            session.PointerUp(press.X, press.Y + Math.Sign(by) * way * 900, PointerButton.Left, exact ? Modifiers.Alt : Modifiers.None);
             await Settle(view);
             Assert.Equal(limit, Figure(view, joint, "along"));
             Assert.IsType<JointValue>(view.Store.State.ResultOf(joint));

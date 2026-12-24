@@ -5560,7 +5560,8 @@ reported to him; proposed by Claude).
   4's F5 and F7), pins are to find their picks by the selectors' own rule, not by number.
 - **Across shapes, exploded:** picks are on one node's shape (a list shown whole selects a shape when clicked), so a
   measurement is always within one shape. Exploding moves a shape whole, so distances within it don't change: the
-  numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
+  numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so. The size of
+  several shapes together says it is as modelled, not as drawn (23 December 2026).
 
 *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, warnings PR B; C10): **what Kerf warns in measuring is said with the
 measurement.** Measure is taken outside any node (`KerfWarnings.Taken`): a box's, an area's or a volume's warning (the
@@ -7661,7 +7662,21 @@ translation of it.
 - **A copied part with no joint of its own** is placed by its own Offset and Angle, and it is said, so a copy never fails the assembly.
 - **The view** shows a selected joint's two parts and ghosts the rest. It draws the axis with a + the way that is positive, zero, the values and the limits, each labelled
   (`Guides.Joint`), over the parts; the size said is the parts' own. A handle drags a value; on a free one it drags where it is shown, so it stays free. A value with no handle, or whose ring is seen edge on, is a label.
+  A turn's nought and pointer are drawn on the side of the axis its part is on (`Handles.JointSide`), a quarter turn at a time from the frame's X, so at a hinge the pointer lies along the lid;
+  the value, its limits and the file are as they were. No label covers another or a handle: one that would is drawn beside its point, with a line to it (`Note.GivesWay`). A fit is to the
+  parts, never the marks, so a far limit may run off the view (*proposed*, 23 December 2026).
 - **A drag or an arrow key stops at a limit** and gives it (`Handles.Past`); a figure typed past it is still the error.
+- **Exploded, each part goes out along the joint that holds it** (`AssemblyExploded`, `Exploding.Along`; *proposed*, 23 December 2026), and what hangs from it goes too, so the order of the
+  joints is read off the view. It is the view's alone: the graph, the results, what is measured, checked and exported, and the C#, are as they were.
+  - *Which way.* Along the joint's Z, off the face where the two frames face each other; else to the side its middle is on of the part that holds it, and the positive way where it is on neither. A slide
+    with limits goes the way they let it open. A rigid and a planar joint have the same line, across the faces that meet. A ball has none: from its point towards the part's middle. Where the fixed
+    part is the one said to move, the other goes the opposite way.
+  - *How far.* As far as takes it, with what hangs from it, clear by their boxes of the part that holds it and of everything already out, and a gap, at the slider's end. So none lands on another, those on one line keep
+    their order, and those side by side go out level. On the way there two on different lines may cross.
+  - *A part no joint holds* goes straight away from the grounded part by the same rule; with nothing grounded, the fixed part nearest the middle stays. A hidden part keeps its room and carries what hangs from it.
+  - *A joint selected is drawn together,* and it is said: its marks and its handle are where the parts are, so a drag is always true. The assembly selected again is exploded as it was.
+  - *A part focused on* has its handles where it is drawn; while one is dragged nothing else moves in the view. Check fit's marks, between parts, are drawn only when they are together.
+  - A viewer given Kerf's own `Assembly` (VS Code's) knows no joints, so its parts go out from their middle.
 - **In C#,** a part whose Placed by is worked out from something else isn't written (`Unwritten`); everything else is, and refuses as the graph does.
 - *Not said by anything:* two parts passing through each other (Check fit says, and step 18 will); and that "the top face" of a part turned over is its other face, where the two look alike (C34).
 

@@ -33,7 +33,7 @@ inputs.
 
 - **Each part is a body of its own** in the view and in the list of bodies, by its name. Parts of one shape have one
   colour; set a part's **Colour** to **Custom** to give it its own.
-- The row says how many parts there are and which is **grounded**: the one that stays still while an exploded view moves
+- The row says how many parts there are and which is **grounded**: the one that stays still while [**Explode**](/swarf/how-to/join-parts-so-they-move/#see-how-it-goes-together) moves
   the others out from it. It is the first, unless another's **Grounded** is on. Suppress the grounded part and the row
   says nothing is grounded, and why.
 - **Work on a part's face or edge and the shape itself changes.** Pick an edge of `pin 1` and add a Fillet: it goes on

@@ -130,7 +130,7 @@ public static class Guides
     /// <summary>A joint's marks and the words at them.</summary>
     public sealed record JointMarks(IReadOnlyList<JointMark> Marks, IReadOnlyList<JointNote> Notes);
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, Tuple<double, NumberUnit, JointMarks?>> Joined = [];
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, Tuple<double, double, NumberUnit, JointMarks?>> Joined = [];
 
     /// <summary>
     /// A joint, marked where its two parts are, as large as its handles: its axis, an arrow the way that is positive, nought, the value, and each limit. Null
@@ -143,24 +143,24 @@ public static class Guides
             return null;
         }
 
-        var unit = s.Graph.Settings.Length;
-        if (!Joined.TryGetValue(joint, out var kept) || kept.Item1 != size || kept.Item2 != unit)
+        var (unit, side) = (s.Graph.Settings.Length, Handles.JointSide(s, n));
+        if (!Joined.TryGetValue(joint, out var kept) || kept.Item1 != size || kept.Item2 != side || kept.Item3 != unit)
         {
             JointMarks? made = null;
             Safely(() =>
             {
-                made = JointMarking(joint, size, s.Graph.Settings);
+                made = JointMarking(joint, size, side, s.Graph.Settings);
                 return null;
             });
-            kept = new(size, unit, made);
+            kept = new(size, side, unit, made);
             Joined.AddOrUpdate(joint, kept);
         }
 
-        return kept.Item3;
+        return kept.Item4;
     }
 
     // Drawn at a size of its own: a turn on the ring its handle is (GripsOf.JointFigure), a slide along its axis.
-    private static JointMarks JointMarking(JointValue joint, double size, Settings settings)
+    private static JointMarks JointMarking(JointValue joint, double size, double side, Settings settings)
     {
         static Vector3D V(Direction3D d) => new(d.X, d.Y, d.Z);
         static Vector3D Turned(Vector3D v, Vector3D axis, double degrees)
@@ -236,7 +236,9 @@ public static class Guides
                 Rod(JointSays.Axis, pivot + z * (-0.5 * size), z, size);
             }
 
-            var zero = Turned(V(moved.XDirection), z, -angle.Figure);
+            // On the side of the axis the part is on (GripsOf.JointSide), so the pointer lies along it: at a hinge, on the lid.
+            var pointer = Turned(V(moved.XDirection), z, side);
+            var zero = Turned(pointer, z, -angle.Figure);
             Rod(JointSays.Zero, pivot, zero, size);
             if (!LimitAtZero(angle))
             {
@@ -252,11 +254,11 @@ public static class Guides
 
             if (Math.Abs(angle.Figure) > 1e-6)
             {
-                Rod(JointSays.Value, pivot, V(moved.XDirection), size, 1.6);
+                Rod(JointSays.Value, pivot, pointer, size, 1.6);
                 Arc(JointSays.Value, pivot, zero, z, 0.4 * size, 0, Math.Clamp(angle.Figure, -360, 360), 1.6);
             }
 
-            notes.Add(new(JointSays.Value, pivot + V(moved.XDirection) * (1.3 * size), Said(angle, angle.Figure), angle.Input));
+            notes.Add(new(JointSays.Value, pivot + pointer * (1.3 * size), Said(angle, angle.Figure), angle.Input));
             foreach (var (limit, word) in new[] { (angle.Least, "least"), (angle.Most, "most") })
             {
                 if (limit is { } at)

@@ -165,19 +165,6 @@ public sealed class AssemblyViewTests
         }
     }
 
-    [Fact]
-    public void Exploded_the_grounded_part_stays_and_the_others_go_as_far_apart_as_ever()
-    {
-        SceneItem Item(string id, float x) => SceneItem.FromMesh(id, (Kerf.Topology.Placement.Translation(x, 0, 0) * new Box(2, 2, 2)).Triangulate());
-        List<SceneItem> items = [Item("a", -10), Item("b", 0), Item("c", 14)];
-        var free = Exploding.Offsets(items, 0.5f);
-        var held = Exploding.Offsets(items, 0.5f, "a");
-        Assert.Equal(Vector3.Zero, held["a"]);
-        Assert.All(items, i => Assert.True(Vector3.Distance(free.GetValueOrDefault(i.Id) - free["a"], held[i.Id]) < 1e-5f));
-        Assert.Equal(free, Exploding.Offsets(items, 0.5f, null));
-        Assert.Empty(Exploding.Offsets(items, 0, "a"));
-    }
-
     // ----- In the app (headless)
 
     [AvaloniaFact]
