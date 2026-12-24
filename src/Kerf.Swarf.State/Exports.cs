@@ -552,15 +552,16 @@ public static class Exports
     /// itself, so it never waits on them; glTF, STEP and BREP are for other programs, and say nothing of printing.</param>
     /// <param name="asDrawn">Whether to write the part as drawn, though the document turns exports for printing (the
     /// banner's Export again as drawn).</param>
+    /// <param name="proof">Whether the model is checked closely first (<see cref="CloseChecks"/>), and what is done where it can't be proved.</param>
     public static ShapeFile Write(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false, int? face = null,
                                   IProgress<ExportProgress>? progress = null, CancellationToken cancellationToken = default,
-                                  PrintReport? checkedReport = null, bool asDrawn = false)
+                                  PrintReport? checkedReport = null, bool asDrawn = false, Proof proof = Proof.NotAsked)
     {
         // Under the export's cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of).
         using var cancelling = Kerf.Cancellation.Use(cancellationToken);
         // Everything Kerf does for the export is outside any node: taken, so what it warns of (a box, a Boolean's clean, a
         // volume the mesh is checked against) is said with the file, after what the writers said, each once.
-        var taken = KerfWarnings.Taken(() => Writing(s, format, node, withHidden, face, progress, cancellationToken, checkedReport, asDrawn));
+        var taken = KerfWarnings.Taken(() => Writing(s, format, node, withHidden, face, progress, cancellationToken, checkedReport, asDrawn, proof));
         var file = taken.Value;
         var more = KerfWarnings.Said(taken.Warnings, "export", already: file.Warnings);
         // Its notes in the document's unit, for whoever says them.
@@ -569,19 +570,31 @@ public static class Exports
     }
 
     private static ShapeFile Writing(AppState s, ShapeFormat format, NodeId? node, bool withHidden, int? face, IProgress<ExportProgress>? progress,
-                                     CancellationToken cancellationToken, PrintReport? checkedReport, bool asDrawn)
+                                     CancellationToken cancellationToken, PrintReport? checkedReport, bool asDrawn, Proof proof)
     {
         // Which node was taken, where it is the model's end and that isn't the graph's last node: said with the file, as a
         // note, never a warning (ModelTaken.Said), so the file is never taken for the last node's.
         IReadOnlyList<Notice> taken = (face is null && node is null && PickedFace(s) is not null) || Taken(s, format, node) is not { } said ? [] : [said];
         if (ShapeExport.IsOutline(format))
         {
+            if (proof != Proof.NotAsked)
+            {
+                throw new ShapeExportException($"{ShapeExport.TypeName(format)} is a drawing, so there is nothing for it to prove; nothing was written.", "swarf.export-proof-of-drawing")
+                {
+                    Try = "Ask for proof of a STEP, a 3MF, an STL, a glTF or a BREP.",
+                };
+            }
+
             var (outline, of) = Outline(s, node, face);
             return Outlines.Write(outline with { Notes = [.. Grave(s, of), .. outline.Notes] }, of, format, s.Graph.Settings.Export, cancellationToken) with { Noted = taken };
         }
 
         var target = Target(s, format, node, withHidden, asDrawn);
         target = target with { Notes = [.. Grave(s, target.Node), .. target.Notes] };
+        // Before the file is made, as one that is refused for want of proof is never made.
+        var (proved, unproved) = Proving(s, target.Node, format, proof, cancellationToken);
+        target = target with { Notes = [.. target.Notes, .. unproved] };
+        taken = [.. taken, .. proved];
         string? remark = null;
         if (ShapeExport.IsForPrinting(format) && target.Assembly is not null)
         {
@@ -605,6 +618,39 @@ public static class Exports
 
         var file = ShapeExport.Write(target, format, s.Graph.Settings.Export, progress, cancellationToken) with { Noted = taken };
         return remark is null ? file : file with { Remarks = [.. file.Remarks, remark] };
+    }
+
+    // Checks the model closely where proof is asked for: what is said with the file, as a note where it is proved and as a warning where it isn't, or
+    // refused where only a proved one was wanted. The whole of the node's result is checked, a body hidden in the view with the rest.
+    private static (IReadOnlyList<Notice> Proved, IReadOnlyList<Notice> Unproved) Proving(AppState s, NodeId node, ShapeFormat format, Proof proof,
+                                                                                          CancellationToken cancellationToken)
+    {
+        if (proof == Proof.NotAsked)
+        {
+            return ([], []);
+        }
+
+        var shapes = Sure.Shapes(s.ResultOf(node));
+        foreach (var shape in shapes)
+        {
+            CloseChecks.Check(shape, cancellationToken);
+        }
+
+        var said = Sure.Carried(s, node);
+        var why = Sure.HoldsMesh(s.ResultOf(node)) ? $"It holds an imported mesh, whose triangles are all there is of it.{(said is null ? "" : $" Of the rest: {said}")}"
+            : said ?? "There is no shape here that Kerf can check.";
+        if (!Sure.HoldsMesh(s.ResultOf(node)) && HowSure.Of(shapes) is { Class: Sureness.Exact or Sureness.Proved })
+        {
+            var triangles = ShapeExport.IsMesh(format) ? " That is of the model: the file's triangles follow it to the export's tolerance." : "";
+            return ([new Notice("swarf.export-proved", $"{why}{triangles}")], []);
+        }
+
+        return proof == Proof.Required
+            ? throw new ShapeExportException($"The model can't be shown to be proved, so nothing was written. {why}", "swarf.export-not-proved")
+            {
+                Try = "Export it without asking for proof, or ask for it to be written and said.",
+            }
+            : ([], [new Notice("swarf.export-not-proved", $"Written, though it isn't proved. {why}")]);
     }
 
     /// <summary>What an STL or 3MF of an assembly says, quietly: the checks are of a part as it is printed.</summary>
