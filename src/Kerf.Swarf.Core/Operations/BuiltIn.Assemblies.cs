@@ -18,7 +18,7 @@ public static partial class BuiltIn
     /// <summary>The keys of a Part's Colour, and the codes of what is wrong with a part.</summary>
     public const string AutomaticColour = "automatic", CustomColour = "custom", BadColour = "swarf.bad-colour", TwoGrounded = "swarf.two-grounded",
                         EmptyAssembly = "swarf.empty-assembly", SamePlace = "swarf.parts-in-one-place", LaterShape = "swarf.part-shape-changed",
-                        InItself = "swarf.assembly-in-itself";
+                        InItself = "swarf.assembly-in-itself", PartNames = "swarf.assembly-names";
 
     private static IEnumerable<Operation> Assemblies()
     {

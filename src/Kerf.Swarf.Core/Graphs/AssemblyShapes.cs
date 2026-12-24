@@ -160,6 +160,31 @@ public static class AssemblyShapes
         ];
     }
 
+    /// <summary>The parts of an assembly that joints place and no joint reaches from a fixed one, as the graph says it, so it isn't made. A part or a joint that
+    /// is off counts as there: it is switched off, not lost.</summary>
+    public static IReadOnlyList<NodeId> Unheld(Graph graph, NodeId assembly)
+    {
+        if (graph.Find(assembly)?.Node is not { Operation: Flow.Assembly } node)
+        {
+            return [];
+        }
+
+        var block = BlockOf(node);
+        var ties = Ties(graph, block, new Dictionary<NodeId, Off>());
+        var parts = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Flow.Part).ToList();
+        var held = parts.Where(i => !ByJoints(block[i])).ToHashSet();
+        for (var more = true; more;)
+        {
+            more = false;
+            foreach (var tie in ties.Where(t => t.Moves >= 0 && t.Against >= 0 && held.Contains(t.Moves) != held.Contains(t.Against)))
+            {
+                more |= held.Add(tie.Moves) | held.Add(tie.Against);
+            }
+        }
+
+        return [.. parts.Where(i => !held.Contains(i)).Select(i => block[i].Id)];
+    }
+
     // The part one of a joint's frames is on, where that is a frame of a part of the joint's own assembly.
     private static NodeId? JointPart(Graph graph, IReadOnlyList<Node> block, Node joint, string input) =>
         joint.Arguments.GetValueOrDefault(input) is NodeReference { Node: var frame } && block.FirstOrDefault(n => n.Id == frame) is { Operation: Flow.JointFrame } at ? FramePart(graph, at)?.Node : null;
@@ -231,6 +256,126 @@ public static class AssemblyShapes
         _ => null,
     };
 
+    /// <summary>
+    /// The node of an assembly's block that a name in a way into it means ("flap" of <c>left hinge.flap</c>), or why there is none: the one rule by
+    /// which every reader of such a way goes a step on (C36), the evaluator, a rename, a delete, a suppress and the exported C# alike. By the name
+    /// the node has and no other: what a part with none is called ("part 2") says only where it comes, and would be another's when one before it
+    /// went. One of that name, or it is an error; never the first of several, nor the nearest.
+    /// </summary>
+    public static (Node? Node, Values.ErrorValue? Refused) Step(Node? assembly, string name)
+    {
+        var block = assembly is { Operation: Flow.Assembly } ? BlockOf(assembly) : [];
+        var called = block.Where(n => n.Name == name).ToList();
+        if (called.Count == 1)
+        {
+            return (called[0], null);
+        }
+
+        if (called.Count > 1)
+        {
+            return (null, new(NotThere, $"{called.Count} things in {Said(assembly!)} are named \"{name}\", so the name doesn't say which.") { Try = "Give each a name of its own, and choose the input again." });
+        }
+
+        // Named by what a list shows of it.
+        if (Enumerable.Range(0, block.Count).Any(i => block[i].Name is null && string.Equals(Called(block, i), name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (null, new(NotThere, $"{name} of {Said(assembly!)} has no name: \"{name}\" says only where it comes there, which changes as others come and go.")
+            {
+                Try = "Give it a name, and use that.",
+            });
+        }
+
+        return (null, new(NotThere, $"There is nothing named \"{name}\" in the assembly.") { Try = "Choose the input again, by the name it has now." });
+    }
+
+    /// <summary>What a name in a way into an assembly means of that assembly as it was made: its part as placed, or what else of it has the name; or why there
+    /// is nothing. By the node <see cref="Step(Node, string)"/> says.</summary>
+    public static Values.Value Step(Graph graph, Values.AssemblyValue assembly, string name) => On(graph, assembly, name).Value;
+
+    private static (NodeId? Node, Values.Value Value) On(Graph graph, Values.AssemblyValue assembly, string name)
+    {
+        var (node, refused) = Step(assembly.Node is { } id ? graph.Find(id)?.Node : null, name);
+        return node is null ? (null, refused!)
+            : (node.Id, node.Operation != Flow.Part && assembly.Named.TryGetValue(name, out var other) ? other
+                : assembly.Parts.FirstOrDefault(p => p.Node == node.Id)?.Placed ??
+                  (Values.Value)new Values.ErrorValue(NotThere, $"The assembly's part \"{name}\" is suppressed, or its shape is.") { Try = "Switch it back on, or choose the input again." });
+    }
+
+    /// <summary>Where a way of names on from a part ends, in what the part places: where each step has it, one in the other. Or why it leads nowhere, which is
+    /// never where the part itself is.</summary>
+    public static (Kerf.Topology.Placement Within, Values.ErrorValue? Refused) Within(Graph graph, Values.PlacedValue part, string called, IReadOnlyList<string> way)
+    {
+        var (at, within) = (part, Kerf.Topology.Placement.Identity);
+        foreach (var name in way)
+        {
+            if (at.Inner is not { } inner)
+            {
+                return (within, NoLonger(called, name));
+            }
+
+            switch (Step(graph, inner, name))
+            {
+                case Values.PlacedValue next:
+                    (at, within, called) = (next, within * next.Place, $"{called}.{name}");
+                    break;
+                case Values.ErrorValue refused:
+                    return (within, refused);
+                default:
+                    return (within, new(NotThere, $"{called}'s \"{name}\" isn't a part.") { Try = "Choose the input again." });
+            }
+        }
+
+        return (within, null);
+    }
+
+    /// <summary>What is said of a way into a part that is one shape: it was written while the part placed an assembly.</summary>
+    /// <param name="called">What the part is called.</param>
+    /// <param name="name">The name that was in it.</param>
+    public static Values.ErrorValue NoLonger(string called, string name) =>
+        new(NotThere, $"{called}'s shape is no longer an assembly, so it has no part \"{name}\".") { Try = $"Give {called} an assembly with a part \"{name}\" again, or pick a face or an edge on {called} itself." };
+
+    /// <summary>What a way into an assembly that leads nowhere is, as a way into a group is.</summary>
+    private const string NotThere = "swarf.no-property";
+
+    private static string Said(Node assembly) => assembly.Name ?? "the assembly";
+
+    private static IReadOnlyList<Node> BlockOf(Node assembly) => assembly.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes ?? (IReadOnlyList<Node>)[];
+
+    /// <summary>
+    /// Why the names in an assembly can't be used, or null where they can: each is one step of a way to one part, so none has a dot, a <c>/</c> or a
+    /// bracket, and no two are alike but for capitals. The app lets no name be so; a file changed by hand, and a graph made in code, are held to it
+    /// by the file check, the evaluator and the C# export.
+    /// </summary>
+    public static string? NameProblem(Node assembly)
+    {
+        var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var node in BlockOf(assembly))
+        {
+            if (node.Name is not { } name)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return "one of them has a name with nothing in it: leave the name out, or give it one";
+            }
+
+            if (name.AsSpan().IndexOfAny("./[]") is >= 0 and var at)
+            {
+                return $"\"{name}\" has {(name[at] is '.' ? "a dot" : name[at] is '/' ? "a /" : "a bracket")} in it, which reaches into a part (left hinge.flap): give it a name without";
+            }
+
+            if (!seen.TryAdd(name.Trim(), name))
+            {
+                return seen[name.Trim()] == name ? $"two of them are called \"{name}\": give one another name"
+                    : $"\"{seen[name.Trim()]}\" and \"{name}\" are one name but for capitals or spaces: give one another name";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The Part nodes a path goes on through from a part beside it, into the assembly that places and those in it (C36): "left hinge.pin"
     /// goes through pin. As far as the graph can tell; none for any other path.</summary>
     public static IReadOnlyList<Node> Through(Graph graph, PathReference path)
@@ -239,7 +384,7 @@ public static class AssemblyShapes
         var at = path.Root is NodeReference { Node: var root } ? graph.Find(root)?.Node : null;
         foreach (var step in path.Steps)
         {
-            if (step is not NameStep { Name: var name } || at is null || Inner(graph, at)?.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes.FirstOrDefault(n => n.Name == name) is not { } next)
+            if (step is not NameStep { Name: var name } || at is null || Step(Inner(graph, at), name).Node is not { } next)
             {
                 break;
             }
@@ -302,7 +447,23 @@ public static class AssemblyShapes
     /// <summary>Why a part of an assembly is off, as a reason: "base is suppressed".</summary>
     public static string Off(IReadOnlyList<Node> block, int at) => block[at].Suppressed ? $"{Called(block, at)} is suppressed" : $"{Called(block, at)}'s shape is suppressed";
 
-    /// <summary>What a part, a joint or a frame of an assembly is called: its name; or, where it has none, its place among the assembly's own of its kind ("part 2").</summary>
-    public static string Called(IReadOnlyList<Node> block, int at) =>
-        block[at].Name ?? $"{block[at].Operation switch { Flow.Joint => "joint", Flow.JointFrame => "frame", _ => "part" }} {block.Take(at + 1).Count(n => n.Operation == block[at].Operation)}";
+    /// <summary>
+    /// What a part, a joint or a frame of an assembly is called: its name; or, where it has none, its place among the assembly's own of its kind ("part 2").
+    /// That is for showing, and is no way to it (<see cref="Step(Node, string)"/>). Where another is named just that, this one is "unnamed part 2", so no two read alike.
+    /// </summary>
+    public static string Called(IReadOnlyList<Node> block, int at)
+    {
+        if (block[at].Name is { } own)
+        {
+            return own;
+        }
+
+        var called = $"{block[at].Operation switch { Flow.Joint => "joint", Flow.JointFrame => "frame", _ => "part" }} {block.Take(at + 1).Count(n => n.Operation == block[at].Operation)}";
+        while (block.Any(n => string.Equals(n.Name?.Trim(), called, StringComparison.OrdinalIgnoreCase)))
+        {
+            called = $"unnamed {called}";
+        }
+
+        return called;
+    }
 }

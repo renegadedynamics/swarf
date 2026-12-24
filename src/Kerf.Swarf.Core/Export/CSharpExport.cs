@@ -92,6 +92,11 @@ public static class CSharpExport
                             $"{(suppressed.Count == 1 ? "it" : "them")}: {Said(string.Join(", ", suppressed))}.");
         }
 
+        if (Uncoloured(graph, results) is { Count: > 0 } uncoloured)
+        {
+            code.AppendLine($"// Exported before the model was worked out: the shapes in {Said(AssemblyValue.Listed(uncoloured))} have the colours of their own assemblies here, which may not be those the model shows.");
+        }
+
         code.AppendLine("using System;");
         code.AppendLine("using System.Collections.Immutable;");
         code.AppendLine("using System.Linq;");
@@ -130,6 +135,27 @@ public static class CSharpExport
         // "\n" alone on every platform, so a model's code is the same wherever it is exported: on Windows AppendLine writes
         // "\r\n", and text built in from a checkout there may hold it. A "\r" in the document's own text is escaped, so none is lost.
         static string Lf(string code) => InWords.Shown(code).Replace("\r", "", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The parts that place an assembly, or may, whose shapes' colours the program can't have, by name: one shape has one colour through the whole model
+    /// (C36), which only its result tells. None where the assembly they are in is worked out.
+    /// </summary>
+    public static IReadOnlyList<string> Uncoloured(Graph graph, IReadOnlyDictionary<NodeId, Value>? results)
+    {
+        var found = new List<string>();
+        foreach (var assembly in graph.EveryNode().Where(n => n.Operation == Operations.Flow.Assembly && results?.ContainsKey(n.Id) != true))
+        {
+            var block = assembly.Block(Operations.Flow.BlocksOf(Operations.Flow.Assembly)[0])?.Nodes ?? [];
+            found.AddRange(Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && MayPlaceOne(block[i])).Select(i => AssemblyShapes.Called(block, i)));
+        }
+
+        return found;
+
+        // A function, a loop or a choice gives what only running it tells.
+        bool MayPlaceOne(Node part) => AssemblyShapes.Inner(graph, part) is not null ||
+            part.Arguments.GetValueOrDefault("shape") is { } shape && (HandingOn.Resolve(graph, shape) is not { Left.Count: 0 } reached || graph.Find(reached.Target)?.Node is not { } made ||
+                Operations.Flow.TakesFrom(made.Operation) || made.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal));
     }
 
     /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact. Its lines end in
@@ -2012,6 +2038,11 @@ public static class CSharpExport
             }
 
             var block = node.Block(Operations.Flow.BlocksOf(Operations.Flow.Assembly)[0])?.Nodes ?? [];
+            if (AssemblyShapes.NameProblem(node) is { } unusable)
+            {
+                throw new ExportException(BuiltIn.PartNames, $"{where}: its parts' names can't be used: {unusable}.");
+            }
+
             var on = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !_offs.ContainsKey(block[i].Id)).ToList();
             var kinds = new List<Node>();
             var shown = _results?.TryGetValue(node.Id, out var result) == true ? OffValue.Shown(result) as AssemblyValue : null;
@@ -2078,7 +2109,8 @@ public static class CSharpExport
             if (HoldsInside)
             {
                 var part = _registry.Find(Operations.Flow.Part)!;
-                var kept = on.Select((i, k) => (Name: AssemblyShapes.Called(block, i), Given: Argument(part, part.Parameter("shape")!, block[i].Arguments, context, block, i, where),
+                // By its own name alone, as the graph reaches it (AssemblyShapes.Step): one with none is reached by nothing.
+                var kept = on.Where(i => block[i].Name is not null).Select(i => (Name: block[i].Name!, Given: Argument(part, part.Parameter("shape")!, block[i].Arguments, context, block, i, where),
                         At: jointed ? _heldAt[block[i].Id] : Standing(block, i, context, where)))
                     .Where(p => p.Given.Shape.Kind != ValueKind.Mesh).Select(p => $"({StringLiteral(p.Name)}, {p.Given.Expression}, {p.At})").ToList();
                 made = $"InnerParts.Keep({string.Join(", ", kept.Prepend(made))})";

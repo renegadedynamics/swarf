@@ -105,7 +105,8 @@ public static class HandingOn
 
             Node? next = (node.Operation, s.Steps[k]) switch
             {
-                (Flow.Group or Flow.Assembly, NameStep p) => node.Block("nodes")?.Nodes.FirstOrDefault(n => n.Name == p.Name),
+                (Flow.Assembly, NameStep p) => AssemblyShapes.Step(node, p.Name).Node,
+                (Flow.Group, NameStep p) => node.Block("nodes")?.Nodes.FirstOrDefault(n => n.Name == p.Name),
                 (Flow.List, IndexStep i) when node.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
                 _ => null,
             };

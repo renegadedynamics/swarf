@@ -1057,7 +1057,7 @@ public static class ShapeExport
             // holds its parts. Each mesh stands where it is in the whole, so none of them is placed.
             var next = 0;
             parts = [.. assembly.Nested((p, _) => p.Bodies == 1 ? parts[next++] : ModelNode.Assembly([.. Enumerable.Range(0, p.Bodies).Select(_ => parts[next++])], p.Name),
-                                        (part, within) => ModelNode.Assembly(within, part.Name))];
+                                        (part, _, within) => ModelNode.Assembly(within, part.Name))];
         }
 
         Kerf.Meshing.TriangleMesh Mesh(BodyMesh m)

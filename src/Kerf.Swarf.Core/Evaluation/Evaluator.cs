@@ -1047,9 +1047,11 @@ public sealed class Evaluator
                         results[i] = await block.Tasks[i].ConfigureAwait(false);
                     }
 
+                    // Said before what follows from it: a frame found by one of the names says less.
+                    var unusable = AssemblyShapes.NameProblem(node) is { } names ? new ErrorValue(BuiltIn.PartNames, $"Its parts' names can't be used: {names}.") { Try = "Rename it." } : null;
                     if (block.Waiting is null)
                     {
-                        return Assembled(block.Nodes, results);
+                        return unusable ?? Assembled(node.Id, block.Nodes, results);
                     }
 
                     var (stands, unplaced) = await Jointed(node.Id, block, results).ConfigureAwait(false);
@@ -1063,7 +1065,7 @@ public sealed class Evaluator
                     }
 
                     // What failed of its own is said before what couldn't be placed for it.
-                    return Failing(block.Nodes, results) ?? unplaced ?? Assembled(block.Nodes, stands);
+                    return unusable ?? Failing(block.Nodes, results) ?? unplaced ?? Assembled(node.Id, block.Nodes, stands);
                 }
 
                 case Flow.List:
@@ -1394,7 +1396,7 @@ public sealed class Evaluator
         }
 
         // An assembly of what its nodes gave, or why there is none.
-        private Value Assembled(IReadOnlyList<Node> nodes, Value[] results)
+        private Value Assembled(NodeId assembled, IReadOnlyList<Node> nodes, Value[] results)
         {
             if (Failing(nodes, results) is { } fails)
             {
@@ -1480,6 +1482,7 @@ public sealed class Evaluator
             var notGrounded = grounded.Count > 0 ? null : off.FirstOrDefault(o => o.Asked).Why ?? firstOff;
             var assembly = new AssemblyValue(parts.ToSchematiqList())
             {
+                Node = assembled,
                 Grounded = grounded.Count > 0 ? grounded[0].Node : notGrounded is null ? parts.Find(p => !p.Placed.ByJoints)?.Node : null,
                 WhyNotGrounded = notGrounded, LeftOut = leftOut.ToSchematiqList(), Named = named, Joints = joints.ToSchematiqList(), Warnings = [.. carried],
             };
@@ -1779,8 +1782,9 @@ public sealed class Evaluator
                 // It has run: what was picked on it was selected of its shape.
                 var there = Position(scope, held.Node) is { } partAt ? await scope.Tasks[partAt].ConfigureAwait(false) as PlacedValue : null;
                 var place = there?.Place ?? Kerf.Topology.Placement.Identity;
-                // On a part inside: where its assembly has it, a joint there having put it so.
-                var inside = held.Inside.Count > 0 && there?.Inner?.Every.FirstOrDefault(l => l.Part.Name == string.Join(".", held.Inside)) is { } on ? on.Part.Placed.Place : Kerf.Topology.Placement.Identity;
+                // On a part inside: where its assembly has it, a joint there having put it so. By the steps that found its face (Walk).
+                var (inside, lost) = there is null ? (Kerf.Topology.Placement.Identity, null) : AssemblyShapes.Within(graph, there, AssemblyShapes.Called(scope.Nodes, Position(scope, held.Node)!.Value), held.Inside);
+                value = value is JointFrameValue && lost is not null ? lost : value;
                 value = value switch
                 {
                     ErrorValue unmade => BuiltIn.InPart(unmade, held.Name),
@@ -2592,7 +2596,7 @@ public sealed class Evaluator
                 {
                     // The walk says why a step fails; a failed root says it didn't run, as any failed input does.
                     var (root, source) = Resolve(reached.Root, parameter, scope, index, path);
-                    return (Walk(root, source, reached), "");
+                    return (Walk(root, source, reached, Rooted(reached, scope)), "");
                 }
 
                 case ArgumentList list when parameter.Item is not null:
@@ -2682,9 +2686,13 @@ public sealed class Evaluator
                                  $"Choose another node for {parameter.DisplayName}."), "");
         }
 
+        // What the node a path starts at is called, where it is in sight.
+        private static string Rooted(PathReference path, Scope scope) =>
+            path.Root is NodeReference { Node: var id } && scope.Nodes.ToList().FindIndex(n => n.Id == id) is >= 0 and var at ? AssemblyShapes.Called(scope.Nodes, at) : "It";
+
         /// <summary>Steps into a group or list (C8): a missing name or an index past the end is an error saying
         /// what there is.</summary>
-        private static async Task<Value> Walk(Task<Value> root, string source, PathReference path)
+        private async Task<Value> Walk(Task<Value> root, string source, PathReference path, string rooted)
         {
             var value = await root.ConfigureAwait(false);
             if (value is ErrorValue failed)
@@ -2731,21 +2739,12 @@ public sealed class Evaluator
 
                         value = next;
                         break;
-                    case (NameStep p, AssemblyValue a) when a.Parts.FirstOrDefault(part => part.Name == p.Name) is { } placed:
-                        value = placed.Placed;
-                        break;
                     case (NameStep p, AssemblyValue a):
-                        if (!a.Named.TryGetValue(p.Name, out var inside))
-                        {
-                            return new ErrorValue("swarf.no-property", a.LeftOut.Contains(p.Name)
-                                ? $"The assembly's part \"{p.Name}\" is suppressed, or its shape is."
-                                : $"There is nothing named \"{p.Name}\" in the assembly.")
-                            {
-                                Try = "Choose the input again, by the name it has now.",
-                            };
-                        }
-
-                        value = inside;
+                        value = AssemblyShapes.Step(graph, a, p.Name);
+                        break;
+                    // A part placed one shape where the way goes on into it: that was an assembly when the way was written.
+                    case (NameStep p, PlacedValue):
+                        value = AssemblyShapes.NoLonger(rooted + at, p.Name);
                         break;
                     case (NameStep p, SketchValue k) when k.Parts.TryGetValue(p.Name, out var part):
                         value = part;

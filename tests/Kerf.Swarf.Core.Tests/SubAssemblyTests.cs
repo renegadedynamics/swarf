@@ -320,4 +320,134 @@ public sealed class SubAssemblyTests
         var (a, b) = ((PlacedValue)before[still.Id], (PlacedValue)after[still.Id]);
         Assert.All(((AssemblyValue)a.Placed).Every.Zip(((AssemblyValue)b.Placed).Every), p => Assert.Same(p.First.Part.Placed.Shown, p.Second.Part.Placed.Shown));
     }
+
+    // A part no maker named, first, and one named what a list would call that; a third nobody named either.
+    private static (Node Inner, Node First, Node Second, Node Third) Muddled()
+    {
+        var (first, second, third) = (Part(null, Ref(Door), At(0, 40, 0)), Part("part 1", Ref(Plate)), Part(null, Ref(Plate), At(0, -40, 0)));
+        return (Assembly("inner", first, second, third), first, second, third);
+    }
+
+    private static Graph Pegged(Node inner, Argument given, string way, out Node box, out Node on)
+    {
+        var (mount, peg) = (Part("mount", given, At(0, 0, 100)), Part("peg", Ref(Door), ByJoints));
+        (on, var under) = (Frame("on", Inside(mount, way.Split('/')), Top), Frame("under", peg, Bottom));
+        box = Assembly("box", mount, peg, on, under, Joint("hold", "rigid", under, on));
+        return Linked(Plate, Door, inner, box);
+    }
+
+    // The graph refuses it, and so does the program, with one code.
+    private static async Task<ErrorValue> Refuses(Graph graph, Node at, Node whole)
+    {
+        var results = await Run(graph);
+        Assert.IsType<ErrorValue>(results[whole.Id]);
+        var error = Assert.IsType<ErrorValue>(results[at.Id]);
+        Assert.StartsWith(error.Code + ":", Assert.IsAssignableFrom<Exception>(ExportSweep.Build([CSharpExport.Export(graph)])[0]).Message);
+        return error;
+    }
+
+    [Fact]
+    public async Task A_part_inside_is_reached_by_its_own_name_and_never_by_what_one_with_none_is_called()
+    {
+        var (inner, _, _, _) = Muddled();
+        var made = Of(await Same(Pegged(inner, Ref(inner), "part 1", out var box, out _)), box);
+        // On the plate named so, 2 mm up; not on the door panel nobody named, 40 mm off.
+        Stands(made, "peg", M.Move(0, 0, 102));
+        // No two read alike, and each says which has no name.
+        Assert.Equal(["mount.unnamed part 1", "mount.part 1", "mount.part 3", "peg"], made.Every.Select(l => l.Part.Name));
+
+        // "part 3" only says where that one comes, so it is no way to it: a part put before it would take its place unsaid.
+        var error = await Refuses(Pegged(inner, Ref(inner), "part 3", out box, out var on), on, box);
+        Assert.Equal("swarf.no-property", error.Code);
+        Assert.Contains("part 3 of inner has no name", error.Message);
+        Assert.Contains("Give it a name", error.Try);
+        Assert.IsType<ErrorValue>((await Run(Pegged(inner, Ref(inner), "unnamed part 1", out _, out on)))[on.Id]);
+    }
+
+    [Fact]
+    public async Task Through_a_function_too_a_part_is_reached_by_its_own_name()
+    {
+        var (inner, _, _, _) = Muddled();
+        var f = new Function("fn.made", "Made", [], SchematiqList.Create(Plate, Door, inner));
+        var call = Node(f.Id).Named("call");
+        async Task<(AssemblyValue? Made, Value On)> Held(string way)
+        {
+            var peg = Node("part.box", ("length", Mm(8)), ("width", Mm(8)), ("height", Mm(3))).Named("peg shape");
+            var (mount, held) = (Part("mount", Ref(call), At(0, 0, 100)), Part("peg", Ref(peg), ByJoints));
+            var (on, under) = (Frame("on", Inside(mount, way), Top), Frame("under", held, Bottom));
+            var box = Assembly("box", mount, held, on, under, Joint("hold", "rigid", under, on));
+            var results = await Run(Linked(call, peg, box) with { Functions = [f] });
+            return (results[box.Id] as AssemblyValue, results[on.Id]);
+        }
+
+        Stands((await Held("part 1")).Made!, "peg", M.Move(0, 0, 102));
+        Assert.Contains("part 3 of inner has no name", Assert.IsType<ErrorValue>((await Held("part 3")).On).Message);
+    }
+
+    [Theory]
+    [InlineData("a.b", "a", "\"a.b\" has a dot")]
+    [InlineData("row[2]", "a", "a bracket")]
+    [InlineData("a/b", "a", "a /")]
+    [InlineData("lid", "lid", "two of them are called \"lid\"")]
+    [InlineData("Lid", "lid", "\"lid\"")]
+    public async Task A_name_that_isnt_one_way_to_one_part_is_refused_when_a_file_is_read_and_by_every_other_route(string one, string other, string says)
+    {
+        var bad = Assembly("inner", Part(one, Ref(Plate)), Part(other, Ref(Plate), At(0, 40, 0)));
+        // As a hand would edit it: written right, and then changed in the text.
+        var text = GraphFile.Write(Linked(Plate, Assembly("inner", Part("first", Ref(Plate)), Part("second", Ref(Plate), At(0, 40, 0)))));
+        var edited = text.Replace("\"first\"", $"\"{one}\"", StringComparison.Ordinal).Replace("\"second\"", $"\"{other}\"", StringComparison.Ordinal);
+        Assert.NotEqual(text, edited);
+        Assert.Contains(says, Assert.Throws<GraphFileException>(() => GraphFile.Read(edited)).Message);
+
+        // One made in code gets no further: not into a value, a file or a program.
+        var graph = Linked(Plate, bad);
+        var error = Assert.IsType<ErrorValue>((await Run(graph))[bad.Id]);
+        Assert.Equal("swarf.assembly-names", error.Code);
+        Assert.Contains(says, error.Message);
+        Assert.Equal("swarf.assembly-names", Assert.Throws<ExportException>(() => CSharpExport.Export(graph)).Code);
+        Assert.Throws<GraphFileException>(() => GraphFile.Write(graph));
+    }
+
+    [Fact]
+    public async Task A_part_whose_shape_is_no_longer_an_assembly_says_so_and_what_to_do()
+    {
+        var hinge = Hinge(("angle", Deg(10)));
+        // It held while it was one.
+        Stands(Of(await Same(Pegged(hinge, Ref(hinge), "flap", out var was, out _)), was), "peg", M.Move(0, 0, 104) * M.Turn('z', 10));
+        var pair = Assembly("pair", Part("near", Ref(Plate)));
+        foreach (var (given, way, whole) in new[] { (Plate, "flap", "mount"), (pair, "near/flap", "mount.near") })
+        {
+            var error = await Refuses(Pegged(pair, Ref(given), way, out var box, out var on), on, box);
+            Assert.Equal("swarf.no-property", error.Code);
+            Assert.Contains($"{whole}'s shape is no longer an assembly, so it has no part \"flap\"", error.Message);
+            Assert.Contains($"pick a face or an edge on {whole}", error.Try);
+        }
+    }
+
+    [Fact]
+    public async Task One_made_inside_a_loop_is_another_each_pass_though_its_parts_are_the_same_nodes()
+    {
+        // Each pass makes a hinge of its own, opened further, and puts it beside the ones so far.
+        var loop = Node(Flow.Repeat, ("count", Plain(3))).Named("again");
+        var hinge = Hinge(("angle", new Call("math.multiply", 1, Graphs.Node.Args(("a", new LoopVariable(loop.Id)), ("b", Deg(20))))));
+        var more = Part("more", Ref(hinge), At(0, 30, 0));
+        var stand = Assembly("stand", Part("was", Ref(loop), At(0, 0, 10)), more);
+        var start = Assembly("start", Part("foot", Ref(Door)));
+        loop = loop.WithArgument("from", Ref(start)).WithBlocks(Block.Of("body", hinge, stand));
+        var peg = Part("peg", Ref(Door), ByJoints);
+        var all = Part("all", Ref(loop));
+        // One of the hinges by the way to it: the first pass's, two assemblies in.
+        var (on, under) = (Frame("on", Inside(all, "was", "was", "more", "flap"), Top), Frame("under", peg, Bottom));
+        var box = Assembly("box", all, peg, on, under, Joint("hold", "rigid", under, on));
+        var made = Of(await Same(Linked(Plate, Door, start, loop, box)), box);
+        Assert.Equal(made.Every.Count, made.Every.Select(l => l.Id).Distinct().Count());
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var way = $"all.{string.Concat(Enumerable.Repeat("was.", 2 - pass))}more";
+            Stands(made, $"{way}.leaf", M.Move(0, 30, 10 * (2 - pass)));
+            Stands(made, $"{way}.flap", M.Move(0, 30, 10 * (2 - pass) + 2) * M.Turn('z', 20 * pass));
+        }
+
+        Stands(made, "peg", M.Move(0, 30, 24));
+    }
 }

@@ -310,7 +310,8 @@ public static class References
             Node? next = (current.Operation, path.Steps[k]) switch
             {
                 // A group's value is its named nodes, and a sketch's parts its named geometry and dimensions.
-                (Flow.Group or Flow.Sketch or Flow.Assembly, NameStep p) => current.Block(Core.Sketching.SketchNodes.Nodes)?.Nodes.FirstOrDefault(n => n.Name == p.Name),
+                (Flow.Assembly, NameStep p) => AssemblyShapes.Step(current, p.Name).Node,
+                (Flow.Group or Flow.Sketch, NameStep p) => current.Block(Core.Sketching.SketchNodes.Nodes)?.Nodes.FirstOrDefault(n => n.Name == p.Name),
                 (Flow.List, IndexStep i) when current.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
                 // A pattern's copy by its number is the pattern still (C20); a name after it, or after an offset, is what it
                 // copies by that name, so a rename of what it copies rewrites the step.

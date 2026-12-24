@@ -176,6 +176,20 @@ public sealed class AssemblyToolTests
         Assert.Contains("ERROR", await t.Set("case.top", Args(("pick", "faces(@left.lid: .GroupBy(Axis.Z).Last())")), cancellationToken: Token) + await t.Describe("case.top", Token));
     }
 
+    // "part 2" is only what a part with no name is shown as (C36): a path by it would be on another part once one before it was gone.
+    [Fact]
+    public async Task A_part_with_no_name_inside_another_assembly_is_named_before_a_joint_can_hold_it()
+    {
+        var (w, t) = await Made();
+        await t.Add("asm.assembly", name: "case", after: "box", cancellationToken: Token);
+        await t.Add("asm.part", Args(("shape", "@box")), into: "case.nodes", name: "left", cancellationToken: Token);
+        await t.Name("box.hinge pin", null, Token);
+        Assert.DoesNotContain(w.State.Graph.EveryNode(), n => n.Name == "hinge pin");
+        var said = await t.Add("asm.frame", Args(("pick", "faces(@left.part 2: .GroupBy(Axis.Z).Last())")), into: "case.nodes", name: "top", cancellationToken: Token) + await t.Check(Token);
+        Assert.Contains("Give it a name, and use that", said);
+        Assert.DoesNotContain("frame on left.part 2", said);
+    }
+
     [Fact]
     public async Task A_shape_added_at_the_end_goes_above_the_assembly_and_a_step_says_which_shape()
     {

@@ -204,6 +204,9 @@ public sealed record AssemblyLeaf(ISchematiqList<NodeId> Way, AssemblyPart Part,
     /// <summary>The way as one name, for the view's items and what is hidden: the nodes with a <c>/</c> between.</summary>
     public string Id { get; } = string.Join("/", Way.Select(n => n.Value));
 
+    /// <summary>What it is called in the assembly it is straight in, however deep that is: "pin", of "left hinge.pin".</summary>
+    public required string Own { get; init; }
+
     /// <summary>The assembly's own part it is, or is in.</summary>
     public NodeId Top => Way[0];
 }
@@ -218,6 +221,9 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
     public override ValueKind Kind => ValueKind.Assembly;
 
     public override string Summary => $"assembly, {Count(Every.Count)}{(Joints.Count == 0 ? "" : $", {(Joints.Count == 1 ? "1 joint" : $"{Joints.Count} joints")}{(Freedom == 0 ? "" : $", {Degrees(Freedom)}")}")}";
+
+    /// <summary>The Assembly node that made it, whose names a way into it goes by (<see cref="AssemblyShapes.Step(Graph, AssemblyValue, string)"/>).</summary>
+    public required NodeId? Node { get; init; }
 
     /// <summary>Its joints, in order.</summary>
     public ISchematiqList<AssemblyJoint> Joints { get; init; } = SchematiqList.Empty<AssemblyJoint>();
@@ -270,7 +276,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
         {
             if (part.Placed is not { Placed: AssemblyValue moved, Inner: { } inner })
             {
-                leaves.Add(new AssemblyLeaf([part.Node], part with { Kind = KindOf(part.Placed.Shape) }, Placement.Identity));
+                leaves.Add(new AssemblyLeaf([part.Node], part with { Kind = KindOf(part.Placed.Shape) }, Placement.Identity) { Own = part.Name });
                 continue;
             }
 
@@ -280,7 +286,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
                 {
                     Name = $"{part.Name}.{leaf.Part.Name}", Kind = KindOf(leaf.Part.Placed.Shape),
                     Placed = part.Placed.Colour is { } colour ? leaf.Part.Placed with { Colour = colour } : leaf.Part.Placed,
-                }, drawn.Part.Placed.Place));
+                }, drawn.Part.Placed.Place) { Own = leaf.Own });
             }
         }
 
@@ -448,7 +454,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
 
     public bool Equals(AssemblyValue? other) =>
         other is not null && (ReferenceEquals(this, other) ||
-                              Parts.SequenceEqual(other.Parts) && Grounded == other.Grounded && WhyNotGrounded == other.WhyNotGrounded &&
+                              Node == other.Node && Parts.SequenceEqual(other.Parts) && Grounded == other.Grounded && WhyNotGrounded == other.WhyNotGrounded &&
                               LeftOut.SequenceEqual(other.LeftOut) && Joints.SequenceEqual(other.Joints) && Named.Count == other.Named.Count &&
                               Named.All(n => other.Named.TryGetValue(n.Key, out var value) && n.Value.Equals(value)));
 

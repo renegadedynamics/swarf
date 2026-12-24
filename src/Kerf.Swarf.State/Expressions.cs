@@ -970,7 +970,7 @@ public static partial class Expressions
                     return Unknown(argument); // an item of a list: no node stands behind it
                 }
 
-                var inner = node.Blocks.SelectMany(b => b.Nodes).FirstOrDefault(n => n.Name == name.Name);
+                var inner = node.Operation == Flow.Assembly ? AssemblyShapes.Step(node, name.Name).Node : node.Blocks.SelectMany(b => b.Nodes).FirstOrDefault(n => n.Name == name.Name);
                 if (inner is null)
                 {
                     return Unknown(argument);
@@ -1023,7 +1023,7 @@ public static partial class Expressions
                     value = (step, value is PlacedValue { Inner: { } inner } ? inner : value) switch
                     {
                         (NameStep name, GroupValue o) => o.Named.GetValueOrDefault(name.Name),
-                        (NameStep name, AssemblyValue a) => a.Parts.FirstOrDefault(part => part.Name == name.Name)?.Placed ?? a.Named.GetValueOrDefault(name.Name),
+                        (NameStep name, AssemblyValue a) => AssemblyShapes.Step(s.Graph, a, name.Name) is var one and not ErrorValue ? one : null,
                         (NameStep name, SketchValue k) => k.Parts.GetValueOrDefault(name.Name),
                         (IndexStep index, ListValue l) when index.Position >= 0 && index.Position < l.Items.Count => l.Items[index.Position],
                         _ => null,

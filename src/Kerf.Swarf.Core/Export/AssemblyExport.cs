@@ -36,13 +36,13 @@ public sealed record ExportAssembly(string Name, IReadOnlyList<ExportPart> Parts
     /// The parts put together as they are: each part, and each assembly in it round its own (C36), one with nothing written left out.
     /// </summary>
     /// <param name="one">Makes a part, which is given with its place in the assembly it is straight in.</param>
-    /// <param name="several">Makes an assembly in it, from the part that places it and what is in it.</param>
-    public IReadOnlyList<T> Nested<T>(Func<ExportPart, Placement, T> one, Func<AssemblyPart, IReadOnlyList<T>, T> several)
+    /// <param name="several">Makes an assembly in it, from the part that places it, its whole name ("left hinge.catch") and what is in it.</param>
+    public IReadOnlyList<T> Nested<T>(Func<ExportPart, Placement, T> one, Func<AssemblyPart, string, IReadOnlyList<T>, T> several)
     {
         var written = Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        return In(Of, "");
+        return In(Of, "", "");
 
-        List<T> In(AssemblyValue assembly, string way)
+        List<T> In(AssemblyValue assembly, string way, string names)
         {
             var made = new List<T>();
             foreach (var part in assembly.Parts)
@@ -54,9 +54,9 @@ public sealed record ExportAssembly(string Name, IReadOnlyList<ExportPart> Parts
                         made.Add(one(leaf, part.Placed.Place));
                     }
                 }
-                else if (In(inner, $"{way}{part.Node.Value}/") is { Count: > 0 } within)
+                else if (In(inner, $"{way}{part.Node.Value}/", $"{names}{part.Name}.") is { Count: > 0 } within)
                 {
-                    made.Add(several(part, within));
+                    made.Add(several(part, names + part.Name, within));
                 }
             }
 
@@ -95,7 +95,7 @@ public static class AssemblyExport
             var part = leaf.Part;
             ExportPart Written(IReadOnlyList<int> solids) => new(part.Name, part.Placed, part.ShapeName, part.Kind, part.Colour, solids)
             {
-                Id = leaf.Id, Short = part.Name[(leaf.Way.Count > 1 ? part.Name.LastIndexOf('.') + 1 : 0)..],
+                Id = leaf.Id, Short = leaf.Own,
             };
             var colour = PartColours.Read(part.Colour) is var (red, green, blue) ? new Kerf.Color(red, green, blue) : (Kerf.Color?)null;
             if (part.Placed.Placed is MeshValue mesh)
@@ -236,9 +236,10 @@ public static class AssemblyExport
         // An assembly in it is a product of its own, by the name of the part that places it. Two of one name that aren't the same thing, however
         // deep each is, are told apart, as shapes are; the same one in two places is one name.
         var products = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var renamed = new Dictionary<string, (string Wanted, List<string> Places)>(StringComparer.OrdinalIgnoreCase);
         var children = assembly.Nested<(ModelShape Shape, string Is)>(
             (p, place) => (place * shapes[(p.Kind, p.Colour, Solids: string.Join(",", p.Solids))], $"{shapes[(p.Kind, p.Colour, Solids: string.Join(",", p.Solids))].Label} {place.Frame}"),
-            (part, within) =>
+            (part, whole, within) =>
             {
                 var (name, holds) = (part.Name, string.Join("; ", within.Select(w => w.Is)));
                 for (var n = 2; taken.Contains(name) || products.TryGetValue(name, out var other) && other != holds; n++)
@@ -246,13 +247,17 @@ public static class AssemblyExport
                     name = $"{part.Name} {n}";
                 }
 
-                if (products.TryAdd(name, holds) && name != part.Name)
+                products.TryAdd(name, holds);
+                if (name != part.Name)
                 {
-                    changed.Add($"the assembly {part.Name} is written as {name}, as something else in the file has the name {part.Name}");
+                    // Each place it is in, by the whole way to it: its own name is just what doesn't tell it from the other.
+                    (renamed.TryGetValue(name, out var places) ? places : renamed[name] = (part.Name, [])).Places.Add(whole);
                 }
 
                 return (part.Placed.Place * new Assembly(within.Select(w => w.Shape), name), $"{name} ({holds}) {part.Placed.Place.Frame}");
             });
+        changed.AddRange(renamed.Select(r => $"the {(r.Value.Places.Count == 1 ? "assembly" : "assemblies")} {AssemblyValue.Listed(r.Value.Places)} {(r.Value.Places.Count == 1 ? "is" : "are")} written as {r.Key}, " +
+                                             $"as something else in the file has the name {r.Value.Wanted}"));
         if (format == ShapeFormat.Step && changed.Count > 0)
         {
             notes.Add(new Notice(StepNames, $"{Few(changed)}: another program could take two things of one name for one thing."));

@@ -52,7 +52,12 @@ public static class InnerParts
         var (shape, at) = ((ModelShape)assembly, Placement.Identity);
         foreach (var name in way)
         {
-            var part = Made.TryGetValue(shape, out var parts) ? System.Array.Find(parts, p => p.Name == name) : default;
+            if (!Made.TryGetValue(shape, out var parts))
+            {
+                throw new Refused("swarf.no-property", $"The part's shape is no longer an assembly, so it has no part \"{name}\".");
+            }
+
+            var part = System.Array.Find(parts, p => p.Name == name);
             if (part.Shape is null)
             {
                 throw new Refused("swarf.no-property", $"There is nothing named \"{name}\" in the assembly.");
