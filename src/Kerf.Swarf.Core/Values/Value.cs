@@ -109,6 +109,9 @@ public enum ValueKind
     /// <summary>A frame taken from a part of an assembly (<see cref="JointFrameValue"/>), for a joint to hold it by: it goes in its
     /// assembly only.</summary>
     JointFrame,
+
+    /// <summary>A joint between two parts of an assembly (<see cref="JointValue"/>): it goes in its assembly only.</summary>
+    Joint,
 }
 
 public sealed record NumberValue(double Number, Dimension Dimension) : Value

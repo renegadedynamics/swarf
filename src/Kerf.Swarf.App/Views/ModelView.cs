@@ -70,7 +70,10 @@ public sealed partial class ModelView : UserControl
     private Shown? _shown;
     private SceneItem? _item;
     private int _version;
-    private (Part Part, string Id, System.Numerics.Vector3 Tint)? _tool;
+    private IReadOnlyList<Extra> _extras = [];
+
+    // What is drawn beside the shape shown to say something of it: a tool, a guide, one of a joint's marks.
+    private sealed record Extra(Part Part, string Id, Ghost Look);
     private readonly ComboBox _filter, _section;
     private readonly ToggleButton _orthographic, _hidden, _operands;
     private readonly Button _flip, _showAll;
@@ -509,6 +512,11 @@ public sealed partial class ModelView : UserControl
             {
                 ShowStatus();
             }
+
+            if (Session.Grips.Count > 0 && HandlesLegible() != _handlesLegible)
+            {
+                ShowJointNotes(); // a ring came into view, or went edge on
+            }
         };
 
         // What a left drag is, decided by the mode, ahead of the preset and Left drag orbits (Keys 3): in sketch mode, a
@@ -787,6 +795,13 @@ public sealed partial class ModelView : UserControl
                           (Session.LastClickAt is { } at ? Session.PickAt(at.X, at.Y, ElementKinds.Edges | ElementKinds.Faces).Top?.Element : null);
             var on = element is { } clicked ? ShapeClicked(clicked) : null;
             _store.Dispatch(s => Choose.Click(s, element, on, _store.Search));
+            return;
+        }
+
+        // The parts of an assembly are picked on together to join two of them (Commands.ReadJoint): Shift+click takes a face or an edge there.
+        if (_shown is { IsWhole: true } parts && modifiers.HasFlag(Modifiers.Shift) && pick.Top is { } struck && parts.Items.FirstOrDefault(i => i.Id == struck.Element.Item) is { Part: not null, Node: not null })
+        {
+            _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
             return;
         }
 
@@ -1139,7 +1154,7 @@ public sealed partial class ModelView : UserControl
             _problemLegend = marks.Count > 0 ? LegendFor(node!, places.Where((_, i) => markOf[i] >= 0).ToList(), off, labelled, renumbered, muted, Colour)
                 // A failure of its own with nowhere to mark: said, so an unmarked model isn't read as "nothing wrong here".
                 : !loading && value is Core.Values.ErrorValue { IsNotRun: false, Code: not "swarf.not-taken" } && places.Count == 0
-                ? [new LegendLine("Kerf didn't say where this failed, so nothing is marked", muted, false) { Swatch = false }]
+                ? [new LegendLine(((Core.Values.ErrorValue)value).Code is var code && (code.StartsWith("swarf.joint", StringComparison.Ordinal) || code is Core.Operations.Joints.NotHeld or Core.Operations.Joints.NothingFixed or Core.Operations.Joints.Grounded) ? "Nothing is marked, as this isn't at one place" : "Kerf didn't say where this failed, so nothing is marked", muted, false) { Swatch = false }]
                 : [];
             ShowLegend();
         }
@@ -1642,7 +1657,7 @@ public sealed partial class ModelView : UserControl
         }
 
         // Not the rest of the model, ghosted behind: it stays where the model is.
-        var bodies = scene.Items.Where(i => i.Id != _tool?.Id && !i.Id.EndsWith(State.Shown.ContextSuffix, StringComparison.Ordinal)).ToList();
+        var bodies = scene.Items.Where(i => _extras.All(t => t.Id != i.Id) && !i.Id.EndsWith(State.Shown.ContextSuffix, StringComparison.Ordinal)).ToList();
         var exploded = scene.WithOffsets(Exploding.Offsets(bodies, amount, still));
         (_explodedScene, _explodedBy) = (exploded, (amount, still));
         if (scene.Moved || exploded.Moved)
@@ -1679,7 +1694,7 @@ public sealed partial class ModelView : UserControl
     /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a join, blue for an intersection; or
     /// what a selected Mirror or pattern is about (its plane, axis, direction or path: <see cref="Guides"/>), in blue; or a
     /// selected point, and where a selected curve starts (<see cref="Guides.Mark"/>).</summary>
-    private (Part Part, string Id, System.Numerics.Vector3 Tint)? Tool(AppState s, Shown? shown)
+    private Extra? Tool(AppState s, Shown? shown)
     {
         if (!s.View.Operands || shown is null || s.SelectedNode is not { } node)
         {
@@ -1689,7 +1704,7 @@ public sealed partial class ModelView : UserControl
         // A point, marked on whatever shape is shown, as it has none of its own; a curve's start, on the curve.
         if (!shown.IsWhole && Guides.Mark(s, node.Id, shown.Shape) is { } mark)
         {
-            return (mark, $"{node.Id.Value}/guide", Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant));
+            return new(mark, $"{node.Id.Value}/guide", Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant));
         }
 
         if (node.Id != shown.Node)
@@ -1699,7 +1714,7 @@ public sealed partial class ModelView : UserControl
 
         if (Guides.For(s, node.Id) is { } guide)
         {
-            return (guide, $"{node.Id.Value}/guide", Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant));
+            return new(guide, $"{node.Id.Value}/guide", Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant));
         }
 
         if (node.Operation is not ("op.cut" or "op.join" or "op.intersect") || !node.Arguments.TryGetValue("tool", out var tool) ||
@@ -1714,12 +1729,52 @@ public sealed partial class ModelView : UserControl
             "op.join" => Tokens.ViewerColour(Tokens.UsedBy, ActualThemeVariant),
             _ => Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant),
         };
-        return (part, $"{node.Id.Value}/tool", tint);
+        return new(part, $"{node.Id.Value}/tool", tint);
+    }
+
+    // What is drawn beside the shape shown: a joint's marks, or the one tool or guide.
+    private IReadOnlyList<Extra> Tools(AppState s, Shown? shown)
+    {
+        if (s.View.Operands && shown is not null && s.Selected is { } id && Guides.Joint(s, id) is { } joint)
+        {
+            return [.. joint.Marks.Select(m => new Extra(m.Part, $"{id.Value}/guide-{m.Says.ToString().ToLowerInvariant()}", new Ghost(JointColour(m.Says), 0.9f) { Through = true }))];
+        }
+
+        return Tool(s, shown) is { } one ? [one] : [];
+    }
+
+    // The axis in the colour of a guide, nought quiet, the value as a handle is, and a limit as what stops it.
+    private System.Numerics.Vector3 JointColour(Guides.JointSays says) => says switch
+    {
+        Guides.JointSays.Axis => Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant),
+        Guides.JointSays.Zero => Tokens.ViewerColour(Tokens.Joined, ActualThemeVariant),
+        Guides.JointSays.Value => Session.Colours.Accent,
+        _ => Tokens.ViewerColour(Tokens.Error, ActualThemeVariant),
+    };
+
+    // Which of the handles are seen well enough to be drawn, as the joint's words were last written.
+    private string _handlesLegible = "";
+
+    private string HandlesLegible() => string.Join(" ", Session.Grips.Where(Session.GripLegible).Select(g => g.Id));
+
+    // The words at a joint's marks. A value its handle says isn't said twice; a ring seen edge on isn't drawn, so its value is said here, and why.
+    private void ShowJointNotes()
+    {
+        var s = Viewed;
+        if (s.Sketching is not null || !s.View.Operands || s.Selected is not { } node || _shown is null || Guides.Joint(s, node) is not { } joint)
+        {
+            return;
+        }
+
+        _handlesLegible = HandlesLegible();
+        GripMark? Of(string? input) => input is null ? null : Session.Grips.FirstOrDefault(g => g.Id == $"{node.Value}/{input}" || g.Id == $"{node.Value}/{input}-shown");
+        Session.Notes = [.. joint.Notes.Select(n => (Note: n, Grip: Of(n.Input))).Where(n => n.Grip is null || !Session.GripLegible(n.Grip))
+            .Select(n => new Note(new((float)n.Note.At.X, (float)n.Note.At.Y, (float)n.Note.At.Z), n.Grip is null ? n.Note.Text : $"{n.Note.Text}, edge on", JointColour(n.Note.Says)))];
     }
 
     /// <summary>What's ghosted: a Boolean's tool in its tint, and while focused the other shapes round the focused one,
     /// in a neutral grey.</summary>
-    private Dictionary<string, Ghost> Ghosts(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool)
+    private Dictionary<string, Ghost> Ghosts(Shown shown, IReadOnlyList<Extra> tools)
     {
         var grey = System.Numerics.Vector3.Lerp(Session.Colours.CubeText, Session.Colours.Background, 0.35f);
         // The model behind a sketch (F11b) is ghosted, quieter than the sketch and see-through, so what of it stands in
@@ -1729,9 +1784,9 @@ public sealed partial class ModelView : UserControl
         var behind = _ghostLook.Over(grey);
         var ghosts = shown.Others.Where(o => !(referring && o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)))
                                  .ToDictionary(o => o.Id, o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal) ? behind : (Ghost)grey);
-        if (tool is { } g)
+        foreach (var g in tools)
         {
-            ghosts[g.Id] = g.Tint;
+            ghosts[g.Id] = g.Look;
         }
 
         // The rest of the model behind the selected node: never picked, never measured, quieter than the grey round a
@@ -1817,9 +1872,9 @@ public sealed partial class ModelView : UserControl
         // answered, its answer.
         var shown = State.Shown.For(Viewed);
 
-        var tool = Tool(Viewed, shown);
+        var tools = Tools(Viewed, shown);
         // Shapes shown together are the same when their items are: their combined shape is made afresh each time.
-        var samePart = shown is not null && _shown is not null && shown.Node == _shown.Node && ReferenceEquals(tool?.Part, _tool?.Part) &&
+        var samePart = shown is not null && _shown is not null && shown.Node == _shown.Node && tools.Count == _extras.Count && tools.Zip(_extras).All(t => ReferenceEquals(t.First.Part, t.Second.Part)) &&
                        (shown.IsWhole
                            ? _shown.IsWhole && shown.Items.Count == _shown.Items.Count &&
                              shown.Items.Zip(_shown.Items).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape))
@@ -1830,7 +1885,7 @@ public sealed partial class ModelView : UserControl
                        shown.Context.Zip(_shown.Context).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
         var shownChanged = !ReferenceEquals(_shown, shown);
         _shown = shown;
-        _tool = tool;
+        _extras = tools;
         if (shownChanged)
         {
             Elements.Refresh(); // the list of faces, edges and vertices follows what's shown
@@ -1858,9 +1913,9 @@ public sealed partial class ModelView : UserControl
         }
         else if (!samePart)
         {
-            Shown = Load(shown, tool, ++_version);
+            Shown = Load(shown, tools, ++_version);
         }
-        else if (Ghosts(shown, tool) is var ghosts && !ghosts.OrderBy(g => g.Key, StringComparer.Ordinal).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key, StringComparer.Ordinal)))
+        else if (Ghosts(shown, tools) is var ghosts && !ghosts.OrderBy(g => g.Key, StringComparer.Ordinal).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key, StringComparer.Ordinal)))
         {
             Session.Ghosts = ghosts; // the theme changed
         }
@@ -1883,6 +1938,7 @@ public sealed partial class ModelView : UserControl
         UpdateToolbar();
         ShowSketch();
         ShowHandles();
+        ShowJointNotes();
         ShowPictures();
         ShowStatus();
     }
@@ -2276,7 +2332,7 @@ public sealed partial class ModelView : UserControl
 
         // While choosing, or with several shapes shown (where a click selects a node, not a pick), and over nothing: the
         // view's own menu.
-        if (s.Choosing is not null || _shown is { IsWhole: true } || pick.Top is not { } top)
+        if (s.Choosing is not null || (_shown is { IsWhole: true } && !(pick.Top is { } picked && s.Picked.Contains(picked.Element))) || pick.Top is not { } top)
         {
             MenuAsked?.Invoke(new ViewMenu(ViewMenuKind.View, at, null));
             return;
@@ -2338,13 +2394,13 @@ public sealed partial class ModelView : UserControl
     }
 
     /// <summary>Meshes the solid off the UI thread (C18) and shows it, unless something newer has been asked for.</summary>
-    private async Task Load(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool, int version)
+    private async Task Load(Shown shown, IReadOnlyList<Extra> tools, int version)
     {
         try
         {
             if (shown.IsWhole)
             {
-                await LoadWhole(shown, version);
+                await LoadWhole(shown, tools, version);
                 return;
             }
 
@@ -2352,9 +2408,12 @@ public sealed partial class ModelView : UserControl
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Node.Value, mesh));
             var ghosted = new List<SceneItem>();
             var besideFailed = new List<string>();
-            if (tool is { } t && await Beside(t.Id, t.Part, besideFailed, _store.State.Graph.Settings.Length) is { } toolItem)
+            foreach (var t in tools)
             {
-                ghosted.Add(toolItem);
+                if (await Beside(t.Id, t.Part, besideFailed, _store.State.Graph.Settings.Length) is { } toolItem)
+                {
+                    ghosted.Add(toolItem);
+                }
             }
 
             foreach (var other in shown.Others)
@@ -2376,14 +2435,14 @@ public sealed partial class ModelView : UserControl
             _item = item;
             _itemShape = shown.Shape;
             _besideFailed = besideFailed;
-            _unboundedShown = AnyUnbounded([shown.Shape, .. tool is { } solid ? [solid.Part] : Array.Empty<ModelShape>(),
+            _unboundedShown = AnyUnbounded([shown.Shape, .. tools.Select(t => (ModelShape)t.Part),
                                             .. shown.Others.Select(o => o.Shape), .. shown.Context.Select(c => c.Shape)]);
             // A sketch isn't a print; a mesh is, as an STL or 3MF writes it, so the bed's fit counts it.
             Session.Surfaces = SurfacesOf(shown, item.Id);
             Session.Printed = shown.Shape is Part || Core.Values.MeshValue.IsMesh(shown.Shape) ? new HashSet<string> { item.Id } : new HashSet<string>();
             Session.Scene = new SceneModel([item, .. ghosted]);
             _contextProblem = contextProblem;
-            Session.Ghosts = Ghosts(shown, tool);
+            Session.Ghosts = Ghosts(shown, tools);
             // The model behind a sketch is drawn under it, ghosted or solid, so the sketch is always drawn over it (F11b).
             Session.Underlay = shown.Others.Where(o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
             ShowBodies(shown);
@@ -2496,7 +2555,7 @@ public sealed partial class ModelView : UserControl
 
     /// <summary>Several shapes shown together, each its own item in the scene, where it is: its node's id, so hovering
     /// and clicking know which it is. No item is the one picked on.</summary>
-    private async Task LoadWhole(Shown shown, int version)
+    private async Task LoadWhole(Shown shown, IReadOnlyList<Extra> tools, int version)
     {
         var items = new List<SceneItem>();
         var failed = new List<string>();
@@ -2514,6 +2573,16 @@ public sealed partial class ModelView : UserControl
             throw new InvalidOperationException(string.Join(" ", failed.Select(f => f.StartsWith("Kerf: ", StringComparison.Ordinal) ? f[6..] : f)));
         }
 
+        // A joint's marks, between its two parts.
+        var marks = new List<SceneItem>();
+        foreach (var t in tools)
+        {
+            if (await Beside(t.Id, t.Part, failed, _store.State.Graph.Settings.Length) is { } mark)
+            {
+                marks.Add(mark);
+            }
+        }
+
         var (context, contextProblem) = await ContextScene(shown, _store.State.Graph.Settings.Length);
         await MapBodies(shown);
         if (version != _version)
@@ -2527,9 +2596,9 @@ public sealed partial class ModelView : UserControl
         // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
         Session.Surfaces = SurfacesOf(shown, null);
         Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
-        Session.Scene = new SceneModel([.. items, .. context]);
+        Session.Scene = new SceneModel([.. items, .. marks, .. context]);
         _contextProblem = contextProblem;
-        Session.Ghosts = Ghosts(shown, null);
+        Session.Ghosts = Ghosts(shown, tools);
         Session.Underlay = new HashSet<string>();
         ShowBodies(shown);
         Explode();

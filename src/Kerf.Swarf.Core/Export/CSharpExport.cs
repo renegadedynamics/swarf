@@ -296,6 +296,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.JointFrames.cs", "JointFrames", "Swarf's rules for a frame taken from a face or an edge of a part (C9): where it is, and which way it points.");
         }
 
+        // Where a tree of joints puts an assembly's parts.
+        if (Calls("Joints."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Joints.cs", "Joints", "Swarf's rules for joints (C9): where one puts a part against another, and a tree of them every part of an assembly.");
+        }
+
         // The plane each sketch is on, where the code must ask as it runs.
         if (Calls("SketchPlanes."))
         {
@@ -628,7 +634,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "FrameMemory", "KeptWays", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "Joints", "FrameMemory", "KeptWays", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2017,9 +2023,26 @@ public static class CSharpExport
                 _inAssembly[block[i].Id] = (AssemblyShapes.Called(block, i), PartColours.Of(kind));
             }
 
+            var jointed = on.Any(i => !Fixed(block[i])) || AssemblyShapes.Ties(_graph, block, _offs).Any(t => t.Off is null);
             for (var i = 0; i < block.Count; i++)
             {
-                Node(block, i, context, s, indent);
+                // With joints, the parts come last: where each goes is known once every joint is.
+                if (!jointed || block[i].Operation != Operations.Flow.Part)
+                {
+                    Node(block, i, context, s, indent);
+                }
+            }
+
+            if (jointed)
+            {
+                Placed(block, on, where, context, s, indent);
+                for (var i = 0; i < block.Count; i++)
+                {
+                    if (block[i].Operation == Operations.Flow.Part)
+                    {
+                        Node(block, i, context, s, indent);
+                    }
+                }
             }
 
             var grounded = on.Select(i => (i, Says: block[i].Arguments.GetValueOrDefault("grounded")))
@@ -2041,6 +2064,50 @@ public static class CSharpExport
             s.Append(indent).Append(TypeOf(ValueKind.Assembly)).Append(' ').Append(id).Append(" = new Assembly(new ModelShape[] { ").Append(string.Join(", ", on.Select(i => Use(block[i].Id))))
              .Append(on.Count == 0 ? "" : " ").Append("}, ").Append(StringLiteral(node.Name ?? "assembly")).AppendLine(");");
         }
+
+        private static bool Fixed(Node part) => part.Arguments.GetValueOrDefault("placed-by") is null or Graphs.Literal { Value: ChoiceValue { Choice: BuiltIn.FixedPart } };
+
+        // Where every part of an assembly with joints goes, as one statement: the tree the graph's evaluator walks (Joints.Places), run in the code.
+        private void Placed(IReadOnlyList<Node> block, List<int> on, string where, Context context, StringBuilder s, string indent)
+        {
+            var part = _registry.Find(Operations.Flow.Part)!;
+            string Given(int i, string name) => Argument(part, part.Parameter(name)!, block[i].Arguments, context, block, i, where).Expression;
+            var parts = on.Select(i =>
+            {
+                var called = AssemblyShapes.Called(block, i);
+                if (Fixed(block[i]))
+                {
+                    var still = block[i].Arguments.GetValueOrDefault("angle") is null or Graphs.Literal { Value: NumberValue { Number: 0 } } ? "" : $" * Placement.Rotation({Given(i, "axis")}, Angle.FromDegrees({Given(i, "angle")}))";
+                    return $"({StringLiteral(called)}, Placement.Translation({Given(i, "offset")}){still})";
+                }
+
+                if (!AssemblyShapes.ByJoints(block[i]))
+                {
+                    throw new ExportException(ExportException.Unwritten, $"{where}: \"{called}\"'s Placed by is worked out, and the C# export writes only one written in.");
+                }
+
+                if (block[i].Arguments.GetValueOrDefault("grounded") is not (null or Graphs.Literal { Value: BooleanValue { Boolean: false } }))
+                {
+                    s.Append(indent).AppendLine($"Joints.NotGrounded({StringLiteral(called)}, {Given(i, "grounded")});");
+                }
+
+                return $"({StringLiteral(called)}, null)";
+            }).ToList();
+            var ties = AssemblyShapes.Ties(_graph, block, _offs);
+            string Several(IEnumerable<string> items) => items.ToList() is { Count: > 0 } any ? $"[{string.Join(", ", any)}]" : "[]";
+            var places = Fresh("places", keep: true);
+            s.Append(indent).Append("var ").Append(places).AppendLine(" = Joints.Places(")
+             .Append(indent).Append("    ").Append(Several(parts)).AppendLine(",")
+             .Append(indent).Append("    ").Append(Several(ties.Where(t => t.Off is null).Select(t => $"({StringLiteral(t.Name)}, {on.IndexOf(t.Moves)}, {on.IndexOf(t.Against)}, {Use(block[t.At].Id)})"))).AppendLine(",")
+             .Append(indent).Append("    ").Append(Several(ties.Where(t => t.Off is not null).Select(t => $"({on.IndexOf(t.Moves)}, {on.IndexOf(t.Against)}, {StringLiteral(t.Off!)})"))).AppendLine(");");
+            for (var k = 0; k < on.Count; k++)
+            {
+                _heldAt[block[on[k]].Id] = $"{places}[{k}].Place";
+            }
+        }
+
+        // Where joints put each Part being written.
+        private readonly Dictionary<NodeId, string> _heldAt = [];
 
         private readonly IReadOnlyDictionary<NodeId, Value>? _results;
 
@@ -2269,7 +2336,7 @@ public static class CSharpExport
             }
 
             // A frame of no part, or of two: refused as the node is.
-            if (AssemblyShapes.FrameProblem(_graph, operation, nodes[index]) is { } unheld)
+            if ((AssemblyShapes.FrameProblem(_graph, operation, nodes[index]) ?? AssemblyShapes.JointProblem(_graph, operation, nodes[index])) is { } unheld)
             {
                 throw new ExportException(unheld.Code, $"{where}: {unheld.Carrying.Message}");
             }
@@ -2287,7 +2354,7 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, operation.Id == Flow.JointFrame, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, InPart = operation.Id == Flow.JointFrame ? AssemblyShapes.FramePart(_graph, nodes[index])?.Name : null, ZeroPicked = operation.Id == Flow.JointFrame ? AssemblyShapes.FrameZero(nodes[index]) : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, HeldAt = _heldAt.GetValueOrDefault(nodes[index].Id), InPart = operation.Id == Flow.JointFrame ? AssemblyShapes.FramePart(_graph, nodes[index])?.Name : null, ZeroPicked = operation.Id == Flow.JointFrame ? AssemblyShapes.FrameZero(nodes[index]) : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
             // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
             // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.
@@ -2637,7 +2704,8 @@ public static class CSharpExport
         private static (string Code, string Said)? NoAssembly(Shape given, Parameter parameter) => given switch
         {
             { Kind: ValueKind.Placed } when !parameter.TakesPlaced => (Parameter.PlacedNotTaken, parameter.NoPlaced("a part of an assembly")),
-            { Kind: ValueKind.JointFrame } when !parameter.TakesPlaced => (Parameter.FrameNotTaken, parameter.NoFrame("a joint's frame")),
+            { Kind: ValueKind.Joint } when !parameter.TakesPlaced => (Parameter.JointNotTaken, parameter.NoJoint("a joint")),
+            { Kind: ValueKind.JointFrame } when !parameter.TakesPlaced && parameter.Kind != ValueKind.JointFrame => (Parameter.FrameNotTaken, parameter.NoFrame("a joint's frame")),
             { Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("an assembly")),
             { Kind: ValueKind.Group, Made.Shape.Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("a group with an assembly in it")),
             _ => null,
@@ -2795,6 +2863,7 @@ public static class CSharpExport
                                 null => ($"Refused.Throw<object>(\"swarf.no-property\", {StringLiteral($"There is nothing named \"{(step as NameStep)?.Name ?? step.ToString()}\" in the assembly.")})", Shape.Unknown),
                                 { Kind: ValueKind.Placed } => ($"Refused.Throw<ModelShape>(\"{Parameter.PlacedNotTaken}\", \"A part goes only in its assembly.\")", inside),
                                 { Kind: ValueKind.JointFrame } => ($"Refused.Throw<Frame3D>(\"{Parameter.FrameNotTaken}\", \"A joint's frame goes only in its part's assembly.\")", inside),
+                                { Kind: ValueKind.Joint } => ($"Refused.Throw<Placement>(\"{Parameter.JointNotTaken}\", \"A joint goes only in its parts' assembly.\")", inside),
                                 _ => throw new ExportException(ExportException.Unwritten, $"{where}: it takes a number written inside an assembly that a function gives ({step.ToString()!.TrimStart('.')}), which the exported code can't reach. Put the number before the assembly."),
                             };
                         }
@@ -3073,6 +3142,8 @@ public static class CSharpExport
         ValueKind.Assembly => "Assembly",
         ValueKind.Placed => "ModelShape",
         ValueKind.JointFrame => "Frame3D",
+        // Where it puts the one part in the other's shape.
+        ValueKind.Joint => "Placement",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };

@@ -148,7 +148,10 @@ keeps the two as separate objects. An STL of both says they meet at the rim, as 
 back edge and a 3 mm pin through each. The box and the lid are groups and the pin is made once; the
 [Assembly](/swarf/how-to/put-parts-together/), **box**, places four parts: base, lid, pin 1 and pin 2.
 
-Change **lid_angle** in the inputs to open and shut it: 0° is shut, and it starts at 110°. **clearance** is the gap between the
+Three [joints](/swarf/how-to/join-parts-so-they-move/) hold them: **hinge** holds the lid to the box by the holes through both, and the pins are
+fixed in the box's holes.
+
+Change **lid_angle** in the inputs to open and shut it: 0° is shut, and it starts at 110°. Past 180° the hinge's limit says so. **clearance** is the gap between the
 knuckles, and between them and the back edges. Check fit names the parts by the names they have in the assembly. To
 print, export **tray** and **lid** on their own; the pins can be 3 mm rod.
 

@@ -34,12 +34,18 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
     /// <summary>In degrees.</summary>
     public required double Angle { get; init; }
 
+    /// <summary>Whether its joints put it where it is (its Placed by); its own offset, axis and angle are then unused.</summary>
+    public bool ByJoints { get; init; }
+
+    /// <summary>The joint that puts it there, by name; null for a part that is fixed.</summary>
+    public string? By { get; init; }
+
     /// <summary>What its shape is called ("hinge pin"), for a refusal of the part to name; null where it has no name. Never part of
     /// what the value is.</summary>
     public string? From { get; init; }
 
     /// <summary>Whether it stands where its shape was drawn.</summary>
-    public bool AsDrawn => Offset is { X: 0, Y: 0, Z: 0 } && Angle == 0;
+    public bool AsDrawn => !ByJoints && Offset is { X: 0, Y: 0, Z: 0 } && Angle == 0;
 
     /// <summary>The placed shape as the view shows it, a file is written from it and Check fit measures it.</summary>
     public ModelShape Shown => AssemblyValue.ShownOf(Placed);
@@ -53,7 +59,7 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
     // By the shape and the one placed copy made of it (made once for a shape and a place, as the evaluator keeps it), so a part
     // that hasn't moved is the same value and isn't drawn again.
     public bool Equals(PlacedValue? other) =>
-        other is not null && Shape.Equals(other.Shape) && Placed.Equals(other.Placed) && Grounded == other.Grounded && Colour == other.Colour &&
+        other is not null && Shape.Equals(other.Shape) && Placed.Equals(other.Placed) && Grounded == other.Grounded && Colour == other.Colour && ByJoints == other.ByJoints && By == other.By &&
         Offset.Equals(other.Offset) && Axis.Equals(other.Axis) && Angle == other.Angle;
 
     public override int GetHashCode() => HashCode.Combine(Shape, Placed, Grounded, Colour);
@@ -90,6 +96,59 @@ public sealed record JointFrameValue(Frame3D Frame) : Value
     }
 }
 
+/// <summary>One of a joint's values, as it is used.</summary>
+/// <param name="Input">The input it is: <c>angle</c>.</param>
+/// <param name="Name">What that is called: Angle.</param>
+/// <param name="Figure">The figure, in millimetres or degrees: the one given, or the one it is shown at where it is free.</param>
+/// <param name="Free">Whether none is given, so the part is free to move so.</param>
+/// <param name="Least">The least it may be, where one is given.</param>
+/// <param name="Most">The most.</param>
+/// <param name="Turns">Whether it is an angle.</param>
+public sealed record JointFigure(string Input, string Name, double Figure, bool Free, double? Least, double? Most, bool Turns)
+{
+    /// <summary>The figure as a value, to be shown in the maker's unit.</summary>
+    public NumberValue Value => new(Figure, Turns ? Dimension.Angle : Dimension.Length);
+}
+
+/// <summary>
+/// A joint between two parts (C35; step 17 of docs/kerf-features.md): where the one's frame is in the other's, by a kind that says what
+/// is left to move, and a figure for each of those. It says nothing of where either part is: that is the assembly's to work out.
+/// </summary>
+/// <param name="Type">Its kind, by key (<see cref="Joints.Revolute"/>).</param>
+/// <param name="Between">Where the part that moves is, in the other's shape as that is drawn.</param>
+/// <param name="Move">The frame on the part that moves.</param>
+/// <param name="Against">The frame on the other.</param>
+/// <param name="Figures">Its values.</param>
+public sealed record JointValue(string Type, Placement Between, JointFrameValue Move, JointFrameValue Against, ISchematiqList<JointFigure> Figures) : Value
+{
+    public override ValueKind Kind => ValueKind.Joint;
+
+    public override string Summary => InWords.Plain(Worded);
+
+    internal override string Worded => $"{Type} joint, {string.Join(", ", new[] { $"{Move.PartName} to {Against.PartName}" }.Concat(Free.Select(f => $"{f.Name} free, shown at {f.Value.Worded}")))}";
+
+    /// <summary>The values left free.</summary>
+    public IEnumerable<JointFigure> Free => Figures.Where(f => f.Free);
+
+    /// <summary>The frame its values are measured in, where the other part is: that part's frame moved by the joint's offset.</summary>
+    public required Frame3D Held { get; init; }
+
+    /// <summary>The part it put in its place, by name: the one that moves, or, where that is nearer a fixed part, the other. Null until the assembly has placed them.</summary>
+    public string? Places { get; init; }
+
+    /// <summary>How far a ball may tip, in degrees; null where there is no limit.</summary>
+    public double? TiltMost { get; init; }
+
+    public bool Equals(JointValue? other) =>
+        other is not null && Type == other.Type && Between.Frame.Equals(other.Between.Frame) && Move.Equals(other.Move) && Against.Equals(other.Against) && Figures.SequenceEqual(other.Figures) &&
+        Held.Equals(other.Held) && Places == other.Places && TiltMost == other.TiltMost;
+
+    public override int GetHashCode() => HashCode.Combine(Type, Move, Against, Figures.Count);
+}
+
+/// <summary>One joint of an assembly: the Joint node, what it is called, and what it gives.</summary>
+public sealed record AssemblyJoint(NodeId Node, string Name, JointValue Joint);
+
 /// <summary>One part of an assembly: the Part node, what it is called, and what it places.</summary>
 /// <param name="Node">The Part node.</param>
 /// <param name="Name">Its name, or what it is called where it has none ("part 2").</param>
@@ -112,7 +171,20 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
 {
     public override ValueKind Kind => ValueKind.Assembly;
 
-    public override string Summary => $"assembly, {Count(Parts.Count)}";
+    public override string Summary => $"assembly, {Count(Parts.Count)}{(Joints.Count == 0 ? "" : $", {(Joints.Count == 1 ? "1 joint" : $"{Joints.Count} joints")}{(Freedom == 0 ? "" : $", {Degrees(Freedom)}")}")}";
+
+    /// <summary>Its joints, in order.</summary>
+    public ISchematiqList<AssemblyJoint> Joints { get; init; } = SchematiqList.Empty<AssemblyJoint>();
+
+    /// <summary>How many ways its parts are free to move: the joints' values with no figure given. In a tree of joints each is a way of its own.</summary>
+    public int Freedom => Joints.Sum(j => j.Joint.Free.Count());
+
+    /// <summary>A count of ways to move, in words.</summary>
+    public static string Degrees(int freedom) => freedom == 1 ? "1 degree of freedom" : $"{freedom} degrees of freedom";
+
+    /// <summary>What is free, and where it is shown: "hinge's Angle, shown at 0°"; of many, the first few. <paramref name="shown"/> gives a figure in the maker's unit.</summary>
+    public string FreeWords(Func<Value, string>? shown = null) =>
+        Listed(Joints.SelectMany(j => j.Joint.Free.Select(f => $"{j.Name}'s {f.Name}, shown at {(shown ?? (v => v.Worded))(f.Value)}")));
 
     /// <summary>The part that stays still, or null where none does (<see cref="WhyNotGrounded"/>).</summary>
     public NodeId? Grounded { get; init; }
@@ -211,10 +283,10 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
         _ => false,
     };
 
-    /// <summary>Whether a value is a placed part or a frame of one, or holds one, by the same rule.</summary>
+    /// <summary>Whether a value is a placed part, a frame of one or a joint, or holds one, by the same rule.</summary>
     public static bool HoldsPlaced(Value? value) => value switch
     {
-        PlacedValue or JointFrameValue => true,
+        PlacedValue or JointFrameValue or JointValue => true,
         OffValue { Passed: { } passed } => HoldsPlaced(passed),
         ListValue list => list.Items.Any(HoldsPlaced),
         GroupValue group => HoldsPlaced(group.Shape),
@@ -232,7 +304,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
     public bool Equals(AssemblyValue? other) =>
         other is not null && (ReferenceEquals(this, other) ||
                               Parts.SequenceEqual(other.Parts) && Grounded == other.Grounded && WhyNotGrounded == other.WhyNotGrounded &&
-                              LeftOut.SequenceEqual(other.LeftOut) && Named.Count == other.Named.Count &&
+                              LeftOut.SequenceEqual(other.LeftOut) && Joints.SequenceEqual(other.Joints) && Named.Count == other.Named.Count &&
                               Named.All(n => other.Named.TryGetValue(n.Key, out var value) && n.Value.Equals(value)));
 
     public override int GetHashCode()

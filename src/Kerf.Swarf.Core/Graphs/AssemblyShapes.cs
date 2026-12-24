@@ -116,15 +116,15 @@ public static class AssemblyShapes
     }
 
     /// <summary>
-    /// Which part of an assembly stays still, as its nodes say it: the one part whose Grounded is yes; or else the first. Where that
+    /// Which part of an assembly stays still, as its nodes say it: the one part whose Grounded is yes; or else the first that is fixed. Where that
     /// one is off nothing is, and <c>Why</c> says so, as the evaluator does; no name and no reason where only running it can
     /// tell (two say so, which is its error, or one's is worked out), or there are no parts.
     /// </summary>
     public static (string? Name, string? Why) Grounded(Node assembly, Func<NodeId, bool> off)
     {
         var block = assembly.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes ?? [];
-        var parts = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Flow.Part).ToList();
-        if (parts.Any(i => block[i].Arguments.GetValueOrDefault("grounded") is not (null or Literal)))
+        var parts = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Flow.Part && !ByJoints(block[i])).ToList();
+        if (parts.Any(i => block[i].Arguments.GetValueOrDefault("grounded") is not (null or Literal) || block[i].Arguments.GetValueOrDefault("placed-by") is not (null or Literal)))
         {
             return (null, null);
         }
@@ -139,6 +139,64 @@ public static class AssemblyShapes
 
         var at = on.Count == 1 ? on[0] : asked.Count > 0 ? asked[0] : parts[0];
         return !off(block[at].Id) ? (Called(block, at), null) : (null, Off(block, at));
+    }
+
+    /// <summary>Whether a part says, as it is written, that joints place it.</summary>
+    public static bool ByJoints(Node part) => part.Arguments.GetValueOrDefault("placed-by") is Literal { Value: Values.ChoiceValue { Choice: BuiltIn.JointedPart } };
+
+    /// <summary>One joint of an assembly's block: where it is there, what it is called, the parts it is between, by where they are there (-1 where it says none), and why it is off, where it is.</summary>
+    public sealed record Tie(int At, string Name, int Moves, int Against, string? Off);
+
+    /// <summary>The joints of an assembly's block, in order.</summary>
+    public static IReadOnlyList<Tie> Ties(Graph graph, IReadOnlyList<Node> block, IReadOnlyDictionary<NodeId, Off> offs)
+    {
+        int PartOf(Node joint, string input) => JointPart(graph, block, joint, input) is { } part ? block.ToList().FindIndex(n => n.Id == part) : -1;
+        return
+        [
+            .. Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Flow.Joint).Select(i => new Tie(i, Called(block, i), PartOf(block[i], "move"), PartOf(block[i], "against"),
+                !offs.TryGetValue(block[i].Id, out var off) ? null
+                : off.Root == block[i].Id ? $"{Called(block, i)} is suppressed"
+                : $"{Called(block, i)} is off with {(block.ToList().FindIndex(n => n.Id == off.Root) is >= 0 and var at ? Called(block, at) : graph.Find(off.Root)?.Node.Name ?? "a step above")}, which is suppressed")),
+        ];
+    }
+
+    // The part one of a joint's frames is on, where that is a frame of a part of the joint's own assembly.
+    private static NodeId? JointPart(Graph graph, IReadOnlyList<Node> block, Node joint, string input) =>
+        joint.Arguments.GetValueOrDefault(input) is NodeReference { Node: var frame } && block.FirstOrDefault(n => n.Id == frame) is { Operation: Flow.JointFrame } at ? FramePart(graph, at)?.Node : null;
+
+    /// <summary>Why a Joint can't be, which only the graph can tell: its frames aren't two beside it in its assembly, or are both on one part.
+    /// Null where it can, where one isn't given at all (which the joint says as any node does), and for any other operation.</summary>
+    public static Values.ErrorValue? JointProblem(Graph graph, Operation operation, Node node)
+    {
+        if (operation.Id != Flow.Joint)
+        {
+            return null;
+        }
+
+        var block = graph.Find(node.Id) is { Owners: [.., var (assembly, _)] } && assembly.Operation == Flow.Assembly ? assembly.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes : null;
+        foreach (var input in new[] { "move", "against" })
+        {
+            if (node.Arguments.ContainsKey(input) && (block is null || JointPart(graph, block, node, input) is null))
+            {
+                // One of its parts, or anything else that has no place in an input, is refused as any input refuses it.
+                if (node.Arguments[input] is NodeReference { Node: var given } && graph.Find(given)?.Node.Operation == Flow.Part)
+                {
+                    return new(Parameter.PlacedNotTaken, operation.Parameter(input)!.NoPlaced("a part of an assembly")) { Try = "Pick a face or an edge on the part, add a joint frame there, and give that.", Input = input };
+                }
+
+                return new(BuiltIn.JointOfNoFrame, $"Its {operation.Parameter(input)!.DisplayName} isn't a joint frame beside it, on a part of this assembly, so there is no part for it to hold.")
+                {
+                    Try = "Choose a joint frame of this assembly, or pick a face or an edge on a part and add one there.", Input = input,
+                };
+            }
+        }
+
+        return block is not null && JointPart(graph, block, node, "move") is { } one && one == JointPart(graph, block, node, "against")
+            ? new(BuiltIn.JointOfOnePart, $"Its two frames are both on {Called(block, block.ToList().FindIndex(n => n.Id == one))}, and a joint holds one part to another.")
+            {
+                Try = "Choose a frame on another part for one of them.", Input = "against",
+            }
+            : null;
     }
 
     /// <summary>The part a Joint frame is taken from, beside it in its assembly, and what it is called; null where it is taken from none.</summary>
@@ -193,7 +251,7 @@ public static class AssemblyShapes
     /// <summary>Why a part of an assembly is off, as a reason: "base is suppressed".</summary>
     public static string Off(IReadOnlyList<Node> block, int at) => block[at].Suppressed ? $"{Called(block, at)} is suppressed" : $"{Called(block, at)}'s shape is suppressed";
 
-    /// <summary>What a part is called: its name; or, where it has none, its place among the assembly's parts ("part 2").</summary>
+    /// <summary>What a part, a joint or a frame of an assembly is called: its name; or, where it has none, its place among the assembly's own of its kind ("part 2").</summary>
     public static string Called(IReadOnlyList<Node> block, int at) =>
-        block[at].Name ?? $"part {block.Take(at + 1).Count(n => n.Operation == Flow.Part)}";
+        block[at].Name ?? $"{block[at].Operation switch { Flow.Joint => "joint", Flow.JointFrame => "frame", _ => "part" }} {block.Take(at + 1).Count(n => n.Operation == block[at].Operation)}";
 }

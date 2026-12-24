@@ -24,6 +24,7 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
         Direction = "a direction, no length",
         Written = "written by whoever shows it: InWords.Of from the app",
         Grid = "the ground grid's squares, a millimetre's in any document",
+        WithUnit = "written with its unit by what it calls (Figure, Settings.Show)",
         Said = "taken from the state, a report or an exception said in the document's unit already (AppState.ResultOf, In)";
 
     /// <summary>What needn't carry its length: by rule, file and member (null for all of a file), and why.</summary>
@@ -50,6 +51,7 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
         (ALength, "ModelView.cs", "ModelView", Grid), (ALength, "ModelView.cs", "SurroundingsCommands", Grid),
         (AFigure, "Value.cs", "Summary", "a value in millimetres; Worded carries it"), (AQuote, "Value.cs", "Summary", "a value in millimetres; Worded carries it"),
         (AQuote, "AssemblyValue.cs", "Summary", "a value in millimetres; Worded carries it"), (AFigure, "NumberUnit.cs", "Show", "what is taken out of a summary, for the same in the unit"),
+        (ALimit, "Joints.cs", "Value", WithUnit), (ALimit, "AssistantTools.cs", "Limits", WithUnit), (APlace, "AssistantTools.cs", "Limits", WithUnit),
         (AQuote, "SketchMarks.cs", null, Said), (AQuote, "Problems.cs", null, Said), (AQuote, "PrintChecks.cs", "Text", Said), (AQuote, "FitChecks.cs", "Text", Said),
         .. Of(AQuote, "AssistantTools.cs", Said, "Result", "Detail", "Measured", "Check", "PrintCheck", "FitCheck", "Summary", "Import", "Selecting", "Remember", "Export"), (AQuote, "MainView.Imports.cs", null, Said), .. Of(AQuote, "MainView.Files.cs", Said, "WriteExportAsync", "SayExported"), (AQuote, "Announcements.cs", "Try", Said),
         (AQuote, "ModelView.cs", "DragFaces", Said), (AQuote, "ProblemsPanel.cs", "CheckAsync", Said), (AQuote, "GraphPanel.cs", "RowWords", Said), (AQuote, "FitPanel.cs", "Show", Said),

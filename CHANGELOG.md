@@ -22,12 +22,16 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
-  glTF and the C# keep the parts apart. Check fit names them. The print checks ask for one part at a time. There are no
-  joints yet, nor an assembly inside another.
+  glTF and the C# keep the parts apart. Check fit names them. The print checks ask for one part at a time. An assembly
+  can't go inside another yet.
+- **Joints.** Hinge a lid to its box, slide a drawer, or fix a pin in its hole. With the assembly shown, Shift+click a face or an edge on each of two
+  parts and choose **Hinge**, **Slide**, **Fix** or another; or keep the parts where they are. The part that moves then follows the other. A
+  joint's values take expressions, may have limits, and are free when left empty: the assembly says what is free to move, and a handle in the view drags it, as far as its limits. Joints that close a loop are
+  refused by name for now. A **Joint frame** is where a joint holds a part, and warns if it may have gone to another hole or face.
 - **What you pick on a suppressed step's shape is kept.** With the last step suppressed, the view shows the shape it hands on. An edge or a
   face picked on that is now a new Fillet's or Shell's first pick, where before it was dropped.
 - **An assembly says what looks wrong:** two parts of one shape in the same place, and a part whose shape a later step has changed.
-- **A new example, a hinged box,** put together as an assembly. Change its lid's angle to open it.
+- **A new example, a hinged box,** put together as an assembly with joints. Change its lid's angle to open it.
 - **Text along a path, and in a font from a file.** A Text can follow a sketch's line, arc or spline, or go round a closed
   shape: on it, astride it or under it, and on the inside, reading from left to right. Its font can be a file (.ttf, .otf or .ttc; drop one on
   the window), kept in the document, so it looks the same on another computer and in the browser.

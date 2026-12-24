@@ -248,7 +248,14 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   places is several parts of it, never copies made with a move. Name each part: a STEP, a 3MF and a glTF carry the
   names. `colour=custom` with `custom=#d94a4a` for a colour of its own; `grounded=true` on the one that stays still, the first unless said.
   Change the shapes, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a
-  step added there must say its shape. Then run `swarf fit-check FILE` to see whether they clash. There are no joints.
+  step added there must say its shape. Then run `swarf fit-check FILE` to see whether they clash.
+- **Parts that move against each other** are held by joints. In the assembly's nodes block add an `asm.frame` on each of two parts, `pick` a hole's
+  round face, a rim or a flat face of the part (`faces(@lid: …)`, by the part's name in the assembly), `points=out` for a flat
+  face, or for a round face or an edge the way along it (`plus-z`, `minus-x`, …, of the part as it is drawn), then an `asm.joint` with `type` (`rigid`,
+  `revolute`, `slider`, `cylindrical`, `planar`, `ball`), `move` and `against` the two frames, and set the part that moves to
+  `placed-by=joints`. `ways=facing` where two faces meet, `same` where two axes run the same way; left out, it is that. One joint holds a part, even a lid with two hinges on one line. Its values (`angle`, `along`, …) are of the
+  part that moves, in the other's frame; left out, a value is free, and `describe` says what is. Joints run out from the fixed parts as a
+  tree: a loop is an error that names them.
 - **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't
   count). So `@lid` is the finished lid (`op.join target=@base tool=@lid`), and a node added right after a group works
   on its shape. A group with no shape (`inputs`) can't be used as one, and says so.

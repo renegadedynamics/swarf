@@ -297,6 +297,10 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             case JointFrameValue { Part: { } on } when s.ResultOf(on) is PlacedValue { } held && s.Graph.Find(on) is not null:
                 // Marked on its part, where that is (Guides.Mark).
                 return new Shown(on, held.Shown, [], [], $"{label} is a joint's frame, marked in the view; showing {Tree.Label(graph, on)}, the part it is on.") { Placed = PartOf(s, on) };
+            // Its two parts, each in its place, with the joint marked between them (Guides.Mark); the rest of the assembly is ghosted behind.
+            case JointValue { Move.Part: { } moves, Against.Part: { } against } when PartOf(s, moves) is { } one && PartOf(s, against) is { } other:
+                return Together(target.Id, [.. new[] { other, one }.Select(p => new ShownItem(p.Node.Value, p.Node, p.Placed.Shown) { Part = p })],
+                    $"{label} is a joint, marked in the view; showing {one.Name} and {other.Name}, the parts it is between");
             case ListValue or GroupValue or AssemblyValue when Whole(s, target, value, label) is { } whole:
                 return whole;
             case EdgesValue e when Source(s, target) is { } source:
@@ -632,7 +636,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         if (value is AssemblyValue assembly)
         {
             var left = assembly.LeftOut.Count == 0 ? "" : $"; {AssemblyValue.Listed(assembly.LeftOut)} {(assembly.LeftOut.Count == 1 ? "is" : "are")} left out";
-            return Together(target.Id, items, $"{label}: {AssemblyValue.Count(assembly.Parts.Count)}, each in its place{left}. Select a part to see it by itself, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest");
+            return Together(target.Id, items, $"{label}: {AssemblyValue.Count(assembly.Parts.Count)}, each in its place{left}. Shift+click a face or an edge on each of two parts to join them. Select a part to see it by itself, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest");
         }
 
         var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest";

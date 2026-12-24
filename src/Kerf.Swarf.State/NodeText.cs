@@ -152,6 +152,11 @@ public static class NodeText
             return $"{op.DisplayName}: {PartText(graph, registry, node)}";
         }
 
+        if (op.Id == Flow.Joint && !nameBefore)
+        {
+            return $"{op.DisplayName}: {JointText(graph, registry, node)}";
+        }
+
         if (op.Id is Flow.Group or Flow.List)
         {
             // A structure reads as what is in it: its nodes are shown beneath it.
@@ -368,7 +373,8 @@ public static class NodeText
             return AssemblyValue.Count(parts); // off itself, which its row shows: its parts aren't why
         }
 
-        var count = AssemblyValue.Count(parts - off) + (off == 0 ? "" : $", {off} suppressed");
+        var joints = nodes.Count(n => n.Operation == Flow.Joint && !offs.ContainsKey(n.Id));
+        var count = AssemblyValue.Count(parts - off) + (off == 0 ? "" : $", {off} suppressed") + (joints == 0 ? "" : joints == 1 ? ", 1 joint" : $", {joints} joints");
         return AssemblyShapes.Grounded(node, offs.ContainsKey) switch
         {
             { Name: { } name, Why: null } => $"{count} · {name} grounded",
@@ -382,6 +388,18 @@ public static class NodeText
     {
         string Said(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, node.Id, a, registry.Find(Flow.Part)!.Parameter(name)) : "";
         bool Default(string name) => !node.Arguments.TryGetValue(name, out var a) || registry.Find(Flow.Part)!.Parameter(name)!.IsDefault(Plain(a));
+        // What its joints place has an Offset and an Angle that are kept, and mean nothing: never read as where it is.
+        if (AssemblyShapes.ByJoints(node))
+        {
+            return $"{(node.Arguments.ContainsKey("shape") ? Said("shape") : "no shape yet")} · {PlacedBy(graph, registry, node)}";
+        }
+
+        // Worked out from something else, which may say joints: whether its Offset is where it is isn't known here.
+        if (node.Arguments.GetValueOrDefault("placed-by") is not (null or Literal))
+        {
+            return $"{(node.Arguments.ContainsKey("shape") ? Said("shape") : "no shape yet")} · placed as {Said("placed-by")} says";
+        }
+
         var place = new List<string>();
         if (!Default("offset"))
         {
@@ -397,6 +415,31 @@ public static class NodeText
             node.Arguments.ContainsKey("shape") ? Said("shape") : "no shape yet", .. place.Count == 0 ? ["where it was drawn"] : place,
             .. node.Arguments.GetValueOrDefault("grounded") is Literal { Value: BooleanValue { Boolean: true } } ? ["grounded"] : Array.Empty<string>(),
         ]);
+    }
+
+    // The joints on a part placed by joints: "by hinge"; of several, all, as which of them holds it is only told by the whole tree.
+    private static string PlacedBy(Graph graph, Registry registry, Node part)
+    {
+        var block = graph.Find(part.Id)?.Nodes ?? [];
+        var at = block.ToList().FindIndex(n => n.Id == part.Id);
+        var on = AssemblyShapes.Ties(graph, block, Core.Graphs.HandingOn.Offs(graph, registry)).Where(t => t.Off is null && (t.Moves == at || t.Against == at)).Select(t => t.Name).ToList();
+        return on.Count == 0 ? "by joints, and none holds it" : on.Count == 1 ? $"by {on[0]}" : $"by joints: {AssemblyValue.Listed(on)}";
+    }
+
+    // A joint as it reads: "revolute, lid to base · angle 30°", "slider, drawer to case · along free, 0 to 200 mm".
+    private static string JointText(Graph graph, Registry registry, Node node)
+    {
+        var op = registry.Find(Flow.Joint)!;
+        string Said(string name) => Argument(graph, registry, node.Id, node.Arguments[name], op.Parameter(name));
+        string On(string input) => node.Arguments.GetValueOrDefault(input) is NodeReference { Node: var frame } && graph.Find(frame)?.Node is { } at && AssemblyShapes.FramePart(graph, at) is { } part ? part.Name : "nothing yet";
+        if (node.Arguments.GetValueOrDefault("type") is not (null or Literal))
+        {
+            return $"kind as {Said("type")} says, {On("move")} to {On("against")}";
+        }
+
+        var type = node.Arguments.GetValueOrDefault("type") is Literal { Value: ChoiceValue { Choice: var said } } ? said : Joints.Rigid;
+        var figures = BuiltIn.FiguresOf(type).Select(f => $"{f.Name.ToLowerInvariant()} {(node.Arguments.ContainsKey(f.Input) ? Said(f.Input) : "free")}");
+        return string.Join(" · ", new[] { $"{type}, {On("move")} to {On("against")}" }.Concat(figures));
     }
 
     // A vector written in as three numbers, as the value it is, to compare with a default.

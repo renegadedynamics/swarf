@@ -555,6 +555,18 @@ public sealed class FileCompatibilityTests
                 s = s with { Picked = new HashSet<ElementRef> { new(s.Selected!.Value.Value, ElementKind.Face, 0) } };
             }
 
+            if (op.Id == Flow.Joint)
+            {
+                // Between the first faces of two parts of one box, the second moved clear of the first.
+                s = Commands.AddNode(Commands.AddNode(Commands.AddNode(s, registry, "part.box"), registry, Flow.Assembly), registry, Flow.Part);
+                var (fixedPart, box) = (s.Selected!.Value, s.Graph.Nodes[^1].Id);
+                s = Commands.AddNode(Commands.Select(s, box), registry, Flow.Part);
+                var moves = s.Selected!.Value;
+                s = Commands.SetArgument(s, moves, "offset", Literals.Vector(100, 0, 0));
+                s = Commands.Select(Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken), evaluating: false), box);
+                s = s with { Picked = new PickList([new(moves.Value, ElementKind.Face, 0), new(fixedPart.Value, ElementKind.Face, 0)]) };
+            }
+
             s = Commands.AddNode(s, registry, op.Id);
             Assert.True(s.Refusal is null, $"{op.Id}: {s.Refusal}"); // a refused add would keep a file without it
             await Save(folder, held, Path.Combine("operations", op.Id), s.Graph);

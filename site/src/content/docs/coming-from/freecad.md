@@ -93,8 +93,8 @@ dimensions, and **Finish** (or **Esc**) to leave the sketch. The differences:
 
 Swarf is for designing things you'll 3D print, cut or machine. Several things FreeCAD does, it doesn't:
 
-- **Joints.** Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/), each by an offset and a turn,
-  and checked for overlaps (**Check fit**), but there are no joints and no motion. They are planned.
+- **Linkages.** Parts in an assembly [join](/swarf/how-to/join-parts-so-they-move/) much as in FreeCAD's Assembly workbench, but
+  joints that close a loop, such as a four-bar linkage, are refused until Kerf has a solver for them.
 - **TechDraw drawings**, with views and dimensions. Swarf exports outlines for a laser as SVG or DXF, not drawings.
 - **Sheet metal.**
 - **FEM, CAM, architecture and the other workbenches**: Swarf leaves out simulation and CAM on purpose. Export STL or

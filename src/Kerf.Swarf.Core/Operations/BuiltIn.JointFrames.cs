@@ -32,7 +32,7 @@ public static partial class BuiltIn
 
     private static Operation JointFrame() => new()
     {
-        Id = Flow.JointFrame, DisplayName = "Joint frame", Category = AssembliesCategory, Icon = "axis-3d", NameStem = "frame", NotOffered = true,
+        Id = Flow.JointFrame, DisplayName = "Joint frame", Category = AssembliesCategory, Icon = "move-3d", NameStem = "frame",
         Documentation = "Where on a part a joint holds it: a place, the way it points (its Z), and where a turn about that is counted from (its X). " +
                         "It is taken from a face or an edge of the part as that is drawn, so it goes wherever the part is put. " +
                         "It remembers some of the part's corners and round edges, and says when the part seems to have been turned where it is drawn, or when it has gone to another hole or edge. " +

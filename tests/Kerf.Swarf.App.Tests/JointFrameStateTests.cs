@@ -15,7 +15,7 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>A joint's frame in the app (C34): made from what is picked on a part with the ways it needs written in, marked where its part is,
-/// and kept in its assembly; and not offered to a maker until a joint can use it.</summary>
+/// and kept in its assembly.</summary>
 public sealed class JointFrameStateTests
 {
     private static readonly Node Plate = Assembled.Box("plate", 60, 30, 10);
@@ -210,20 +210,18 @@ public sealed class JointFrameStateTests
         Assert.Equal("", await Do(s => Commands.SetArgument(s, hinge.Id, "pick", new Selector(Selects.Faces, Assembled.Ref(lid), SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null))));
     }
 
-    // Everywhere operations are listed for a maker: the palette, the guide's pages and their pictures. (The assistants' list: AssemblyToolTests.)
+    // In the palette with an assembly to go in, and in the guide's pages and pictures.
     [AvaloniaFact]
-    public async Task Nothing_offers_it_until_a_joint_can_use_it()
+    public async Task A_frame_and_a_joint_are_offered_where_there_is_an_assembly_for_them()
     {
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
-        Assert.True(Registry.Default.Find(Flow.JointFrame)!.NotOffered);
-        Assert.DoesNotContain(Flow.JointFrame, Registry.Default.Offered.Select(o => o.Id));
-        Assert.DoesNotContain(view.PaletteCommands(), i => i.Id == Flow.JointFrame);
-        Assert.Contains(view.PaletteCommands(), i => i.Id == Flow.Assembly);
+        string[] both = [Flow.JointFrame, Flow.Joint];
+        Assert.DoesNotContain(view.PaletteCommands(), i => both.Contains(i.Id));
+        var s = await State();
+        view.Store.Dispatch(_ => s);
+        Assert.All(both, id => Assert.Contains(view.PaletteCommands(), i => i.Id == id));
         var guide = Docs.OperationPictures.Listed(Registry.Default).SelectMany(c => c).Select(o => o.Id).ToList();
-        Assert.DoesNotContain(Flow.JointFrame, guide);
-        Assert.Contains(Flow.Assembly, guide);
-        var one = new Registry([Registry.Default[Flow.JointFrame], Registry.Default["part.box"]]);
-        Assert.Equal(["part.box"], (await Docs.OperationPictures.Draw(one)).Keys);
+        Assert.All(both, id => Assert.Contains(id, guide));
     }
 
     // A new place that lists operations goes by what is offered: whatever goes through every operation there is has its reason here.

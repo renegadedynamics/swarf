@@ -7533,7 +7533,7 @@ translation of it.
 **C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Proposed* (23 December 2026,
 `feat/assembly-node`, step 16 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
-- **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`) and numbers and nothing
+- **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`), their joint frames (C34) and joints (C35), and numbers, and nothing
   else; a Part goes nowhere else. The reader, a paste, a move, a group and the assistants' tools keep to one rule
   (`Flow.Misplaced`).
 - **What a new node works on is decided in one place,** `WorksOn` in `Kerf.Swarf.State`, for every operation and every way of adding one. A
@@ -7553,9 +7553,9 @@ translation of it.
   list or group holding one is refused or taken as the assembly itself is. A sweep of the registry holds every operation to it. An
   assembly in an assembly waits for step 19.
 - **The model's end counts it** (C27), as a solid does: an assembly after its shapes is the model, and they aren't written beside it.
-- **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first. A
+- **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first that isn't placed by joints (C35). A
   grounded part that is suppressed leaves nothing grounded, and the row says why; one that is deleted leaves the first part left.
-- **A suppressed part, or a part whose shape is, is left out and named.** One that fails fails the assembly, as a list's item does.
+- **A suppressed part, or a part whose shape is, is left out and named,** but one that a joint needs is an error (C35). One that fails fails the assembly, as a list's item does.
 - **Each part is one item in the view,** by its name, in one colour for each different shape, or its own Custom colour. The files
   carry the same colours.
 - **What is picked on a part is made on its shape,** so on every part of that shape, and the panel says so first. Where no one node
@@ -7577,8 +7577,7 @@ translation of it.
 `feat/joint-frames`, the first half of step 17 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
 - **A Joint frame** (`asm.frame`) is a node in an assembly's block, beside its parts: an origin, a Z it points along, and an X that a turn is
-  counted from. It is always right-handed. **No palette or list offers it until joints can use it** (`Operation.NotOffered`); a file, and an assistant that
-  names it, may have one.
+  counted from. It is always right-handed. A Joint takes two (C35).
 - **It is of the part's shape as that is drawn,** never as it is placed, so moving a part changes no frame on it. Its selectors are the only
   ones that may be of a part (`Parameter.OfPart`), a part beside it in the same assembly, and both of them of the same one
   (`swarf.frame-part`, `swarf.frame-other-part`). C33's rule that a part gives no selection stands for every other input.
@@ -7630,6 +7629,41 @@ translation of it.
 - **The view** marks a frame on its part, where that is: a ball at its place, a long arrow the way it points and a short one along its X.
 - *Known:* C14's own check tells a circle or a round face by a point at its seam, so turning the cutter of a hole warns that the selection has changed, though the frame
   hasn't. It is a false alarm, and an old one.
+
+**C35. A joint puts one part where it is held to another, and the parts run out from the fixed ones as a tree.** *Proposed* (23 December 2026,
+`feat/joints`, the second half of step 17 of [kerf-features.md](kerf-features.md)), but for what is marked *settled* (owner, 23 December 2026).
+
+- **One node, `asm.joint`,** in the assembly's block, with a kind (rigid, revolute, slider, cylindrical, planar, ball), so changing the kind keeps
+  the rest. It takes two Joint frames (C34), one on the part that moves and one on the part it is held to; two joints may share a frame.
+- **Its values are of the part that moves, measured in the other's frame:** Along the way that points, Across along its X and Y, an angle anticlockwise seen from its tip, and a
+  ball's three about its X, Y and Z as they stand still, X first. At 0 the two origins meet and their X's agree.
+- **Ways says how the two Z's lie at 0:** facing, or the same way. It is written down when the joint is made and never worked out from the frames
+  again: facing for two that point out of a face, the same way for two axes, and for one of each, as the parts stand then.
+- **Offset, then the value, then Turn.** Offset is along the other frame, and the values are counted from there. Turn is where the part is at 0.
+- **A value is a number with expressions; one left out is free** (*settled*). The part is then drawn at its "shown at", else 0, else the limit
+  nearest 0. What is free is said on the joint, the assembly (its degrees of freedom) and an export (`swarf.export-free-as-shown`). A solver may start from the same figure.
+- **Limits** are a least and a most for each value; a ball has one, how far it tips. A value past one is an error with both figures (`swarf.joint-past-limit`), never pulled back. An
+  angle isn't wrapped: 370° is past 360°.
+- **A part is placed by its own offset and turn, or by joints** (its Placed by). *Settled:* a new part starts with the first; making a joint gives over the part that moves, and says so;
+  several parts may be fixed; a joint between two fixed ones is refused (`swarf.joint-two-fixed`). Its Offset and Angle are kept and unused, and no row shows them. A grounded part can't be placed by joints
+  (`swarf.grounded-by-joints`); with none said, the first *fixed* part is grounded (C33's "the first").
+- **A tree** (*settled*). The places run out from every fixed part, along each joint from whichever end is reached first, so neither the order of the nodes nor which part is
+  said to move changes where anything is. A loop is refused by the names of its joints and no other (`swarf.joint-loop`), until Kerf has a solver (request 13). A part that nothing reaches is refused by name
+  (`swarf.part-not-held`), and where a joint or a part on the way is suppressed that is the reason given (*settled:* it is an error). Such an assembly shows no part by joints anywhere, least of all where it was drawn.
+- **The assembly works the places out,** as a sketch's solve does (`Joints.Places`, which the C# export writes with it). A part's own result waits for that, so its row, the view and an assistant never have another. Moving
+  one joint draws again only the parts beyond it. A joint that fails fails its assembly, named or not.
+- **What a frame or a joint is warned of, the assembly warns of,** once (C14's warnings that travel, C24).
+- **A mesh can be fixed but not joined,** as a frame can't be picked on one.
+- **Made from two picks** in the assembly shown whole, by Shift+click, and a choice (`Commands.AddJoint`): two frames, the joint and the part's Placed by, in one undo step. The first picked moves, unless it stays still or is held
+  already; that is said. What stays still never moves, nor what is held to it: where the part that moves is held to another fixed part, that one comes too, placed by joints from then on,
+  and it is said. Two parts that joints hold together already are refused a second, by the first one's name. A part its own Angle had turned, that joining turns back, is said, with the choice that keeps it. **Where they are** writes the values, Offset and Turn from where the parts stand (`Joints.AsBuilt`), and refuses what the kind can't hold, by how far out it is, past 0.0001 mm or 0.0001°.
+- **An assistant that leaves Ways out** has it as two picks would (`Commands.WaysAsPicked`), so two axes don't turn a part over.
+- **A copied part with no joint of its own** is placed by its own Offset and Angle, and it is said, so a copy never fails the assembly.
+- **The view** shows a selected joint's two parts and ghosts the rest. It draws the axis with a + the way that is positive, zero, the values and the limits, each labelled
+  (`Guides.Joint`), over the parts; the size said is the parts' own. A handle drags a value; on a free one it drags where it is shown, so it stays free. A value with no handle, or whose ring is seen edge on, is a label.
+- **A drag or an arrow key stops at a limit** and gives it (`Handles.Past`); a figure typed past it is still the error.
+- **In C#,** a part whose Placed by is worked out from something else isn't written (`Unwritten`); everything else is, and refuses as the graph does.
+- *Not said by anything:* two parts passing through each other (Check fit says, and step 18 will); and that "the top face" of a part turned over is its other face, where the two look alike (C34).
 
 ## The viewer
 

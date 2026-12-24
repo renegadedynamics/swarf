@@ -90,6 +90,15 @@ public static class AssemblyExport
             });
         }
 
+        // A free value is only where it is shown: a file has no other way to say the part moves.
+        if (assembly.Freedom > 0)
+        {
+            said.Add(new Notice(AsShown, $"Its joints leave {AssemblyValue.Degrees(assembly.Freedom)}, and the parts are written where they are shown: {assembly.FreeWords()}. The file says nothing of the joints.")
+            {
+                Try = "Give the joint a value to have the part written there.", Note = true,
+            });
+        }
+
         if (format is ShapeFormat.Stl or ShapeFormat.Brep && parts.Count > 1)
         {
             said.Add(new Notice(PartsLost, $"The {parts.Count} parts are written in their places, but {(format == ShapeFormat.Stl ? "an STL is one list of triangles, so they are one thing to a slicer" : "a BREP holds the solids alone")}: their names and which is which are lost.")
@@ -103,6 +112,9 @@ public static class AssemblyExport
             Notes = said, Partial = left.Count > 0, Meshes = meshes, HiddenHeld = left.Count > 0, Assembly = new ExportAssembly(name, parts),
         };
     }
+
+    /// <summary>What is said where a joint is free, so where its part is written is only where it is shown.</summary>
+    public const string AsShown = "swarf.export-free-as-shown";
 
     /// <summary>What is said where a format loses the parts.</summary>
     public const string PartsLost = "swarf.export-parts-lost";

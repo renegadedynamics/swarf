@@ -104,7 +104,10 @@ public sealed partial class MainView
             var fits = sketch ? Core.Sketching.SketchNodes.Allowed(op.Id) : !Core.Sketching.SketchNodes.InSketchOnly(op.Id);
             // An assembly takes parts and numbers, and a part nothing else. With one of its parts selected everything else is offered
             // too, as it goes just before the assembly (Commands.AddNode); not where the palette was opened for the assembly's own block.
-            fits &= op.Id == Core.Operations.Flow.Part ? Commands.AssemblyHere(state) is not null || owner?.Operation == Core.Operations.Flow.Assembly
+            // A joint and its frames go in one too, or on its parts where they are picked.
+            fits &= op.Id is Core.Operations.Flow.Part or Core.Operations.Flow.JointFrame or Core.Operations.Flow.Joint
+                    ? Commands.AssemblyHere(state) is not null || owner?.Operation == Core.Operations.Flow.Assembly ||
+                      op.Id != Core.Operations.Flow.Part && state.Picked.Any(p => PartPicks.PartAt(state, p.Item) is not null)
                 : _into is null || Core.Operations.Flow.Misplaced(op, owner?.Operation) is null;
             if (fits)
             {

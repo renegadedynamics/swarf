@@ -232,7 +232,16 @@ public static class McpTools
           offset. One shape in several places is several parts of it, never copies made with Move. Name each part: the
           name is what a STEP, a 3MF and a glTF carry. The assembly is several parts, not a solid: change the shapes
           before it, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a step
-          added there must say its shape. Run `fit_check` to see whether the parts clash.
+          added there must say its shape.
+        - Parts that move against each other are held by joints: in the assembly's nodes block, add an asm.frame on each of two parts
+          (pick = faces(@lid: ...) or edges(@lid: ...), of the part by its name in the assembly: a hole's round face, a rim, a flat face;
+          points = out for a flat face; for a round face or an edge, the way along
+          it: plus-x, plus-y, plus-z, or minus-x, minus-y, minus-z, of the part as it is drawn), then an
+          asm.joint with type (rigid, revolute, slider, cylindrical, planar, ball), move and against = the two frames, and set the
+          part that moves to placed-by = joints. ways = facing where two faces meet, same where two axes run the same way; left out, it is
+          that. One joint holds a part, even a lid with two hinges on one line. Its
+          values (angle, along …) are of the part that moves, measured in the other's frame; left out, a value is free, and `describe`
+          says what is free. The joints run out from the fixed parts as a tree: a loop is an error naming them. Run `fit_check` to see whether the parts clash.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
           group, @body is that group's own; outside, a name inside a group is reached only through the group
           (@lid.body), and a node to change is addressed the same way (lid.body). A node uses only nodes before it, in its

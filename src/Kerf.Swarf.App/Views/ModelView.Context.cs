@@ -257,7 +257,7 @@ public sealed partial class ModelView
         _ghostProblem.IsVisible = look.Problem is not null;
         if (_shown is { } shown)
         {
-            Session.Ghosts = Ghosts(shown, _tool);
+            Session.Ghosts = Ghosts(shown, _extras);
             ShowBodies(shown);
         }
 
