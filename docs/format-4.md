@@ -939,6 +939,8 @@ the pick, turned with the part). One that was warned of stays as it was before t
 
 - **`doubt`**, in an `expect` with `elements` or a `box`: what was said of the selection after an earlier edit and isn't answered yet. Text, or where a length is in it a list
   of text and lengths, as a Joint frame's `doubt`. Left out where there is none; empty is refused.
+- **`missed`**, `true`, in an `expect` or a case: the part was changed more than once since this was true of it, with nothing worked out between to follow. Such a selection is
+  taken for the same only where the part is plainly as it was. Left out otherwise; `false` is refused.
 
 Before that, every `ElementTests` case kept its result; the jump, a plate made thicker or longer, a pocket's floor under a deeper,
 narrower pocket inside it, and the block as large as the plate are tested beside the sketch (`SketchTakesStateTests`).

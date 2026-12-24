@@ -190,7 +190,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   warns if it takes one of them, naming the one that went and the one it has. So does the exported C#. It also tells a part turned by any angle, mirrored,
   or with its cutters turned from a selection that moved, so many ordinary edits that warned for nothing no longer do. What it remembers goes
   along with each edit that changes nothing of its selection, so a long run of edits is told as well as one; and once it has warned, it
-  says so until you remember the selection, choose again, or put the part back.
+  says so until you remember the selection, choose again, or put the part back. Where several edits were made while a selection couldn't be worked out (a step
+  before it in error, say), it asks you to check it. An axis taken from a hole or an edge says when its part was turned over under it, so
+  that it now runs the other way along the part.
 - **A half turn or a mirror that puts an outline back exactly** says nothing of a curve given no start, as the curve is where it was.
 
 ## 0.12.0 (not yet released)

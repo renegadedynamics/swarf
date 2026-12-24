@@ -155,7 +155,8 @@ public static class McpTools
         new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
         it remembered 4). Nothing else accepts a changed selection: until then it goes on warning, whatever is changed next
         ("Said after an earlier change, and not answered yet"), unless the part is put back as it was. An edit that changes nothing of a selection
-        needs no remember: the selector goes along with it. A point.along or a curve.of-edges on picked
+        needs no remember: the selector goes along with it. Several edits made while a step above was in error, or while the rule found nothing, can't be
+        followed: it then warns that it couldn't be, unless the part is plainly as it was. A point.along or a curve.of-edges on picked
         edges remembers in the same way where it starts and which way it runs, and a point.meeting which place it took and
         of how many: an edit above that flips the edge, or adds a meeting before it, warns with the same code, though a part
         moved, resized or turned a quarter doesn't; accept it with `remember`, or mend it with reverse, which or number,
