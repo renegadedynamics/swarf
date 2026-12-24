@@ -67,8 +67,8 @@ can't slide into another shape when you change a size later
 [What Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/) has the whole list, with why and when for each.
 
 - **Dropping shapes and dragging them** as Tinkercad starts a part. Swarf starts from the palette and from sketches.
-- **Joints**, and **2D drawings** for a workshop. Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/)
-  and checked for fit, but nothing moves. Joints are planned.
+- **2D drawings** for a workshop. (Parts do go [together in an assembly](/swarf/how-to/put-parts-together/), and
+  [joints](/swarf/how-to/join-parts-so-they-move/) let them move.)
 - **Sculpting, rendering and simulation**: Swarf leaves these out on purpose.
 - **Tinkercad's other worlds** (circuits, bricks, classroom sharing) and **Shapr3D's Apple Pencil drawing**. Swarf runs
   on Windows, macOS and Linux, and in a browser (by invitation while it's in beta); it isn't made for a tablet.

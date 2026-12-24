@@ -42,7 +42,7 @@ between components. Swarf has bodies and no components:
   and an eye to hide it in the view. Exported as 3MF, each body is its own object, named after its node.
 - What a component does for organising, a **group** does in Swarf: nodes put together under a name, such as `base` and
   `lid`, each holding the steps of one part ([names and groups](/swarf/concepts/names-and-groups/)). A group has no
-  origin of its own, and there are no joints between groups.
+  origin of its own. Joints are between the [parts of an assembly](/swarf/how-to/join-parts-so-they-move/), not between groups.
 
 Fusion's **Join**, **Cut**, **Intersect** and **New Body** on an Extrude are Swarf's **Result** on an Extrude, a
 Revolve, a Loft, a Sweep, a Thicken and the patterns: **New solid**, **Join**, **Cut** or **Intersect**, with the
@@ -92,8 +92,8 @@ it matched. A few to know:
 
 Swarf is for designing things you'll 3D print, cut or machine. Several things Fusion does, it doesn't:
 
-- **Joints.** Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/), each by an offset and a turn,
-  and checked for overlaps (**Check fit**), but no component moves against another. Joints are planned.
+- **Linkages and motion studies.** Parts in an assembly [join](/swarf/how-to/join-parts-so-they-move/) much as Fusion's components do
+  (rigid, revolute, slider, cylindrical, planar, ball), but joints that close a loop are refused until Kerf has a solver for them.
 - **2D drawings** with views and dimensions for a workshop. Swarf exports outlines for a laser as SVG or DXF, but not
   drawings.
 - **Sheet metal:** no flanges, bends or flat patterns.

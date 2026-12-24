@@ -53,7 +53,7 @@ The field has settled on joints with set freedoms, which is what's agreed.
 
 ## Step 17, its first half as built: joint frames
 
-*Built 23 December 2026, for 0.13.0 (C34, proposed). No maker is offered one until the joints are merged. Where this plan said otherwise:*
+*Built 23 December 2026, for 0.13.0 (C34, proposed). Where this plan said otherwise:*
 
 - **A frame is a node of its own,** beside the parts, so two joints can share one and it can be named, looked at and mended by itself.
 - **A corner is an edge's end.** Picking a vertex isn't kept: no selector is of one.
@@ -62,8 +62,16 @@ The field has settled on joints with set freedoms, which is what's agreed.
   to the other side read as a part turned round, and a frame that went to another hole when its own was deleted said nothing.
 - **What it remembers follows the part edit by edit,** and a warning is written down and stands until it is answered. It is weaker over several edits made before
   one is worked out (C34 has the list).
-- **Only its place and its ways are checked yet.** Nothing in an assembly is held by a frame, so its warnings are its own and the
-  assembly doesn't repeat them. When joints come, they must.
+
+## Step 17, its second half as built: joints
+
+*Built 23 December 2026, for 0.13.0 (C35, proposed but for what the owner settled). Where this plan said otherwise:*
+
+- **A part says what places it:** its own offset and turn, or joints. A new part starts with the first, and several parts may be fixed, not only the grounded one.
+- **Flip is Ways,** facing or the same way, written down when the joint is made. A joint worked out from what its frames were taken from could turn a part over when a pick changed.
+- **Two picks are Shift+clicks on the assembly shown whole,** as a plain click there selects a part.
+- **Clashes aren't looked for** as a joint moves. That is step 18, and the guide says so.
+- **Not built:** dragging a part itself, exploding along joints, loops.
 
 ## What Kerf has
 

@@ -67,5 +67,5 @@ inputs.
   Offset. An
   assembly can't go inside another yet, nor a sketch or a surface be a part.
 
-There are no joints yet: a part stays where its Offset and Angle put it, and doesn't follow another part unless they
-share a number. See [what Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/#joints-and-motion).
+A part stays where its Offset and Angle put it. To have it follow another part, or turn or slide against it,
+[join them](/swarf/how-to/join-parts-so-they-move/).
