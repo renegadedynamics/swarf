@@ -1259,6 +1259,8 @@ public sealed class FileCompatibilityTests
                 ("kind", Choice(kind)), ("length", Mm(1)), figure, ("face", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")));
             yield return ("chamfer-two-lengths", Graph.Of(box, Chamfer("two-lengths", ("second", Mm(3)))));
             yield return ("chamfer-length-and-angle", Graph.Of(box, Chamfer("angle", ("angle", new Literal(new NumberValue(30, Dimension.Angle))))));
+            // By a ball's radius (Kerf 0.13.0): its other inputs are for the other kinds.
+            yield return ("chamfer-by-a-ball", Graph.Of(box, N("op.chamfer", ("edges", Sel.Edges(Ref(box), ".GroupBy(Axis.Z).Last()")), ("kind", Choice("ball")), ("radius", Mm(1.5)))));
             // The whole smooth run on from one edge picked: the rim of a plate with its uprights rounded.
             var eased = N("op.fillet", ("edges", Sel.Edges(Ref(box), ".ParallelTo(Axis.Z)")), ("radius", Mm(3)));
             yield return ("chamfer-a-smooth-run", Graph.Of(box, eased, N("op.chamfer", ("edges", Sel.Edges(Ref(eased), ".Near(0, -10, 10).Chain()")), ("length", Mm(1)))));

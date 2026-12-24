@@ -183,6 +183,12 @@ public static class Explain
         new(["op.fillet", "op.chamfer"], ["fillet.not-rounded"], c =>
             ($"The {c.Noun} can't {(c.Operation == "op.fillet" ? "round" : "bevel")} {Of(c.Where, c.Count("edges"), "edge")}{Unnamed(c.Where)}: {(c.Where.Count == 1 ? "it has" : "an edge picked has")} a face on one side only (the border of a sheet or an open shell), so there is nothing to {(c.Operation == "op.fillet" ? "round" : "bevel")} between two faces. Kerf refused it, where it once left such an edge sharp without a word.",
              $"Leave that edge out of the {c.Noun}; to {(c.Operation == "op.fillet" ? "round" : "bevel")} it, make the shape a solid first (Thicken or Extrude it).")),
+        // By a ball, Kerf cuts a run of edges whose sides are flat or straight-sided, and refuses some others with no cause, at any size
+        // (a plate with a spline among its sides, taken all round; each edge alone is cut).
+        new(["op.chamfer"], ["modeling.chamfer-failed", "fillet.*"], c => !ByBall(c) ? null :
+            ($"The chamfer couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} by a ball of radius {c.Mm("radius")}{Unnamed(c.Where)}.",
+             "Where the faces meet square, choose Equal lengths with the same figure for its Length: it is the same bevel, and can be cut where this can't. Otherwise " +
+             "try a smaller ball, or one edge to a node: Kerf can't yet take a ball round some runs that mix curves of different kinds.")),
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
             ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : Figures(c) ?? $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
@@ -1188,15 +1194,24 @@ public static class Explain
     }
 
     // A fillet or chamfer Kerf finds too large, by Kerf's figure where it carries one.
-    private static (string Message, string? Try) TooLarge(Case c) =>
-        c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
-        ? ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.MmBeside("radius", most)}" : $"A chamfer of {c.MmBeside("length", most)}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
-           $"{Room(most, c.Operation == "op.fillet" ? "radius" : "length", "a {0} under {1} fits")}.",
+    private static (string Message, string? Try) TooLarge(Case c)
+    {
+        // What was asked, and the input that says it: a chamfer by a ball is given its radius, and Kerf's limit is of that.
+        var ball = ByBall(c);
+        var size = c.Operation == "op.fillet" || ball ? "radius" : "length";
+        var asked = c.Operation == "op.fillet" ? "A fillet of radius " : ball ? "A chamfer by a ball of radius " : "A chamfer of ";
+        return c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
+        ? ($"{asked}{c.MmBeside(size, most)} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
+           $"{Room(most, size, "a {0} under {1} fits")}.",
            Fits(most) is { } fits
-               ? $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} {fits} or less."
-               : $"Round other edges, or change the faces beside these so they have room: no {(c.Operation == "op.fillet" ? "radius" : "length")} Swarf can name fits.")
-        : ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
-           $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges.");
+               ? $"Make the {size} {fits} or less."
+               : $"Round other edges, or change the faces beside these so they have room: no {size} Swarf can name fits.")
+        : ($"{asked}{c.Mm(size)} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+           $"Make the {size} smaller: no more than the width of the narrowest face beside the edges.");
+    }
+
+    // Whether a chamfer is by a ball's radius.
+    private static bool ByBall(Case c) => c.Operation == "op.chamfer" && TryInput(c, "kind") is ChoiceValue { Choice: Operations.BuiltIn.ByBall };
 
     // A chamfer's figures as asked, "lengths of 2 and 25 mm" or "a length of 2 mm at 30°"; null for a chamfer of equal
     // lengths (or a fillet), which one figure says.

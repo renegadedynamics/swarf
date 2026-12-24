@@ -76,6 +76,52 @@ public sealed class ChamferAndScaleTests
         Assert.Equal(10 - down, cut.Faces().GroupBy(Axis3D.YAxis).First().First().Bounds().Value.Maximum.Z, 6);
     }
 
+    // ----- Chamfer by a ball
+
+    [Theory]
+    [InlineData(30, 1)]
+    [InlineData(60, 1)]
+    [InlineData(90, 1)]
+    [InlineData(120, 1)]
+    [InlineData(150, 2)]
+    public async Task A_chamfer_by_a_ball_is_cut_where_a_ball_of_that_radius_touches_both_faces(double degrees, double radius)
+    {
+        // A wedge 10 high whose sides, 20 long, meet at the angle: the ball touches each radius ÷ tan(half the angle) from the
+        // edge, so the triangle taken off has two such sides at that angle, 10 long. As far as a fillet of the radius would go.
+        var a = degrees * Math.PI / 180;
+        var wedge = Kerf.Modeling.Operations.Extrude(Kerf.Modeling.Operations.FillOutline(new Curve().Add([new Polyline(new Point3D(0, 0, 0), new Point3D(20, 0, 0), new Point3D(20 * Math.Cos(a), 20 * Math.Sin(a), 0), new Point3D(0, 0, 0))]).Value).Value, 10).Value;
+        var edge = wedge.Edges().Where(e => Math.Abs(e.Center().X) + Math.Abs(e.Center().Y) < 1e-6).ToList();
+        var leg = radius / Math.Tan(a / 2);
+        Assert.Equal(leg * leg * Math.Sin(a) / 2 * 10, wedge.Volume - Losses.BallChamfer(wedge, edge, radius).Volume, 1e-6);
+
+        // Where faces meet square, it is the chamfer of that length; the node and its exported code are the same solid.
+        var box = Box(20, 20, 20);
+        var graph = Graph.Of(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), Top)), ("kind", Choice(BuiltIn.ByBall)), ("radius", Mm(radius))));
+        var ball = PartOf((await new Evaluator().Evaluate(graph, Token))[graph.Nodes[^1].Id]);
+        Assert.Equal(PartOf(await Last(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), Top)), ("length", Mm(radius))))).Volume, ball.Volume, 1e-6);
+        Assert.Equal(ball.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(Export.CSharpExport.Export(graph))).Volume, 1e-9);
+    }
+
+    [Fact]
+    public async Task A_chamfer_by_a_ball_that_cant_be_made_says_so_by_its_radius_and_what_to_choose_instead()
+    {
+        // Too large for the box; and a radius with the other kinds is an input that isn't used, never quietly taken.
+        var box = Box(20, 20, 20);
+        var large = ErrorOf(await Last(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), Top)), ("kind", Choice(BuiltIn.ByBall)), ("radius", Mm(15)))));
+        TestContext.Current.TestOutputHelper?.WriteLine($"{large.Code}: {large.Message} | {large.Try} | {large.Detail}");
+        Assert.Contains("ball of radius 15 mm", large.Message, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(large.Try));
+        Assert.False(string.IsNullOrWhiteSpace(large.Detail));
+        foreach (var radius in new[] { 0.0, -1 })
+        {
+            Assert.IsType<ErrorValue>(await Last(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), Top)), ("kind", Choice(BuiltIn.ByBall)), ("radius", Mm(radius)))));
+        }
+
+        var kinds = Registry.Default.Find("op.chamfer")!;
+        Assert.Equal([BuiltIn.ByBall], kinds.Parameter("radius")!.OnlyWhen!.Options);
+        Assert.DoesNotContain(BuiltIn.ByBall, kinds.Parameter("length")!.OnlyWhen!.Options);
+    }
+
     [Fact]
     public async Task An_angle_where_the_faces_dont_meet_square_is_the_angle_asked()
     {

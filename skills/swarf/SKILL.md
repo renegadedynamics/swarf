@@ -378,7 +378,7 @@ radius left = 8 mm                            # or a value written here
   any item of a list, wasn't made from; an intersection that leaves nothing is an error, and so is one with an empty
   list); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size; a chamfer's
   `kind` is `Equal lengths` unless `Two lengths`, with `second`, or `Length and angle`, with `angle`, the bevel's angle
-  to the first face; those two take `face`, the one face the `length` lies on, a selector, every edge being one of its
+  to the first face, or `By a ball's radius`, with `radius` in place of `length`: cut where a ball of that radius touches both faces, as far as a fillet of it reaches; the first two of those take `face`, the one face the `length` lies on, a selector, every edge being one of its
   edges; to swap the sides, swap the lengths);
   `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way, `extent=Up to a face` with
   `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the

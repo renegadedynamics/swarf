@@ -21,6 +21,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
 - **The whole smooth run.** Pick one edge and press **T**, or **Smooth run**, to take every edge that carries on smoothly from it: a slot's rim, a rounded outline.
   The rule follows the run after each edit. It says where the run stops at a fork, or at a corner too slight to notice.
+- **Chamfer by a ball's radius**, a new Kind: the bevel is cut where a ball of that radius touches both faces, so it reaches as far as a fillet would at any angle.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a

@@ -10816,6 +10816,12 @@ words that no longer call it likely wrong. **The same measure finds one Kerf say
 before it was shelled (a box rounded all over, its top left open). Kerf 0.12.1 and 0.13.0 leave the opening's face there, whole, with a face of the inside lying on
 it: valid, the right volume, and closed over. It was built until now; it is refused, saying to round those edges after the shell. The exported C# refuses by the same code.
 
+*Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 23): **a Chamfer By a ball's radius**, a fourth Kind. The flat is cut where
+a ball of the **Ball radius** rolled along the edge touches both faces, so it reaches as far as a Fillet of that radius would, whatever the angle: r ÷ tan(half the
+angle between the faces) along each. Where they meet square it is Equal lengths of the same figure. Its one input is its own, hidden for the other kinds, and Length is hidden
+for it. Kerf refuses some runs that mix a spline with other edges, at any size and with no cause, where Equal lengths cuts them; the error says to choose
+that where the faces meet square, and Swarf doesn't swap one for the other by itself.
+
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
 
