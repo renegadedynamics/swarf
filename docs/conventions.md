@@ -10856,7 +10856,7 @@ words that no longer call it likely wrong. **The same measure finds one Kerf say
 before it was shelled (a box rounded all over, its top left open). Kerf 0.12.1 and 0.13.0 leave the opening's face there, whole, with a face of the inside lying on
 it: valid, the right volume, and closed over. It was built until now; it is refused, saying to round those edges after the shell. The exported C# refuses by the same code.
 
-*Proposed* (24 December 2026, with Kerf 0.13.0): **sharp corners inside a solid are proved or refused** (`Shells`, C9; `swarf.shell-too-thin`). With Corners Sharp and the walls Inside, Kerf
+*Settled* (owner, 24 December 2026, the limits below included; a check for Kerf #180, to go once that is mended, C37): **sharp corners inside a solid are proved or refused** (`Shells`, C9; `swarf.shell-too-thin`). With Corners Sharp and the walls Inside, Kerf
 can run a wall on past two that should have cut it off, near a corner where slanted faces meet (Kerf #180): valid, no warning, and 0.985 mm of a wall of 2.6. A
 solid of flat faces whose every edge stands out is made as Rounded instead, which there is the same solid, and which Kerf makes right. For any other, each corner of
 the inside, and three more places along each edge, is measured to the solid's faces kept shut: under 99% of the wall is refused, and what Kerf can't prove, or is
