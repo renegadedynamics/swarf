@@ -15,7 +15,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// result's combining is written), and the sweep's own models (<see cref="KeptResults"/>); and shown by running programs
 /// with a warning forced on every Kerf result their own steps take, each of which the program must say.
 /// </summary>
-[Kerf.Swarf.Tests.RunsLong(100, "Every kept file exported with each choice of each node, 825 programs, compiled and read by type: 1 min 40 s on a loaded machine (28 November 2026).")]
+[Kerf.Swarf.Tests.RunsLong(232, "Every kept file exported with each choice of each node, 1,898 programs, compiled and read by type, a quarter of them in each part: 3 min 52 s for the first, which exports them all, on a loaded machine (24 December 2026).")]
 public sealed class ExportedWarningsTests(ITestOutputHelper output)
 {
     // The programs: every kept file as it is and with each choice of each of its nodes in turn, and the sweep's models,
@@ -121,33 +121,55 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
     // The same, wherever in a program the site is (a step of the model's, or of a function's method): by why and the call.
     private static readonly Dictionary<string, string> AllowedAnywhere = new(StringComparer.Ordinal);
 
-    [Fact]
-    public async Task Every_Kerf_result_an_exported_program_takes_keeps_its_warnings()
+    // In parts, each well inside the ten minutes a test may take: all at once it came to 9 min 33 s on a busy machine
+    // (24 December 2026, 1,898 programs).
+    private const int Parts = 4;
+
+    // What each part found, for the allowances: only all of them together can say that one is no longer needed.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, List<(string Site, string Anywhere, string Label)>> FoundBy = new();
+
+    public static TheoryData<int> EveryPart => [.. Enumerable.Range(0, Parts)];
+
+    [Theory]
+    [MemberData(nameof(EveryPart))]
+    public async Task Every_Kerf_result_an_exported_program_takes_keeps_its_warnings(int part)
     {
-        var programs = await Programs();
-        // Compiled and read a hundred at a time, each batch let go before the next: all at once, 850 programs and what the
+        var all = await Programs();
+        Assert.True(all.Count > 300, $"Only {all.Count} programs were made.");
+        // Every fourth, so each part has some of each file's.
+        var programs = all.Where((_, i) => i % Parts == part).ToList();
+        // Compiled and read sixty at a time, each batch let go before the next: all at once, 850 programs and what the
         // compiler works out of them took more than 6 GB. No program reads another, so the batches find what one reading would.
-        var found = new List<(string Site, string Anywhere, string Label)>();
-        var uncompiled = new List<string>();
-        foreach (var batch in programs.Chunk(100))
-        {
-            Read(batch, found, uncompiled);
-        }
+        // Two batches side by side, for its time and no more, for its memory: what is read by is each thread's
+        // own (KeptResults), and what each found is put together in the programs' order, so the words said are the same every run.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var batches = programs.Chunk(60).Select(batch => (Programs: batch, Found: new List<(string Site, string Anywhere, string Label)>(), Uncompiled: new List<string>())).ToList();
+        Parallel.ForEach(batches, new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = TestContext.Current.CancellationToken },
+            batch => Read(batch.Programs, batch.Found, batch.Uncompiled));
+        var found = batches.SelectMany(b => b.Found).ToList();
+        var uncompiled = batches.SelectMany(b => b.Uncompiled).ToList();
 
         // A helper Swarf writes into every program that uses it is said once, with the programs it is in; a step of the model's
         // own, with the first program it is in.
-        var gone = Allowed.Keys.Where(k => found.All(s => s.Site != k)).Concat(AllowedAnywhere.Keys.Where(k => found.All(s => s.Anywhere != k))).ToList();
         var said = found.Where(s => !Allowed.ContainsKey(s.Site) && !AllowedAnywhere.ContainsKey(s.Anywhere)).GroupBy(s => s.Site).Select(g =>
         {
             var labels = g.Select(s => s.Label).Distinct().ToList();
             return $"{g.Key}\n    in {labels[0]}{(labels.Count > 1 ? $" and {labels.Count - 1} more" : "")}";
         }).Order(StringComparer.Ordinal).ToList();
-        output.WriteLine($"{programs.Count} programs read.");
-        Assert.True(programs.Count > 300, $"Only {programs.Count} programs were read.");
+        output.WriteLine($"{programs.Count} of {all.Count} programs read in {clock.Elapsed.TotalSeconds:0} s.");
         // A program that doesn't compile can't be read, and is a fault of its own.
         Assert.True(uncompiled.Count == 0, $"{uncompiled.Count} exported programs don't compile:\n{string.Join("\n", uncompiled)}");
         Assert.True(said.Count == 0, $"{said.Count} Kerf results an exported program takes without keeping their warnings:\n{string.Join("\n", said)}");
-        Assert.True(gone.Count == 0, $"Allowances no longer needed: take them off:\n{string.Join("\n", gone)}");
+
+        // The part that ends last asks whether each allowance is still needed. (A part run by itself can't tell.)
+        FoundBy[part] = found;
+        if (FoundBy.Count == Parts)
+        {
+            var every = FoundBy.Values.SelectMany(f => f).ToList();
+            var gone = Allowed.Keys.Where(k => every.All(s => s.Site != k)).Concat(AllowedAnywhere.Keys.Where(k => every.All(s => s.Anywhere != k))).ToList();
+            output.WriteLine($"{Allowed.Count + AllowedAnywhere.Count} allowances asked after.");
+            Assert.True(gone.Count == 0, $"Allowances no longer needed: take them off:\n{string.Join("\n", gone)}");
+        }
     }
 
     // A batch of programs compiled and read, nothing of the compiler's kept: a site by its words.
