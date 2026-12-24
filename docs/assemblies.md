@@ -71,7 +71,7 @@ The field has settled on joints with set freedoms, which is what's agreed.
 - **Flip is Ways,** facing or the same way, written down when the joint is made. A joint worked out from what its frames were taken from could turn a part over when a pick changed.
 - **Two picks are Shift+clicks on the assembly shown whole,** as a plain click there selects a part.
 - **Clashes aren't looked for** as a joint moves. That is step 18, and the guide says so.
-- **Not built:** dragging a part itself, exploding along joints, loops.
+- **Not built:** dragging a part itself, loops. Exploding along the joints, planned with step 18, came the same day (C35).
 
 ## What Kerf has
 

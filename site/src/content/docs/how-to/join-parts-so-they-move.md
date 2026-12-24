@@ -51,6 +51,15 @@ Angles are anticlockwise, seen from the tip of the arrow on the part it is held 
 - The part that moves has its **Placed by** set to **Joints**. Its own Offset and Angle are kept but not used, and its row says which joint
   puts it there. Set Placed by back to **Offset and turn** to place it by hand again, once the joint is deleted.
 
+## See how it goes together
+
+Select the assembly and slide **Explode**, under the view. Each part comes out along the joint that holds it, a lid along its hinge
+and a drawer along its slide, and takes with it whatever is joined to it. Parts on one line keep their order.
+
+- Only the view moves. The model, its files and its measurements stay as they are, and the line under the view says it is exploded.
+- A part you placed by hand, with no joint, goes straight away from the grounded one.
+- Select a joint and its parts are drawn together again, so that its marks and its handle are where the parts are.
+
 ## If it goes wrong
 
 - **"… make a loop":** joints run out from the parts that are fixed, each placing one more part, so two ways to the same part can't both hold it.

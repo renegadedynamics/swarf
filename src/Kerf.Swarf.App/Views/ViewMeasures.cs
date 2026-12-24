@@ -271,8 +271,12 @@ public sealed class ViewMeasures
         // A pin of a size is on the node, measured again on its result: so only a node shown as its own result can be
         // pinned (not shapes shown together, or a failed node's input shown in its place).
         var own = !shown.IsWhole && ReferenceEquals(Shown.ShapeOf(s.ResultOf(shown.Node)), shown.Shape);
-        return new(Measurement.Working($"Size of {label}"), new ToMeasure(shown.Node, [], shown.Shape, label, shown.Note ?? (State.Words?)note, own));
+        return new(Measurement.Working($"Size of {label}"), new ToMeasure(shown.Node, [], shown.Shape, label, Together(shown.Note, exploded), own));
     }
+
+    // Several shapes' size is of them together, as modelled, which an exploded view doesn't show: said beside what the view says of them.
+    private static State.Words? Together(State.Words? said, bool exploded) =>
+        !exploded ? said : new State.Words($"{(said is null ? "" : said.Template.TrimEnd('.') + ". ")}Exploded: measured as modelled, not as drawn.");
 
     /// <summary>Why a node's shape can't be measured now, or null if it can.</summary>
     private static string? Problem(AppState s, NodeId node, string of) => s.Graph.Find(node) is null

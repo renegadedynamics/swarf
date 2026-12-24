@@ -146,3 +146,4 @@ GL view itself is tried on the desktop).
   undone; it's dropped when the selection leaves that list or group, so the shapes come back together, and kept
   while focusing on one of them. The toolbar near the picks sits where they're drawn; focusing fits where the shape is
   drawn. Exports use the shapes themselves, unmoved, and the status line says so while exploded.
+- **An assembly** (23 December 2026) explodes along its joints instead, by the same slider: C35 in conventions.md has the rule.
