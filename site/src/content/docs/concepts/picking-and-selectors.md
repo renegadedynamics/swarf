@@ -253,26 +253,31 @@ its node shows a warning saying what changed, such as "This selector now selects
 line instead of line, unlike when it was made", or "…the circle through (9, 0, 2.5) mm in place of the one through
 (-3, 0, 2.5) mm…" (each named by a point on it).
 
+It also remembers which others there were like those, that you didn't pick. Chamfer the last hole of a row, then suppress that
+hole: "the last hole" is now the one before it. That one was there already and wasn't chosen, so the warning names it and the hole
+that went.
+
 It looks at where things were in every way that could explain the change: in millimetres as they are (a hole that
 stays put while the plate grows round it); as a share of the solid's size (the top edges of a box made longer); with
-one end, or the middle, of the solid kept (holes measured from the plate's end); and with the solid turned a quarter as
-a whole (a part laid flat to print). So a pick that slips to an identical hole beside it warns, even one added later,
-while a box made taller, wider or moved, or a part turned a quarter, doesn't.
+one end, or the middle, of the solid kept (holes measured from the plate's end); and with the solid moved, turned by any
+angle or mirrored as a whole, which it tells from the solid's corners and round edges. So a pick that slips to an identical hole
+beside it warns, even one added later, while a box made taller, wider or moved, or a part turned or mirrored, doesn't. If the
+solid was turned and the pick slipped too, the warning says both.
 
-**Where the change could mean more than one thing, it says so.** Grow a plate with a row of holes measured from its
-left end by exactly two holes' spacing, and each hole now stands where the hole two along was: measured from the left
-end it is one hole, from the middle another. Swarf can't tell which you meant, so it warns: "This may not be what was
+**Where the change could mean more than one thing, it says so.** Take a row of five holes centred on a plate, and make
+the plate longer with a hole more at each end. Counted from the left end, the second hole is one hole; measured from the
+middle, it is another. Swarf can't tell which you meant, so it warns: "This may not be what was
 chosen: the part changed in a way that fits more than one of its edges, so which was meant can't be told", and marks
-each hole it could be. The same happens to a part that is the same every way round, turned. Check the selection, and
-remember it if it's right; a selector of the whole row, which only one reading explains, doesn't warn.
+each hole it could be. The same happens where a ring of holes is turned on its plate by about half the way to the next hole,
+and may happen to a part the same on both sides, mirrored. Check the selection, and remember it if it's right.
 
 Where a selection has changed, the view marks it, when the node is selected: what it selects now, drawn solid in the
 warning's colour, and where each edge it no longer selects was when it was made, drawn dashed and fainter at that
 point, and where the change can't be told, each edge it could be, with a legend saying which is which.
 
-Two cases to know: a part turned by some other angle than a quarter warns, since every edge has moved; and a selector
-of more than 256 edges or faces remembers only the box round them all, which warns at more changes than one that
-remembers each. Check it, and remember it if it's right.
+One case to know: a selector of more than 256 edges or faces remembers only the box round them all. That warns at more
+changes than one that remembers each, and can't see one of them swapped for another inside the box. Check it, and remember it
+if it's right.
 
 When you see the warning, look at what the selector selects now. If it's right, click **Remember this selection** in
 the inspector, beside the selector, and it will warn again only if the selection changes again. If it's wrong, change

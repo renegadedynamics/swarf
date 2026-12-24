@@ -911,7 +911,29 @@ face had the remembered extent; the frame of the box's fractions, stretched only
   mm". A block as large as the plate joined on top stays quiet: its top has the plate's extent, and the solid is the
   plate made thicker in all but its history.
 
-Every `ElementTests` case kept its result; the jump, a plate made thicker or longer, a pocket's floor under a deeper,
+*As changed on 23 December 2026 (draft 41; conventions.md, C14, proposed).* A chamfer of "the last hole" went to the hole before
+it once that hole's cut was suppressed, and nothing was said: the frames gave the remembered hole back as "the nearest like it", and nothing
+remembered said that one was there already and wasn't chosen. So:
+
+- **`others`** in each `expect` (and case) with `elements`: for each selected element that others are like, by its number from 0,
+  `like`, those that weren't selected, `at`, each four numbers, its place and its `measure`; `[]` for none, never left out. At most 256,
+  the nearest; `more-others` counts the rest, where there are any.
+- **`shapes`**, at the document's top level: each shape selectors remember, once, its `centre`, `size` and `mean` as before and its
+  `marks` (at most 40): a `corner`, a `ring`, an `arc`, a `ball`, a `tip` or a `bulge`, with `outline`, whether it is of the part's outline, `at`, and what one of
+  its kind has of `size`, `look` and `made`. An `expect`'s `shape` is its number there, from 1. One no selector is of is refused, as is a number
+  that isn't there. What a node's own rule took (`places`) keeps its shape inline.
+- **`middle`** in an element, where the place it is known by isn't `at`: a round edge's centre, a round face's middle on its axis.
+- The marks say how the part was turned, moved or mirrored, by any angle, and the frames are asked of the part put back. The known and
+  deliberate warnings above are gone for a row from one end, a symmetric part turned a quarter and a box's top face, all of which can now
+  be told; a centred pattern that gains holes still warns whichever is picked.
+
+```json
+"shape": 1,
+"elements": [{"type": "circle", "at": [26, 0, 5], "size": [8, 8, 0], "measure": 25.1327, "facing": [[0, 0, 1], [1, 0, 0]], "middle": [30, 0, 5]}],
+"others": [{"like": 0, "at": [[-30, 0, 5, 25.1327], [0, 0, 5, 25.1327]]}]
+```
+
+Before that, every `ElementTests` case kept its result; the jump, a plate made thicker or longer, a pocket's floor under a deeper,
 narrower pocket inside it, and the block as large as the plate are tested beside the sketch (`SketchTakesStateTests`).
 
 **A selector is never stored without `expect`.** It holds what it selected when made, or the word that it holds none:

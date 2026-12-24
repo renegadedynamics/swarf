@@ -149,9 +149,9 @@ public static class McpTools
         until remembered): if a change
         above makes it select something different, its node warns (swarf.selection-changed, saying what is selected in
         place of what; a box made longer, holes kept where they are or dimensioned from an end, a radius or a pocket
-        changed, a part moved or turned a quarter, don't); where the change fits more than one reading, as a row of
-        holes from one end grown by a pitch or a symmetric part turned, it warns that this may not be what was chosen,
-        never guessing; look (`picture`, `describe`), and if the
+        changed, a part moved, turned or mirrored, don't; the last hole's cut suppressed, so that the rule finds the hole
+        before it, does); where the change fits more than one reading, as a centred row that gains a hole at each end or
+        a ring of holes turned halfway to the next, it warns that this may not be what was chosen, never guessing; look (`picture`, `describe`), and if the
         new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
         it remembered 4). Nothing else replaces what a selector remembers. A point.along or a curve.of-edges on picked
         edges remembers in the same way where it starts and which way it runs, and a point.meeting which place it took and

@@ -3164,7 +3164,7 @@ written inline in an argument.
     one of its edges, so which was meant can't be told"), marking each element it could be (`PlaceSource.Candidate`).
     Ambiguity is loud: a row of holes dimensioned from one end on a plate grown by two pitches warns for every hole
     picked alone, the true one too, since geometry can't tell which was meant; so does a part the same each way round,
-    turned. Beyond 256, it warns when the box round the selection isn't what it was in any of the frames (to a
+    turned. (Both are told since 23 December 2026: *Changed*, below.) Beyond 256, it warns when the box round the selection isn't what it was in any of the frames (to a
     hundredth of the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a
     look-alike added later, or one beside another at a shaft's shoulder, warns; holes kept in place, top edges at any
     length, a boss's or a fillet's radius changed, a pocket made larger, a part with one way round moved or turned a
@@ -3172,12 +3172,36 @@ written inline in an argument.
     about its own axis**, a drill's say, though its hole is the same: a known false alarm, as the point remembered on a rim or
     a round wall goes round with its seam. A rule that kept quiet where the box and the corners' mean agreed with such a turn was tried and
     taken out (23 December 2026): a row's pitch changed, and a part turned half round, can agree with one too, and
-    another circle was selected unsaid (`CirclesChangedTests`). Matching places, as joint frames are to do, may settle it. So does a half turn
+    another circle was selected unsaid (`CirclesChangedTests`). Matching places, as joint frames do, settled it (*Changed*, below). So does a half turn
     of a part about its own box's axis. What it says names, for each remembered element not given back, a point on it
     then and on what is selected in its place ("the circle through (9, 0, 2.5) mm in place of the one through (-3, 0,
     2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
     costs some 50 ms, and comparing them 60 to 150 ms more; a shape is measured once, and only as far as a comparison
     looks.
+    - *Changed* (*proposed*, 23 December 2026, `feat/a-moved-selection-warns`, draft 41): **a selection that quietly went to
+      another element of the same size warns**, as the owner agreed. The chamfer of "the last hole", that hole's cut suppressed, took
+      the hole before it unsaid: nothing remembered said that one had been there and wasn't chosen. Two things more are remembered:
+      - **`others`**, the elements there were **like** those selected that weren't: each its place and its length or area, at most 256, the
+        nearest first, and how many `more-others` there were. An element is not given back by a frame where one of those is as likely
+        the one now there; and a frame that gives everything back is still doubted where another that gives as much of the others back says that
+        one selected was there already. Of frames that name different elements, one that puts every one of the others back wins over one
+        that doesn't, so a row of holes from one end on a plate grown by a pitch is told, where it warned whichever was picked.
+      - **The shape's places** (`PartPlaces`: corners and the centres of round edges, at most 40, how each looks and which way round it was
+        made), by which the part's own turn, by any angle, move or mirroring is found and taken away before the frames are asked.
+        It is what a Joint frame goes by (C34), its common part taken out of `FrameMemory` into one class, not copied. The
+        box's quarter turns and the vertices' mean are asked only where there are no places (a ball, or an expectation built in code).
+      - **An element's `middle`**, where that isn't `at`: a round edge's centre, and the point on a round face's axis. It is compared by that,
+        so a cutter turned about its own axis, whose seam goes round, warns no more; `at` still names it to the maker.
+      - **In the file** a shape is written **once**, in the document's `shapes`, for every selector of it, and each says its number.
+        `others` is required, `[]` for none, and so is the shape: a file that doesn't say is refused, never trusted. The exported C# holds each
+        shape once too, and compares by the same code.
+      - **Counted** (`MovedSelectionSweepTests`: ten parts and sketches, 15 rules, every edit alone and 60 pairs of edits each): 268 of
+        2,904 real changes were silent, and none is; 2,140 of 9,608 unchanged selections were said to have changed, 457 at a single edit, and
+        429 are, 43 at a single edit.
+      - **Still said for nothing:** a row's pitch made wider, a ring of holes turned by about half the way to the next, a centred
+        row that gains a hole at each end, a disc or plate the same on both sides mirrored (it may as well have been turned over), and
+        a face tipped more than 30° (D10, meant). **Not seen:** a swap inside the box round more than 256 elements; and a part that looks
+        just as it would unturned is taken as not turned, as nobody could see otherwise.
   - **The old selection's marks:** a changed selection's warning carries where it changed (D17's `Where`): each
     remembered element the shape now doesn't give back, where it was when made (a point, `PlaceSource.WasSelected`)
     and the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
@@ -7627,8 +7651,9 @@ translation of it.
 - *Said by its pick alone, at first:* an edge rounded off, or a post deleted, whose rule then finds the edge beside it. The next edit writes that down as the frame's.
 - *In a file,* its kind is a frame's own (`"part-frame"`), and a memory of another kind is refused by name.
 - **The view** marks a frame on its part, where that is: a ball at its place, a long arrow the way it points and a short one along its X.
-- *Known:* C14's own check tells a circle or a round face by a point at its seam, so turning the cutter of a hole warns that the selection has changed, though the frame
-  hasn't. It is a false alarm, and an old one.
+- *Changed* (23 December 2026, `feat/a-moved-selection-warns`): what finds the part's motion is shared with C14's selections (`PartPlaces`), and turning the cutter of a hole no
+  longer warns there. A turn must do better than each way of laying the part unturned by some way of laying it turned, no longer by one alone, so a part turned over and made longer
+  before the turn was worked out is now said.
 
 **C35. A joint puts one part where it is held to another, and the parts run out from the fixed ones as a tree.** *Proposed* (23 December 2026,
 `feat/joints`, the second half of step 17 of [kerf-features.md](kerf-features.md)), but for what is marked *settled* (owner, 23 December 2026).

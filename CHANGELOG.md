@@ -5,7 +5,7 @@ how to use it all.
 
 ## 0.13.0 (not yet released)
 
-More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.12.0 don't open: the file's draft is 40.
+More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.12.0 don't open: the file's draft is 41.
 
 ### New
 
@@ -181,6 +181,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   in the message, the Print panel or the print checks, and a face on a hidden body is said to be hidden.
 - **A list of nothing but points** is refused for a STEP as what it is ("2 points and nothing else"), not as empty.
 - **A STEP holds an imported mesh as often as it is shown.** One listed twice, or listed beside itself, was written once, unsaid.
+- **A selection that moves to another hole of the same size says so.** Chamfer the last hole of a row and suppress that hole, and the
+  chamfer went to the hole before it without a word. A selector now remembers which others there were like those it chose, and
+  warns if it takes one of them, naming the one that went and the one it has. So does the exported C#. It also tells a part turned by any angle, mirrored,
+  or with its cutters turned from a selection that moved, so many ordinary edits that warned for nothing no longer do.
 - **A half turn or a mirror that puts an outline back exactly** says nothing of a curve given no start, as the curve is where it was.
 
 ## 0.12.0 (not yet released)
