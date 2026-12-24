@@ -84,10 +84,13 @@ public static class Instance
 
     /// <summary>What a selector in a function's or a loop's body remembers, by way: what it selected for each call and pass,
     /// and, where it holds the most a selector keeps, the last way it holds.</summary>
-    public sealed class Cases(string what, string? fullAfter = null) : System.Collections.Generic.Dictionary<string, Selections.Expectation>(System.StringComparer.Ordinal)
+    public sealed class Cases(string what, string? fullAfter = null, bool axis = false) : System.Collections.Generic.Dictionary<string, Selections.Expectation>(System.StringComparer.Ordinal)
     {
         /// <summary>"edges" or "faces".</summary>
         public string What => what;
+
+        /// <summary>Whether an axis is taken from what it selects, so that which way its line runs is checked too.</summary>
+        public bool Axis => axis;
 
         /// <summary>The last way kept, where the selector holds the most it keeps: an instance after it can't be checked.</summary>
         public string? FullAfter => fullAfter;
@@ -152,7 +155,7 @@ public static class Instance
         }
         else if (cases.TryGetValue(at.Way, out var then))
         {
-            if (then.Differences(now(), cases.What) is { } difference)
+            if (then.Differences(now(), cases.What, cases.Axis) is { } difference)
             {
                 Warned.Add(Selections.Expectation.SelectionChanged, $"{Capital(at.Named)}: {difference}");
             }

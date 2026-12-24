@@ -888,6 +888,12 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: its frame is an x and a normal, each three finite numbers.");
             }
 
+            if (expect.Line is { } line && (!Three(line) || Math.Abs(line.Sum(x => x * x) - 1) > 1e-3 || expect.Count != 1 ||
+                                            expect.Types is not (["line"] or ["cylinder"] or ["cone"])))
+            {
+                throw new GraphFileException($"{remembered}: its line is a direction of length 1 (three finite numbers), of one straight edge or one cylinder's or cone's face.");
+            }
+
             // The shape's box, always (D6), so a place can be compared as a fraction of it; and the mean of its vertices.
             if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
             {
@@ -954,7 +960,7 @@ internal static class GraphCheck
         {
             static bool Unit(double[] v) => Three(v) && Math.Abs(v.Sum(c => c * c) - 1) <= 1e-3;
             static bool None(double[] v) => Three(v) && v.All(c => c == 0);
-            if (expect is not { Count: 1, Types: [Selection.Expectation.FrameKind], Shape: null, Mean: null, Elements: null, Box: null, Places: null, FrameX: null, FrameNormal: null, Framed: { } held })
+            if (expect is not { Count: 1, Types: [Selection.Expectation.FrameKind], Shape: null, Mean: null, Elements: null, Box: null, Places: null, FrameX: null, FrameNormal: null, Line: null, Framed: { } held })
             {
                 throw new GraphFileException($"{remembered}: what a frame remembers is one \"part-frame\", and nothing else.");
             }
@@ -1017,9 +1023,9 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: its one type is \"made\", \"open\", \"closed\" or \"meetings\".");
             }
 
-            if (expect.Elements is not null || expect.Box is not null || expect.FrameX is not null || expect.FrameNormal is not null)
+            if (expect.Elements is not null || expect.Box is not null || expect.FrameX is not null || expect.FrameNormal is not null || expect.Line is not null)
             {
-                throw new GraphFileException($"{remembered}: it holds places, and no elements, box or frame.");
+                throw new GraphFileException($"{remembered}: it holds places, and no elements, box, frame or line.");
             }
 
             if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))

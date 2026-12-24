@@ -19,6 +19,9 @@ public static class KeptWays
     /// <summary>What an axis is refused by where nothing says which way along its line it points, or what says so no longer can.</summary>
     public const string BadAxis = "swarf.axis-way";
 
+    /// <summary>In place of a way, where none is asked: what is parallel to a line is parallel to it either way round.</summary>
+    public const string Either = "either";
+
     /// <summary>A line's direction, of length one, pointing the way kept: of its two ways, the one nearer the way named. Null where
     /// the line is within <see cref="Least"/> of square to that, as which is nearer would change at a hair.</summary>
     public static Vector3D? Along(Vector3D line, string way)
@@ -37,6 +40,11 @@ public static class KeptWays
     public static Axis3D Of(Axis3D line, string? points, string what)
     {
         var d = V(line.Direction);
+        if (points == Either)
+        {
+            return line;
+        }
+
         if (points is null)
         {
             throw new Refused(BadAxis, $"{what} runs two ways along {Words(d)}, and nothing says which of them the axis points.", Choose(d));

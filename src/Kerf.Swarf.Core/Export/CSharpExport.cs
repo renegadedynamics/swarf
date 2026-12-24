@@ -181,6 +181,11 @@ public static class CSharpExport
             parts.Add($"FrameNormal = {A(frameNormal)}");
         }
 
+        if (e.Line is { } line)
+        {
+            parts.Add($"Line = {A(line)}");
+        }
+
         return $"new({e.Count}, [{string.Join(", ", e.Types.Select(StringLiteral))}])\n{indent}{{\n" + string.Concat(parts.Select(x => $"{indent}    {x},\n")) + $"{indent}}}";
     }
 
@@ -508,7 +513,7 @@ public static class CSharpExport
                 // that the selector has a rule, always holds here: one with none isn't exported.
                 var full = body.Cases.Count >= CaseMap.Most ? $", {StringLiteral(body.Cases.Last!)}" : "";
                 remembered.Append($"        // {Said(where)}: what it selected for each call and pass, by Swarf's way to it\n");
-                remembered.Append($"        public static readonly Instance.{(frames ? "FrameCases" : "Cases")} Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full})");
+                remembered.Append($"        public static readonly Instance.{(frames ? "FrameCases" : "Cases")} Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full}{(!frames && AxisSources.Has(writer.Graph, body) ? ", axis: true" : "")})");
                 if (cases.Count == 0)
                 {
                     remembered.Append(";\n");
@@ -2898,7 +2903,16 @@ public static class CSharpExport
                     string Taken(Argument argument)
                     {
                         var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
-                        var written = Value(argument, false, context, nodes, index, where).Expression;
+                        var taken = Value(argument, false, context, nodes, index, where);
+                        var written = taken.Expression;
+                        // An edge or a face given for a step's axis is its axis: either way along it for ParallelTo, as parallel
+                        // has no way round; refused, as the graph refuses it, where the step goes along it.
+                        if (name is not ("take" or "faces" or "point" or "count" or "node") && taken.Shape.IsSelection && taken.Shape.Kind is ValueKind.Edges or ValueKind.Faces)
+                        {
+                            var either = steps.Steps.Any(step => step is ParallelStep p && ReferenceEquals(p.To, argument));
+                            written = $"{(taken.Shape.Kind == ValueKind.Edges ? "EdgeAxis" : "FaceAxis")}({Items(taken)}, {(either ? "KeptWays.Either" : "null")})";
+                        }
+
                         // A maker reached by a path (a list's item by its number) is the node it reaches, written in place,
                         // typed, as the graph judges it by that node.
                         if (name == "node" && argument is PathReference && Reached(argument) is { } item && _shapes.ContainsKey(item))
@@ -2939,7 +2953,7 @@ public static class CSharpExport
                     {
                         Remembered.Add((where, expect, null));
                         // The shape as written once for the selector: its own C#, cast to ModelShape where its kind isn't known.
-                        selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\")";
+                        selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\"{(AxisSources.Has(_graph, selector) ? ", axis: true" : "")})";
                     }
                     else if (!inBlock)
                     {

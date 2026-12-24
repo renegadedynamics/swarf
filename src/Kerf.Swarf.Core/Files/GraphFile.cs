@@ -832,6 +832,13 @@ public static partial class GraphFile
             WriteNumbers(w, "normal", normal);
             w.WriteEndObject();
         }
+
+        if (expect.Line is { } line)
+        {
+            // The line of one straight edge or round face (D10): which way an axis taken from it ran.
+            w.WritePropertyName("line");
+            w.WriteRawValue(() => Numbers(line), 2);
+        }
     }
 
     /// <summary>What a selector's steps or expectation say when there are none yet: said, never left out.</summary>
@@ -1856,11 +1863,11 @@ public static partial class GraphFile
     {
         if (aCase)
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "part-frame", "as-made");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "as-made");
         }
         else
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "part-frame");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame");
         }
 
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
@@ -1874,7 +1881,7 @@ public static partial class GraphFile
         // and never neither (D6).
         if (e.TryGetProperty("places", out _))
         {
-            if (new[] { "elements", "box", "frame" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
+            if (new[] { "elements", "box", "frame", "line" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
             {
                 throw new GraphFileException($"{where}: it holds \"places\" and \"{also}\" both: places are what a node's own rule took, the rest what a selector selected.");
             }
@@ -1919,6 +1926,7 @@ public static partial class GraphFile
             Mean = Three(Property(e, "shape", where, JsonValueKind.Object), "mean", $"{where}, its shape"),
             Elements = hasElements ? Elements(e, where) : null,
             Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
+            Line = e.TryGetProperty("line", out _) ? Three(e, "line", where) : null,
         };
         if (!e.TryGetProperty("frame", out var frame))
         {

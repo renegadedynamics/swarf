@@ -75,15 +75,16 @@ public static class Planes
     /// Axis of an edge and Axis of a face say (<see cref="KeptWays"/>). A value that needs no conversion is given back. The selection's warnings go with it, so a changed
     /// selection still warns where it is used.
     /// </summary>
-    public static Value Convert(Value value, Parameter parameter)
+    /// <param name="eitherWay">Whether an axis is wanted for its line alone, either way along it (a ParallelTo step's).</param>
+    public static Value Convert(Value value, Parameter parameter, bool eitherWay = false)
     {
         var converted = (parameter.Kind, value) switch
         {
             // Faces to cut along (Parameter.TakesFaces) stay faces, but for one flat face, which is its plane everywhere.
             (ValueKind.Plane, FacesValue f) when parameter.TakesFaces && f.Count > 0 && !(f.Count == 1 && FrameOf(f.Faces[0]) is not null) => null,
             (ValueKind.Plane, FacesValue f) => PlaneOf(f.Faces, parameter.DisplayName),
-            (ValueKind.Axis, EdgesValue e) => AxisOfEdges(e.Edges, parameter.DisplayName, null),
-            (ValueKind.Axis, FacesValue f) => AxisOfFaces(f.Faces, parameter.DisplayName, null),
+            (ValueKind.Axis, EdgesValue e) => AxisOfEdges(e.Edges, parameter.DisplayName, eitherWay ? KeptWays.Either : null),
+            (ValueKind.Axis, FacesValue f) => AxisOfFaces(f.Faces, parameter.DisplayName, eitherWay ? KeptWays.Either : null),
             _ => null,
         };
         return converted is null ? value : converted is ErrorValue error ? error with { Input = parameter.Name } : converted with { Warnings = value.Warnings };

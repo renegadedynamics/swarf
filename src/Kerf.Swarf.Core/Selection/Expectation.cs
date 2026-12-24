@@ -18,7 +18,8 @@ namespace Kerf.Swarf.Core.Selection;
 /// where it was, and which ways the faces at it faced. After a change above, a selection that differs is a warning on the
 /// node (loud, not wrong); the maker accepts the new selection or fixes the selector. A selector always holds one, or says
 /// that it holds none (<see cref="Graphs.Selector.Expect"/>). A selection of one flat face also remembers its frame (D10):
-/// the frame's X and normal, so a plane or a sketch on it that turns because the model changed warns.
+/// the frame's X and normal, so a plane or a sketch on it that turns because the model changed warns; and one of a straight
+/// edge or a round face, its line, so an axis taken from it warns the same (<see cref="Line"/>).
 /// <para>
 /// Nothing derived is stored: no margin worked out against the neighbours there were then. Whether a selection is the
 /// same is decided against the shape <i>as it is now</i> (<see cref="Changes"/>), in every frame that could explain the
@@ -75,6 +76,14 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     /// <summary>The frame's normal, beside <see cref="FrameX"/>.</summary>
     public double[]? FrameNormal { get; init; }
+
+    /// <summary>
+    /// Which line one straight edge runs along, or one cylinder's or cone's face turns about, as a direction of length one; null for
+    /// any other selection. Said either way along the line, as nothing says which: so an axis taken from it (D10), which keeps the
+    /// way it was given, can be said to have turned, where the elements themselves can't tell (a bore about its own axis, a bar the
+    /// same each way round). Compared only where an axis is taken from the selection.
+    /// </summary>
+    public double[]? Line { get; init; }
 
     // <not-exported>
     /// <summary>What a frame taken from a part is remembered as: <see cref="Types"/> says so, and <see cref="Framed"/> holds it.</summary>
@@ -158,6 +167,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             Box = many ? Extent.Round(shapes.Select(s => Boxes.Of(s).Known).OfType<Kerf.Geometry.BoundingBox>()).Rounded() : null,
             FrameX = frame is { } f ? [.. f.X.Select(Round)] : null,
             FrameNormal = frame is { } g ? [.. g.Normal.Select(Round)] : null,
+            Line = LineOf(selection) is { } line ? [.. line.Select(Round)] : null,
         };
         expect._present = new Lazy<Present>(() => Present.Of(shapes, measures));
         return expect;
@@ -708,20 +718,51 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// nothing is refused, as the node refuses it (<see cref="NothingSelected"/>). What the exported code calls where it
     /// selects (C9).
     /// </summary>
-    public static ShapeList<T> Checked<T>(ShapeList<T> selection, ModelShape shape, Expectation then, string what) where T : IShape
+    /// <param name="axis">Whether an axis is taken from it, so that which way its line runs matters.</param>
+    public static ShapeList<T> Checked<T>(ShapeList<T> selection, ModelShape shape, Expectation then, string what, bool axis = false) where T : IShape
     {
         if (selection.Count == 0)
         {
             throw NothingSelected.Of(what);
         }
 
-        if (then.Differences(Of(selection, shape), what) is { } difference)
+        if (then.Differences(Of(selection, shape), what, axis) is { } difference)
         {
             Warned.Add(SelectionChanged, difference);
         }
 
         return selection;
     }
+
+    // The line of a selection of one straight edge or one round face (Line); null for any other. Of its two ways, always the same
+    // one, so what is remembered doesn't depend on which way the edge happened to be made.
+    private static double[]? LineOf<T>(ShapeList<T> selection) where T : IShape
+    {
+        try
+        {
+            var axis = selection.Count != 1 ? null
+                : (object)selection[0] is Edge { GeometryKind: GeometryKind.Line } edge ? Kerf.Geometry.Axis3D.Of(edge)
+                : (object)selection[0] is Face { GeometryKind: GeometryKind.Cylinder or GeometryKind.Cone } face ? face.AxisOfRotation
+                : (Kerf.Geometry.Axis3D?)null;
+            if (axis is not { Direction: var d })
+            {
+                return null;
+            }
+
+            double[] way = [d.X, d.Y, d.Z];
+            return way.Last(x => Math.Abs(x) > 1e-6) < 0 ? [-d.X, -d.Y, -d.Z] : way;
+        }
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
+        {
+            KerfFaults.Caught(e, threw, "the line of an edge or a round face, to remember which way it ran");
+            return null;
+        }
+    }
+
+    /// <summary>How far a line has turned (degrees), from 0 to 90: the two ways along it aren't told apart, so one turned end for end
+    /// hasn't turned.</summary>
+    public static double LineTurned(double[] old, double[] now) =>
+        Math.Acos(Math.Clamp(Math.Abs(old[0] * now[0] + old[1] * now[1] + old[2] * now[2]), 0, 1)) * 180 / Math.PI;
 
     /// <summary>The X and normal of the frame (D10) of a selection of one flat face, remembered so a frame that turns warns;
     /// null for anything else. The frame is <see cref="FrameXOf"/>'s, the one rule a flat face stands for a plane by.</summary>
@@ -844,7 +885,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         (Framed is { } frame ? $"frame={frame};" : "") +
         // </not-exported>
         $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
-        (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") +
+        (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") + (Line is { } line ? $";line={Join(line)}" : "") +
         (Elements is { } elements ? $";e={elements.Count}" : "") + (Places is { } places ? $";p={string.Join("|", places.Select(Join))}@{Chosen};r={string.Join(",", Run)};on={string.Join("|", On.Select(o => Join([o.Edge, o.Part])))};c={string.Join("|", Corners.Select(Join))}" : "");
 
     internal static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
@@ -853,7 +894,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// Why a selection now differs from what was remembered, or null if it doesn't (see <see cref="Changes"/>). Where the
     /// change fits more than one reading, naming different elements, it says that this may not be what was chosen.
     /// </summary>
-    public string? Differences(Expectation now, string what)
+    /// <param name="axis">Whether an axis is taken from the selection: then its line having turned is a change too, and so is not
+    /// knowing which way it ran.</param>
+    public string? Differences(Expectation now, string what, bool axis = false)
     {
         // <not-exported>
         if (Framed is not null || now.Framed is not null)
@@ -870,12 +913,14 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
         if (Unclear(now) is { } unclear)
         {
-            var rest = Changes(now, what).Skip(1).ToList();
+            var rest = Changes(now, what, axis).Skip(1).ToList();
             return $"This may not be what was chosen: the part changed in a way that fits more than one of its {what}, so which was meant can't be told " +
                    $"({string.Join("; ", unclear.Said)})." + (rest.Count > 0 ? $" And it now selects {string.Join(", ", rest)}." : "");
         }
 
-        return Changes(now, what) is { Count: > 0 } changes ? $"This selector now selects {string.Join(", ", changes)}, unlike when it was made." : null;
+        return Changes(now, what, axis) is { Count: > 0 } changes ? $"This selector now selects {string.Join(", ", changes)}, unlike when it was made."
+            : axis && Line is null && now.Line is not null ? "Which way its line ran when it was picked isn't recorded, so an axis taken from it can't warn if a change turns it round."
+            : null;
     }
 
     // The comparison, where it found that the change fits more than one reading; null otherwise.
@@ -890,7 +935,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// <see cref="MostElements"/>, when the box round it isn't what it was in any frame; or when one flat face's frame
     /// has turned.
     /// </summary>
-    public System.Collections.Generic.IReadOnlyList<string> Changes(Expectation now, string what)
+    public System.Collections.Generic.IReadOnlyList<string> Changes(Expectation now, string what, bool axis = false)
     {
         var changes = new System.Collections.Generic.List<string>();
         if (now.Count != Count)
@@ -933,6 +978,13 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             {
                 changes.Add($"a face whose frame has turned by {Math.Round(turned)}° in its plane (a plane or a sketch on it turns with it)");
             }
+        }
+
+        // The line an axis is taken from, turned (D10): the axis keeps the way it was given, so a line carried past square to that in
+        // one step has its axis pointing the other way along it, and nothing else may have changed that the elements could tell.
+        if (axis && Line is { } oldLine && now.Line is { } newLine && LineTurned(oldLine, newLine) is var by && by >= TurnAllowed - 0.01)
+        {
+            changes.Add($"a line {Math.Round(by)}° from the one it was (an axis taken from it keeps the way it was given, which may now be the other way along it: check which way it points)");
         }
 
         return changes;
@@ -1073,6 +1125,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         // </not-exported>
         (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
+        (Line ?? []).SequenceEqual(other.Line ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []) &&
         (Places is null) == (other.Places is null) && Chosen == other.Chosen && (Places ?? []).Count == (other.Places ?? []).Count &&
         (Places ?? []).Zip(other.Places ?? []).All(p => p.First.SequenceEqual(p.Second)) && Run.SequenceEqual(other.Run) && On.SequenceEqual(other.On) &&

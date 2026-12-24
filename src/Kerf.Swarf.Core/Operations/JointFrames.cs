@@ -207,7 +207,8 @@ public static class JointFrames
     private static string Choose(Vector3D d, string input)
     {
         var way = Nearest(d);
-        return $"Set {input} to {Named(way)}, or to {Named("minus-" + way[^1])} for the other way.";
+        // In the words an axis's way is said in (KeptWays), where it is the one way the frame has to say.
+        return $"{(input == "Points" ? "Point it" : "Point its zero")} towards {Named(way)}, or towards {Named("minus-" + way[^1])} for the other way.";
     }
 
     private static Vector3D Way(string way) => KeptWays.Way(way);
