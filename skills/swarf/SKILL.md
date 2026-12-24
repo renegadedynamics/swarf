@@ -547,7 +547,8 @@ radius left = 8 mm                            # or a value written here
   above changes it, or it can't be told, it warns (`swarf.selection-changed`: "The loop now starts at …") and still gives the
   point by its rule. If it's right, `remember` the node; if not, set
   `reverse`, `which` or `number`, which is a new choice.
-  **Curves from other curves and from faces:** `curve.opening` (faces: the hole left in them, ready for `op.patch`'s edges; an error listing them
+  **Curves from other curves and from faces:** `curve.bridge` (from, to: a curve joining the two smoothly; `from-where` and `to-where` `nearer`, `start`, `end` or
+  `part` with `from-part`; `meets` `bending` or `smooth`) and `curve.opening` (faces: the hole left in them, ready for `op.patch`'s edges; an error listing them
   where there are several, until `which=largest`, or `which=near` with a point `near`).
   **To choose where a curve starts,** give `curve.of-edges` a `start` and use that curve: `op.sweep`, `op.pattern-path`,
   `sketch.text` and the points along it then start there. Best is one edge that ends at the corner and nowhere else on the curve

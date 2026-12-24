@@ -107,6 +107,7 @@ public static class PaletteSynonyms
         ["curve.spline"] = ["3d spline", "spline through points", "path", "smooth curve", "rail", "guide curve", "points", "interpolate"],
         ["curve.of-edges"] = ["composite curve", "project curve", "extract edges", "edge curve", "rail", "guide curve", "path from edges", "3d curve", "start point", "start of a path", "set the start", "seam"],
         ["curve.opening"] = ["hole in a surface", "gap", "free edge", "open edge", "naked edge", "boundary", "rim", "mouth", "fill a hole", "find holes"],
+        ["curve.bridge"] = ["blend curve", "bridge curve", "connect curves", "join curves", "smooth join", "transition curve", "fillet between curves", "tangent curve", "g2", "curvature continuous"],
         ["axis.of-sketch"] = ["datum axis", "sketch axis", "centre line", "center line"],
         ["Rectangle"] = ["square", "rect"],
         ["Circle"] = ["disc", "disk"],

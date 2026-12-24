@@ -144,7 +144,7 @@ public sealed class ThreadCarryTests
     {
         ["axis.of-edge"] = "an axis", ["axis.of-face"] = "an axis", ["plane.between"] = "a plane", ["plane.of-face"] = "a plane",
         ["point.along"] = "a point", ["point.meeting"] = "a point", ["curve.of-edges"] = "a curve",
-        ["curve.opening"] = "a curve",
+        ["curve.opening"] = "a curve", ["curve.bridge"] = "a curve",
         ["select.edges"] = "a selection", ["select.faces"] = "a selection",
         ["sketch.project"] = "a sketch", ["sketch.section"] = "a sketch", ["op.surface-loft"] = "a surface", ["op.patch"] = "a surface",
         ["sketch.name-point"] = "a sketch, of a sketch's edges and not the plate's", ["sketch.full-round"] = "a sketch, of a sketch's edges and not the plate's",

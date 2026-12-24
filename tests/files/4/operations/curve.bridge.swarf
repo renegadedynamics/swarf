@@ -1,0 +1,37 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "sddkhvqbaq",
+      "operation": "curve.bridge",
+      "arguments": {
+        "from-where": {
+          "choice": "nearer"
+        },
+        "to-where": {
+          "choice": "nearer"
+        },
+        "meets": {
+          "choice": "bending"
+        }
+      }
+    }
+  ]
+}

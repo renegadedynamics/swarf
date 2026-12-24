@@ -10577,6 +10577,10 @@ all that takes a curve takes them. Their rules are `FaceCurves`, run by the node
 - **Opening in faces** (`curve.opening`) is a node that gives one opening as a closed curve, not a list or a picker on Patch: a Patch takes it as its Edges, and so does a sweep of a bead
   round it. It has **The largest** too, by its length round. A sheet's outer edge is an opening. Faces that close all round, and a solid, are an error that says there is none
   (`swarf.opening-none`). A seam between faces that nearly meet, up to 0.01 mm wide, is warned of (`swarf.opening-seam`).
+- **Bridge** (`curve.bridge`) bends as each curve does unless Smoothly alone is chosen. It takes the ends nearest each other, and where another pair is about as near (within a tenth) it asks
+  (`swarf.bridge-either-end`). From an end it carries on outwards; part-way along a curve it goes the curve's way, or the other way if told. From a corner it carries on the
+  leg it leaves. Start, End and Part-way along are refused for edges picked on a solid (`swarf.bridge-picked-edges`), as which end is the start may change with the solid:
+  a Curve from edges between remembers it, and warns.
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**

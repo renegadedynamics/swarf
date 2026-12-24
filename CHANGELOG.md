@@ -130,6 +130,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   Beside the loop to **Carry on faces, curvature too**. The node says how nearly it bends as they do, and warns past 0.1%.
 - **Opening in faces: the edge round a hole left between faces,** ready for a Patch to fill. Where there are several it lists them
   until you choose the largest or the one nearest a point. Faces that close all round, and a solid, are said to have none.
+- **Bridge: a curve that joins two others smoothly,** with no corner and bending as each does, to sweep along, to follow as a loft's
+  rail, or as a Patch's free edge.
 - **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
   List, and Enclose makes a solid of them, or joins it to a target or cuts it from one. A gap is an error that says where it is and how wide.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges

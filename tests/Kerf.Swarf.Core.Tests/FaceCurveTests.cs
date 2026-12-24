@@ -50,6 +50,8 @@ public sealed class FaceCurveTests
 
     private static Node Opening(Argument faces, params (string, Argument)[] given) => Node("curve.opening", [("faces", faces), .. given]).Named("opening");
 
+    private static Node Bridge(Node from, Node to, params (string, Argument)[] given) => Node("curve.bridge", [("from", Ref(from)), ("to", Ref(to)), .. given]).Named("bridge");
+
     private static Node Patch(params (string, Argument)[] given) => Node("op.patch", [("edges", Up), .. given]);
 
     private static Task<Value> Last(params Node[] nodes) => Of(Linked(nodes));
@@ -210,5 +212,100 @@ public sealed class FaceCurveTests
         var made = await Last(box, lid, nearly, Opening(Up, ("which", Choice("near")), ("near", Vector(10, 0, 20))));
         // The two sides of the seam are 0.001 mm apart: either the point can't tell them apart, or the one taken is said to be a seam.
         Assert.True(made is ErrorValue { Code: "swarf.opening-either" } || Said(made).Contains("swarf.opening-seam"), Words(made));
+    }
+
+    // ----- Bridges
+
+    private static (Vector3D Way, Vector3D Bend) Leaving(CurveValue v, bool end)
+    {
+        // By steps along it, measured apart from Kerf's derivatives.
+        const double h = 1e-3;
+        var s = v.Segments[^1];
+        var length = s.Length;
+        Point3D At(double d) => s.PositionAt(end ? 1 - (d / length) : d / length);
+        var (p, q, r) = (At(0), At(h), At(2 * h));
+        var way = (q - p) * (1 / h);
+        return (((r - p) * (-1.0 / (2 * h))) + (way * 2), ((r - q) - (q - p)) * (1 / (h * h)));
+    }
+
+    [Fact]
+    public async Task A_bridge_leaves_one_line_and_joins_the_other_with_no_corner_and_no_bend_at_either()
+    {
+        var (a, b) = (Line("a", 0, 0, 0, 10, 0, 0), Line("b", 20, 5, 3, 30, 5, 3));
+        var made = CurveOf(await Last(a, b, Bridge(a, b)));
+        Assert.True(made.Start.DistanceTo(new Point3D(10, 0, 0)) < 1e-9 && made.End.DistanceTo(new Point3D(20, 5, 3)) < 1e-9);
+        // Its two halves are the same turned over, so its middle is half way.
+        Assert.True(made.Segments[0].PositionAt(0.5).DistanceTo(new Point3D(15, 2.5, 1.5)) < 1e-6);
+        foreach (var end in new[] { false, true })
+        {
+            var (way, bend) = Leaving(made, end);
+            Assert.True((way - new Vector3D(end ? -1 : 1, 0, 0)).Magnitude < 1e-4, $"{way}");
+            Assert.True(bend.Magnitude < 0.01, $"{bend}");
+        }
+
+        Assert.Equal("the end of the first curve to the start of the second curve, with no corner, bending as each does", Figure(made, "Joins"));
+        // Without the bend, it is a cubic, which bends at once.
+        var smooth = CurveOf(await Last(a, b, Bridge(a, b, ("meets", Choice("smooth")))));
+        Assert.True(Leaving(smooth, false).Bend.Magnitude > 0.05);
+        var wide = CurveOf(await Last(a, b, Bridge(a, b, ("from-reach", Plain(2)), ("to-reach", Plain(2)))));
+        Assert.True(wide.Length > made.Length + 1);
+    }
+
+    [Fact]
+    public async Task A_bridge_from_an_arc_bends_as_the_arc_does()
+    {
+        var (arc, line) = (Arc("arc", 10, 0, 90), Line("line", -30, 20, 0, -40, 20, 0));
+        var made = CurveOf(await Last(arc, line, Bridge(arc, line)));
+        Assert.True(made.Start.DistanceTo(new Point3D(0, 10, 0)) < 1e-6);
+        var (way, bend) = Leaving(made, false);
+        Assert.True((way - new Vector3D(-1, 0, 0)).Magnitude < 1e-4, $"{way}");
+        Assert.True((bend - new Vector3D(0, -0.1, 0)).Magnitude < 0.003, $"{bend}");
+        // From part-way along it, either way.
+        var on = CurveOf(await Last(arc, line, Bridge(arc, line, ("from-where", Choice("part")), ("from-part", Plain(0.5)))));
+        Assert.True(on.Start.DistanceTo(new Point3D(10 * Cos(45), 10 * Sin(45), 0)) < 1e-6);
+        Assert.True((Leaving(on, false).Way - new Vector3D(-Sin(45), Cos(45), 0)).Magnitude < 1e-4);
+        var back = CurveOf(await Last(arc, line, Bridge(arc, line, ("from-where", Choice("part")), ("from-other-way", new Literal(new BooleanValue(true))))));
+        Assert.True((Leaving(back, false).Way - new Vector3D(Sin(45), -Cos(45), 0)).Magnitude < 1e-4);
+    }
+
+    // From the joint of a polyline the bridge carries on the leg it leaves; arriving at one, it runs on into the next leg.
+    [Theory]
+    [InlineData(false, 1, 0)]
+    [InlineData(true, 0, -1)]
+    public async Task A_bridge_from_a_corner_carries_on_the_leg_it_leaves(bool otherWay, double x, double y)
+    {
+        var bent = Node("curve.polyline", ("points", new ArgumentList([Vector(0, 0, 0), Vector(10, 0, 0), Vector(10, 10, 0)]))).Named("bent");
+        var far = Line("far", 40, -30, 9, 50, -30, 9);
+        var made = CurveOf(await Last(bent, far, Bridge(bent, far, ("from-where", Choice("part")), ("from-other-way", new Literal(new BooleanValue(otherWay))))));
+        Assert.True(made.Start.DistanceTo(new Point3D(10, 0, 0)) < 1e-9);
+        Assert.True((Leaving(made, false).Way - new Vector3D(x, y, 0)).Magnitude < 1e-3, $"{Leaving(made, false).Way}");
+    }
+
+    [Fact]
+    public async Task Bridges_that_cant_be_told_or_made_are_refused_in_words()
+    {
+        var a = Line("a", 0, 0, 0, 10, 0, 0);
+        var beside = Line("beside", 0, 8, 0, 10, 8, 0);
+        ErrorOf(await Last(a, beside, Bridge(a, beside)), "swarf.bridge-either-end");
+        CurveOf(await Last(a, beside, Bridge(a, beside, ("from-where", Choice("end")), ("to-where", Choice("end")))));
+        var on = Line("on", 20, 0, 0, 30, 0, 0);
+        ErrorOf(await Last(a, on, Bridge(a, on, ("from-where", Choice("start")), ("to-where", Choice("end")))), "modeling.bridge-loops");
+        var touching = Line("touching", 10, 0, 0, 10, 9, 0);
+        ErrorOf(await Last(a, touching, Bridge(a, touching)), "swarf.points-together");
+        var ring = Sketch("circle c (30, 20) 2.5\nfix c").Named("ring");
+        ErrorOf(await Last(a, ring, Bridge(a, ring)), "swarf.bridge-closed");
+        CurveOf(await Last(a, ring, Bridge(a, ring, ("to-where", Choice("part")), ("to-part", Plain(0.25)))));
+    }
+
+    // What the curves are for: a pipe along a bridge, and a patch with bridges for its free edges.
+    [Fact]
+    public async Task A_pipe_runs_along_a_bridge()
+    {
+        var (a, b) = (Line("a", 0, 0, 0, 0, 0, 10), Line("b", 20, 0, 40, 20, 0, 50));
+        var ring = Sketch("circle c (0, 0) 2\nfix c").Named("ring");
+        var bridge = Bridge(a, b);
+        var pipe = await Last(a, b, bridge, ring, Node("op.sweep", ("path", Ref(bridge)), ("sketch", Ref(ring)), ("result", Choice("new"))));
+        var solid = pipe as PartValue ?? throw new Xunit.Sdk.XunitException(Words(pipe));
+        Assert.Equal(CurveOf(await Last(a, b, Bridge(a, b))).Length * 4 * Math.PI, solid.Part.Volume, 0.05);
     }
 }

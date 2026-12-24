@@ -16,7 +16,7 @@ public static partial class BuiltIn
 {
     private const string CurvesCategory = "Curves";
 
-    private static IEnumerable<Operation> SpaceCurveOperations() => [CurveLine(), CurvePolyline(), CurveSpline(), CurveOfEdges(), Opening()];
+    private static IEnumerable<Operation> SpaceCurveOperations() => [CurveLine(), CurvePolyline(), CurveSpline(), CurveOfEdges(), Bridge(), Opening()];
 
     /// <summary>The warning of a curve that crosses, touches or runs over itself.</summary>
     public const string CrossesItself = "swarf.curve-crosses-itself";

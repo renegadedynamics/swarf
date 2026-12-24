@@ -1,0 +1,173 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "u6xnbr74zr",
+      "name": "can",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 40,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "qunhcg3vkn",
+      "name": "rim",
+      "operation": "curve.of-edges",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "u6xnbr74zr"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "circle"
+            ],
+            "shape": 1,
+            "elements": [
+              {"type": "circle", "at": [-10, 0, 40], "size": [20, 20, 0], "measure": 62.8319, "facing": [[-1, 0, 0], [0, 0, 1]], "middle": [0, 0, 40]}
+            ],
+            "others": []
+          }
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "closed"
+          ],
+          "shape": {"centre": [0, 0, 20], "size": [20, 20, 40], "mean": [10, 0, 20]},
+          "places": [
+            [10, 0, 40],
+            [7.0711, 7.0711, 40],
+            [0, 10, 40],
+            [-7.0711, 7.0711, 40],
+            [-10, 0, 40],
+            [-7.0711, -7.0711, 40],
+            [0, -10, 40],
+            [7.0711, -7.0711, 40]
+          ],
+          "chosen": 0,
+          "run": [1],
+          "corners": [[10, 0, 40]],
+          "on": [[0, 0]]
+        }
+      }
+    },
+    {
+      "id": "u4fmrjyrbb",
+      "operation": "curve.line",
+      "arguments": {
+        "start": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 30,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 60,
+              "unit": "mm"
+            }
+          }
+        },
+        "end": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 40,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 60,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "66x55hmz7f",
+      "operation": "curve.bridge",
+      "arguments": {
+        "from": {
+          "node": "qunhcg3vkn"
+        },
+        "from-where": {
+          "choice": "part"
+        },
+        "from-part": {
+          "number": 0.25
+        },
+        "from-other-way": {
+          "boolean": true
+        },
+        "to": {
+          "node": "u4fmrjyrbb"
+        },
+        "to-where": {
+          "choice": "start"
+        },
+        "to-reach": {
+          "number": 1.5
+        }
+      }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 20],
+      "size": [20, 20, 40],
+      "mean": [10, 0, 20],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, 0, 40], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [0, 0, 0], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
+    }
+  ]
+}
