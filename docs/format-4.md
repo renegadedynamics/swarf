@@ -920,7 +920,7 @@ remembered said that one was there already and wasn't chosen. So:
   the nearest; `more-others` counts the rest, where there are any.
 - **`shapes`**, at the document's top level: each shape selectors remember, once, its `centre`, `size` and `mean` as before and its
   `marks` (at most 40): a `corner`, a `ring`, an `arc`, a `ball`, a `tip` or a `bulge`, with `outline`, whether it is of the part's outline, `at`, and what one of
-  its kind has of `size`, `look` and `made`. An `expect`'s `shape` is its number there, from 1. One no selector is of is refused, as is a number
+  its kind has of `size`, `look` and `made`. An `expect`'s `shape` is its number there, from 1. One no selector is of is refused (where the last selector of one is set to `"unset"` by hand, take it out too), as is a number
   that isn't there. What a node's own rule took (`places`) keeps its shape inline.
 - **`middle`** in an element, where the place it is known by isn't `at`: a round edge's centre, a round face's middle on its axis.
 - The marks say how the part was turned, moved or mirrored, by any angle, and the frames are asked of the part put back. The known and

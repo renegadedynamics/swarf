@@ -1233,7 +1233,7 @@ public static partial class GraphFile
             s_shapes = root.TryGetProperty("shapes", out _) ? [.. Objects(root, "shapes", "the file", "shape").Select((e, i) => Shape(e, $"shape {i + 1}"))] : [];
             var graph = read();
             return Enumerable.Range(1, s_shapes.Length).FirstOrDefault(n => !s_asked.Contains(n)) is > 0 and var unasked
-                ? throw new GraphFileException($"shape {unasked}: no selector is of it: \"shapes\" holds only those that selectors remember.")
+                ? throw new GraphFileException($"shape {unasked}: no selector is of it: \"shapes\" holds only those that selectors remember, so take it out (the others are then numbered anew, from 1).")
                 : graph;
         }
         finally

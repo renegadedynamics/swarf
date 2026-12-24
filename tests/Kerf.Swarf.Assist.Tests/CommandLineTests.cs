@@ -94,6 +94,11 @@ public sealed class CommandLineTests : IDisposable
         var end = text.IndexOf("\"radius\"", start, StringComparison.Ordinal);
         var close = text.LastIndexOf('}', text.LastIndexOf('}', end) - 1); // the expectation's own closing brace
         var unset = text[..start] + "\"expect\": \"unset\"" + text[(close + 1)..];
+        // The shape it remembered goes with it: one no selector is of is refused, saying so.
+        Assert.Contains("shape 1: no selector is of it", Assert.Throws<GraphFileException>(() => GraphFile.Read(unset)).Message);
+        var held = System.Text.Json.Nodes.JsonNode.Parse(unset)!.AsObject();
+        Assert.True(held.Remove("shapes"));
+        unset = held.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         await System.IO.File.WriteAllTextAsync(graph, unset, TestContext.Current.CancellationToken);
         Assert.Null(Assert.IsType<Selector>(GraphFile.Read(unset).Nodes[1].Arguments["edges"]).Expect);
         foreach (var read in new[] { "check", "show" })
