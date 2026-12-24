@@ -605,6 +605,19 @@ public static class Clashes
         named = [.. named.Select(n => n with { Own = n.Bare is null })];
         var (pairs, together) = (new System.Collections.Generic.List<Pair>(), new System.Collections.Generic.List<(int, int)>());
         var whole = new System.Collections.Generic.HashSet<(int, int)>();
+        // Those in one place, each lot said once.
+        var ones = new System.Collections.Generic.List<System.Collections.Generic.List<string>>();
+        void One(string first, string second)
+        {
+            var lot = ones.Find(o => o.Contains(first) || o.Contains(second));
+            if (lot is null)
+            {
+                ones.Add(lot = []);
+            }
+
+            lot.AddRange(new[] { first, second }.Except(lot).ToList());
+        }
+
         bool Same(int a, int b) => InOnePlace(shapes[a], shapes[b], OneShape(shapes[a].Shape, shapes[b].Shape));
         // One assembly placed twice in one place is said whole, and each of its shapes is on its own copy.
         for (var i = 0; i < children.Count; i++)
@@ -616,7 +629,7 @@ public static class Clashes
                 if (first >= 0 && named[first].In is not null && second >= 0 && named[second].In is not null && count == of.Count(o => o == k) && Enumerable.Range(0, count).All(n => Same(first + n, second + n)))
                 {
                     whole.Add((i, k));
-                    Warned.Add("swarf.parts-in-one-place", $"{parts[i].Name} and {parts[k].Name} are both the same shape in the same place, so they look like one part.");
+                    One(parts[i].Name, parts[k].Name);
                 }
             }
         }
@@ -635,7 +648,7 @@ public static class Clashes
                     together.Add((a, b));
                     if (!whole.Contains((of[a], of[b])))
                     {
-                        Warned.Add("swarf.parts-in-one-place", $"{named[a].Name} and {named[b].Name} are both the same shape in the same place, so they look like one part.");
+                        One(named[a].Name, named[b].Name);
                     }
                 }
                 else if (!whole.Contains((of[a], of[b])) && judge(shapes[a], shapes[b]) is { Is: not Verdict.Clear } shared)
@@ -645,11 +658,20 @@ public static class Clashes
             }
         }
 
+        foreach (var lot in ones)
+        {
+            Warned.Add("swarf.parts-in-one-place", OnePlace(lot));
+        }
+
         foreach (var found in Say(named, pairs, together, off))
         {
             Warned.Add(found.Code, found.Said);
         }
     }
+
+    /// <summary>What is said of parts of one shape in one place.</summary>
+    public static string OnePlace(System.Collections.Generic.IReadOnlyList<string> names) =>
+        $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} are one shape in one place, so they look like one part.";
 
     /// <summary>Every shape of what a part places, where it stands in the assembly, called by the whole way to it: the part itself, or each in the assembly it is.</summary>
     public static System.Collections.Generic.IEnumerable<(string Name, ModelShape Shape)> Every(ModelShape part, string name)

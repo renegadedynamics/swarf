@@ -1575,8 +1575,7 @@ public sealed class Evaluator
                     Warnings =
                     [
                         .. assembly.Warnings,
-                        .. together.Select(g => new Notice(BuiltIn.SamePlace, $"{AssemblyValue.Listed(g.Select(p => p.Name))} are {(g.Count == 2 ? "both" : "all")} " +
-                            $"{g[0].ShapeName ?? "the same shape"} in the same place, so they look like one part.")
+                        .. together.Select(g => new Notice(BuiltIn.SamePlace, Clashes.OnePlace([.. g.Select(p => p.Name)]))
                         {
                             Try = $"Give {(g.Count == 2 ? "one of them" : "all but one")} another {(g.Exists(p => p.Placed.ByJoints) ? "place" : "Offset or Angle")}, or delete {(g.Count == 2 ? "one" : "them")}.",
                         }),
@@ -1589,7 +1588,7 @@ public sealed class Evaluator
                 Warnings =
                 [
                     .. assembly.Warnings,
-                    new Notice(BuiltIn.EmptyAssembly, leftOut.Count == 0 ? "It has no parts yet, so there is nothing to show or export." : "Every part of it is suppressed, or its shape is, so there is nothing to show or export.")
+                    new Notice(BuiltIn.EmptyAssembly, BuiltIn.EmptyWords(leftOut.Count > 0))
                     {
                         Try = leftOut.Count == 0 ? "Add a part for each shape it is made of." : "Unsuppress a part, or the shape it places.",
                     },

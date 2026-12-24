@@ -33,8 +33,9 @@ public sealed class AssemblyCodeTests
         {
             Assert.Equal(Told(results.Values.Where(v => v is AssemblyValue or BillValue).SelectMany(v => v.Warnings).Where(w => !w.IsCarried).Select(w => w.Code)), Told(warned[0].Select(w => w.Split(':')[0].Trim())));
             // And of what overlaps, in the same words, with the same volumes.
-            List<string> Overlaps(IEnumerable<string> said) => [.. said.Where(w => !once && (w.Contains(" overlap: ", StringComparison.Ordinal) || w.Contains(" overlap isn't known", StringComparison.Ordinal))).Order(StringComparer.Ordinal)];
-            Assert.Equal(Overlaps(results.Values.OfType<AssemblyValue>().SelectMany(v => v.Warnings).Where(w => !w.IsCarried).Select(w => $"{w.Code}: {w.Message}")), Overlaps(words[0]));
+            List<string> Overlaps(IEnumerable<string> said) => [.. said.Where(w => !once && (w.Contains(" overlap: ", StringComparison.Ordinal) || w.Contains(" overlap isn't known", StringComparison.Ordinal) ||
+                w.Contains(" one shape in one place", StringComparison.Ordinal) || w.StartsWith(BuiltIn.EmptyAssembly, StringComparison.Ordinal))).Order(StringComparer.Ordinal)];
+            Assert.Equal(Overlaps(results.Values.Where(v => v is AssemblyValue or BillValue).SelectMany(v => v.Warnings).Where(w => !w.IsCarried).Select(w => $"{w.Code}: {w.Message}")), Overlaps(words[0]));
         }
     }
 
@@ -65,6 +66,25 @@ public sealed class AssemblyCodeTests
         var tetra = Clashes.Meshed((Kerf.Topology.Shape)new Kerf.Modeling.Box(6, 6, 6).Solids()[0]);
         var mesh = Node(BuiltIn.ImportMeshId, ("file", new Literal(Imports.ImportFiles.Embedded("lump.stl", Imports.MeshImport.Stl(new Imports.Triangles(tetra.P, tetra.T)))))).Named("lump");
         await Same(Linked(Tray, mesh, Assembly("box", Part("base", Ref(Tray)), Part("in", Ref(mesh), At(0, 0, 10)), Part("across", Ref(mesh), At(20, 0, 10), Turn(30)), Part("clear", Ref(mesh), At(50, 0, 0)))));
+    }
+
+    /// <summary>And in the same words where parts are in one place, two and three of them, whole assemblies and shapes in them, in the assembly and in its bill; and where nothing is in it.</summary>
+    [Fact]
+    public async Task What_is_in_one_place_or_empty_is_said_in_the_graphs_words()
+    {
+        static Node Bill(Node of) => Node(BuiltIn.BillId, ("assembly", Ref(of))).Named("bill");
+        var inner = Assembly("inner", Part("hub", Ref(Tray)), Part("pin", Ref(Bolt), At(50, 0, 0)));
+        foreach (var all in new[]
+        {
+            Assembly("all", Part("a", Ref(inner)), Part("b", Ref(inner))), Assembly("all", Part("a", Ref(inner)), Part("loose", Ref(Tray))),
+            Assembly("all", Part("a", Ref(Bolt)), Part("b", Ref(Bolt)), Part("other", Ref(Tray), At(80, 0, 0)), Part("c", Ref(Bolt))),
+        })
+        {
+            await Same(Linked(Tray, Bolt, inner, all, Bill(all)));
+        }
+
+        await Same(Linked(Tray, Assembly("all")));
+        await Same(Linked(Tray, Assembly("all", Part("a", Ref(Tray)) with { Suppressed = true })));
     }
 
     /// <summary>And of assemblies in one another, by the way to each shape: placed and turned, held by a joint, with a mesh inside, one with no name, excused whole, by the

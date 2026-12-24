@@ -2160,7 +2160,7 @@ public static class CSharpExport
 
             if (on.Count == 0)
             {
-                s.Append(indent).AppendLine($"Warned.Add(\"{BuiltIn.EmptyAssembly}\", \"The assembly has no parts, so there is nothing to show or export.\");");
+                s.Append(indent).AppendLine($"Warned.Add(\"{BuiltIn.EmptyAssembly}\", {StringLiteral(BuiltIn.EmptyWords(block.Any(n => n.Operation == Operations.Flow.Part)))});");
             }
 
             // What a path reaches by name (C7): its parts and its numbers, as the graph's assembly has them.

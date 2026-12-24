@@ -265,7 +265,7 @@ public sealed class SubAssemblyTests
         var box = Assembly("box", Part("left", Ref(hinge)), Part("right", Ref(hinge), At(0, 40, 0)));
         var warned = Assert.Single(Of(await Run(Linked(Plate, hinge, box)), box).Warnings);
         Assert.Equal((BuiltIn.SamePlace, hinge.Id), (warned.Code, warned.RaisedAt));
-        Assert.StartsWith("In hinge, a and b are both plate", warned.Message);
+        Assert.StartsWith("In hinge, a and b are one shape", warned.Message);
 
         // A shape changed after it was placed, in the one inside.
         var drilled = Node("op.fillet", ("edges", new Selector(Selection.Selects.Edges, Ref(Plate), Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1))).Named("rounded");
@@ -281,9 +281,9 @@ public sealed class SubAssemblyTests
     {
         var hinge = Hinge(("angle", Deg(10)));
         var twice = Assembly("box", Part("one", Ref(hinge)), Part("two", Ref(hinge)));
-        Assert.StartsWith("one and two are both hinge in the same place", Assert.Single(Of(await Run(Linked(Plate, hinge, twice)), twice).Warnings).Message);
+        Assert.StartsWith("one and two are one shape in one place", Assert.Single(Of(await Run(Linked(Plate, hinge, twice)), twice).Warnings).Message);
         var across = Assembly("box", Part("one", Ref(hinge), At(0, 0, 5)), Part("loose", Ref(Plate), At(0, 0, 5)));
-        Assert.StartsWith("one.leaf and loose are both plate in the same place", Assert.Single(Of(await Run(Linked(Plate, hinge, across)), across).Warnings).Message);
+        Assert.StartsWith("one.leaf and loose are one shape in one place", Assert.Single(Of(await Run(Linked(Plate, hinge, across)), across).Warnings).Message);
         var apart = Assembly("box", Part("one", Ref(hinge)), Part("two", Ref(hinge), Turn(5)));
         // Turned, they are in two places, and overlap as any two do.
         Assert.All(Of(await Run(Linked(Plate, hinge, apart)), apart).Warnings, w => Assert.Equal(Clashes.Clash, w.Code));

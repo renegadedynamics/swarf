@@ -105,6 +105,10 @@ public static partial class BuiltIn
     /// <summary>The Bill of materials.</summary>
     public const string BillId = "asm.bom";
 
+    /// <summary>What is said of an assembly with nothing in it, in the graph and in a program: that it has no parts, or that each is <paramref name="off"/>.</summary>
+    public static string EmptyWords(bool off) =>
+        off ? "Every part of it is suppressed, or its shape is, so there is nothing to show or export." : "It has no parts yet, so there is nothing to show or export.";
+
     private static Operation Bill() => new()
     {
         Id = BillId, DisplayName = "Bill of materials", Category = AssembliesCategory, Icon = "file-text", NameStem = "bill",
@@ -131,7 +135,7 @@ public static partial class BuiltIn
         var parts = assembly.Every.Select(l => l.Part).ToList();
         var shapes = parts.GroupBy(p => AssemblyValue.ShownOf(p.Placed.Shape)).ToDictionary(g => g.Key, g => g.First().Placed.Shape);
         var rows = Bills.Count(parts.Select(p => new Bills.Item(p.Name, p.ShapeName, p.Kind, p.Colour, AssemblyValue.ShownOf(p.Placed.Shape))), shape => Measured(shapes[shape]));
-        var twice = parts.GroupBy(p => (p.Kind, AssemblyValue.Where(p.Placed))).Where(g => g.Count() > 1).SelectMany(g => g).Select(p => p.Name).ToList();
+        var twice = parts.GroupBy(p => (p.Kind, AssemblyValue.Where(p.Placed))).Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet() is var many ? parts.Where(many.Contains).Select(p => p.Name).ToList() : [];
         return new BillValue(rows)
         {
             Warnings = [.. Bills.Say(rows, [.. assembly.LeftOut], twice).Select(s => new Notice(s.Code, s.Said) { Note = s.Code is Bills.LeftOut or Bills.Alike })],

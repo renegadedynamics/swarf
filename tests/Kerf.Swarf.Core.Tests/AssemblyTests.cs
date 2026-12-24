@@ -250,7 +250,7 @@ public sealed class AssemblyTests
         }
 
         var said = Assert.Single(warnings);
-        Assert.Equal((BuiltIn.SamePlace, "a and b are both pin in the same place, so they look like one part."), (said.Code, said.Message));
+        Assert.Equal((BuiltIn.SamePlace, "a and b are one shape in one place, so they look like one part."), (said.Code, said.Message));
     }
 
     /// <summary>A part of a shape that a later step changed shows it as it was: said on the part, offering the step; never where the later one is
