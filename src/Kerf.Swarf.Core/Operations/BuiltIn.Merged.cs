@@ -440,6 +440,6 @@ public static partial class BuiltIn
                 Warnings = Losses.Shut(i.Sketch("shape"), i.Number("distance")) ? [.. grown.Warnings, new Notice(Losses.PieceLost, Losses.ShutSaid) { Try = Losses.OffsetTry }] : grown.Warnings,
             }
             : made,
-        Export = e => $"Losses.Said({e["shape"]}, {e["distance"]}, Warned.Kept(Offset({e["shape"]}, {e["distance"]})).Value)",
+        Export = e => $"Losses.Offset({e["shape"]}, {e["distance"]})",
     };
 }

@@ -51,15 +51,25 @@ public static class Losses
     public static string GoneSaid(int faces) =>
         $"{(faces == 1 ? "A face" : $"{faces} faces")} of the solid that the edges chosen don't touch {(faces == 1 ? "is" : "are")} gone: something small in the way of the round, a boss or a pin, was taken away with it.";
 
-    /// <summary>A solid with its edges rounded or cut, and a warning kept of what else went (<see cref="Gone"/>).</summary>
-    public static Part Said(Part solid, System.Collections.Generic.IEnumerable<Edge> edges, Part made)
+    /// <summary>Kerf's fillet of a solid's edges, its warnings kept, and one of what else went (<see cref="Gone"/>).</summary>
+    public static Part Fillet(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, double radius) =>
+        Cut(solid, edges, (of, picked) => Warned.Kept(global::Kerf.Modeling.Operations.Fillet(of, picked, radius)).Value);
+
+    /// <summary>Kerf's chamfer of a solid's edges, as <see cref="Fillet"/>.</summary>
+    public static Part Chamfer(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, double length) =>
+        Cut(solid, edges, (of, picked) => Warned.Kept(global::Kerf.Modeling.Operations.Chamfer(of, picked, length)).Value);
+
+    /// <summary>A solid with its edges rounded or cut by <paramref name="made"/>, and a warning kept of what else went (<see cref="Gone"/>).
+    /// It is given the solid and the edges, so that each is worked out once, and warned of once.</summary>
+    public static Part Cut(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, System.Func<Part, System.Collections.Generic.IReadOnlyList<Edge>, Part> made)
     {
-        if (Gone(solid, edges, made) is { Count: > 0 } gone)
+        var cut = made(solid, edges);
+        if (Gone(solid, edges, cut) is { Count: > 0 } gone)
         {
             Warned.Add(FacesGone, GoneSaid(gone.Count));
         }
 
-        return made;
+        return cut;
     }
 
     /// <summary>
@@ -76,9 +86,10 @@ public static class Losses
     /// <summary>What is said of a piece lost.</summary>
     public const string ShutSaid = "Shrunk so far, a hole of the sketch closes round part of it, and that part is lost.";
 
-    /// <summary>A sketch grown or shrunk, and a warning kept of a piece lost (<see cref="Shut"/>).</summary>
-    public static Sketch Said(Sketch sketch, double distance, Sketch made)
+    /// <summary>Kerf's offset of a sketch, its warnings kept, and one of a piece lost (<see cref="Shut"/>).</summary>
+    public static Sketch Offset(Sketch sketch, double distance)
     {
+        var made = Warned.Kept(global::Kerf.Modeling.Operations.Offset(sketch, distance)).Value;
         if (Shut(sketch, distance))
         {
             Warned.Add(PieceLost, ShutSaid);

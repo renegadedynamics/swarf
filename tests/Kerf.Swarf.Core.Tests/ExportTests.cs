@@ -298,7 +298,7 @@ public sealed class ExportTests
         Assert.Contains("Part basePlate = new Box(Checks.Number(width, \"Length\", moreThan: 0, unit: \" mm\"), 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Minimum));", code);
         // It remembers nothing, so it warns as it runs, as Swarf does (C9): Kerf's call is inside that.
         Assert.Contains("ShapeList<Edge> topEdges = Instance.NothingRemembered(basePlate.Edges().GroupBy(Axis3D.ZAxis).Last(), \"edges\");", code);
-        Assert.Contains("Part @class = Losses.Said(basePlate, topEdges, Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value);", code);
+        Assert.Contains("Part @class = Losses.Fillet(basePlate, topEdges, 2.0);", code);
         Assert.Contains("return @class;", code);
     }
 

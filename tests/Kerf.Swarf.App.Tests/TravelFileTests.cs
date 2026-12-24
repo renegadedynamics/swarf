@@ -92,15 +92,18 @@ public sealed class TravelFileTests
     // The same five moved again on 24 December 2026 (feat/an-axis-keeps-its-way): the Expectation they carry can also remember the
     // line an axis is taken from, which none of these models does. The files' figures held, and every code without its
     // Expectation. Text only.
+    // Every code moved later that day (chore/kerf-0.13, on Kerf 0.13.0): the Warned each carries tells which of Kerf's warnings one of Swarf's
+    // own stands for (Warned.Instead), and those that round or chamfer edges call Losses, which says what else went. The files' figures held,
+    // as did every kept file's results but two, and the exported programs' sweeps build and run each. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("83A492D1E6E7FEBB", "D8EFC3DA2A8251FD"),
-        ["constrained-link"] = ("9685E10010B55553", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "6633143E9291F1EF"),
-        ["flange, the bolt holes suppressed"] = ("", "32C7E85117F5BB9F"),
-        ["hole-plate"] = ("4F96B2355EB602AF", "231D1946602EFC74"),
-        ["sketched-link"] = ("BB1A958C8F14CC14", "DED9798BD232D04A"),
-        ["spacer"] = ("0A811681EC061B25", "FC8C7A6C746743E9"),
+        ["bracket"] = ("83A492D1E6E7FEBB", "DADB02170BB885C0"),
+        ["constrained-link"] = ("9685E10010B55553", "AC16148C53AEB587"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "A2F5068B6C649AD9"),
+        ["flange, the bolt holes suppressed"] = ("", "6F7E88AE1B1582C5"),
+        ["hole-plate"] = ("4F96B2355EB602AF", "DD305904207FA90B"),
+        ["sketched-link"] = ("BB1A958C8F14CC14", "F706A95143A1205D"),
+        ["spacer"] = ("0A811681EC061B25", "32B3F68DCB549D95"),
     };
 
     [Fact]
@@ -263,8 +266,8 @@ public sealed class TravelFileTests
     // constrained-link moved on 22 December 2026 with Refused.RanOutOfTime (above). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "8D44155772D9AD65", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "231D1946602EFC74",
-        ["sketched-link"] = "E13502D89D0A517E", ["spacer"] = "66660386029C5B81",
+        ["bracket"] = "CD9EDF86C90800CA", ["constrained-link"] = "AC16148C53AEB587", ["hole-plate"] = "DD305904207FA90B",
+        ["sketched-link"] = "4352D18F0EB6F87E", ["spacer"] = "6FEB8D8021C121A6",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

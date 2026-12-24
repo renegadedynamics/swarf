@@ -401,7 +401,7 @@ public static partial class BuiltIn
         Chain = Chain.Leads("edges", carriesOn: "edges"),
         Evaluate = i => OfSolid(i.Edges("edges"), "A fillet rounds",
             solid => Lost(solid, i.Edges("edges").Edges, Results.From(Kerf.Modeling.Operations.Fillet(solid, i.Edges("edges").Edges, i.Number("radius"))))),
-        Export = e => $"Losses.Said({e.Of("edges")}, {e["edges"]}, Warned.Kept(Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]})).Value)",
+        Export = e => $"Losses.Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]})",
     };
 
     // A solid with its edges rounded or cut, warned of where a face they don't touch went too (Losses).

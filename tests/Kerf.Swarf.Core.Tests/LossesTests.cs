@@ -34,7 +34,7 @@ public sealed class LossesTests
         var made = Fillet(pinned, top, 3).Value;
         Assert.Equal(2, Losses.Gone(pinned, top, made).Count); // its side and its end
         Core.Warned.Begin();
-        Assert.Same(made, Losses.Said(pinned, top, made));
+        Assert.Same(made, Losses.Cut(pinned, top, (_, _) => made));
         Assert.Equal(Losses.FacesGone, Assert.Single(Core.Warned.Said).Code);
     }
 
