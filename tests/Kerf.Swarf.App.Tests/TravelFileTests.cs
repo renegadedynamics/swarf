@@ -89,15 +89,18 @@ public sealed class TravelFileTests
     // maker gave a curve, which none of these models has. Every code without its Expectation held. Text only.
     // The same five moved again on 23 December 2026 (fix/small-faults-0.13-b): the Expectation they carry says nothing of
     // a curve given no start whose outline is put back exactly. The files' figures held, and every code without its Expectation. Text only.
+    // The same five moved again on 24 December 2026 (feat/an-axis-keeps-its-way): the Expectation they carry can also remember the
+    // line an axis is taken from, which none of these models does. The files' figures held, and every code without its
+    // Expectation. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("83A492D1E6E7FEBB", "01BA7A61715AE4AF"),
+        ["bracket"] = ("83A492D1E6E7FEBB", "D8EFC3DA2A8251FD"),
         ["constrained-link"] = ("9685E10010B55553", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "E984D672112FA241"),
-        ["flange, the bolt holes suppressed"] = ("", "81AB7D3ED923201C"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "6633143E9291F1EF"),
+        ["flange, the bolt holes suppressed"] = ("", "32C7E85117F5BB9F"),
         ["hole-plate"] = ("4F96B2355EB602AF", "231D1946602EFC74"),
-        ["sketched-link"] = ("BB1A958C8F14CC14", "C6DA4412822AD27C"),
-        ["spacer"] = ("0A811681EC061B25", "441C86A3FB1C0336"),
+        ["sketched-link"] = ("BB1A958C8F14CC14", "DED9798BD232D04A"),
+        ["spacer"] = ("0A811681EC061B25", "FC8C7A6C746743E9"),
     };
 
     [Fact]
