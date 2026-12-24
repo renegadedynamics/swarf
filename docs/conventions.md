@@ -2245,7 +2245,7 @@ its normal, as a box's top face does, and an axis `Z` or `Z through (5, 0, 0) mm
   and a list's or a group's node. Only sketches on different planes combined have none (C22).
 - **An axis taken from an edge or a face keeps the way it ran when it was picked** (the owner, 23 December 2026: every axis
   input, Rotate's and all others'; where the way can't be told any more, an error). It was worked out afresh each time, so a
-  level edge tilted by a hair turned a Rotate right round, unsaid. How, *proposed* (23 December 2026):
+  level edge tilted by a hair turned a Rotate right round, unsaid. How, *settled* (owner, 24 December 2026):
   - *The way is a choice in the file.* `axis.of-edge` and `axis.of-face` have **Points** (`points`: `plus-x` to `minus-z`), and
     an edge or a face picked where an axis goes is written in as one of them, inline: `{"axis.of-edge": {"edge": …, "points":
     "plus-x"}}`. One mechanism for every operation with an axis, and nothing remembered unseen (C14, C24).
@@ -3183,7 +3183,7 @@ written inline in an argument.
     2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
     costs some 50 ms, and comparing them 60 to 150 ms more; a shape is measured once, and only as far as a comparison
     looks.
-    - *Changed* (*proposed*, 23 December 2026, `feat/a-moved-selection-warns`, draft 41): **a selection that quietly went to
+    - *Changed* (*settled*, owner, 24 December 2026; proposed 23 December, `feat/a-moved-selection-warns`, draft 41): **a selection that quietly went to
       another element of the same size warns**, as the owner agreed. The chamfer of "the last hole", that hole's cut suppressed, took
       the hole before it unsaid: nothing remembered said that one had been there and wasn't chosen. Two things more are remembered:
       - **`others`**, the elements there were **like** those selected that weren't: each its place and its length or area, at most 256, the
@@ -3207,7 +3207,7 @@ written inline in an argument.
         row that gains a hole at each end, a disc or plate the same on both sides mirrored (it may as well have been turned over), and
         a face tipped more than 30° (D10, meant). **Not seen:** a swap inside the box round more than 256 elements; and a part that looks
         just as it would unturned is taken as not turned, as nobody could see otherwise.
-    - *Changed* (*proposed*, 24 December 2026, `feat/a-moved-selection-warns`, draft 41): **what a selector remembers goes along with each edit that
+    - *Changed* (*settled*, owner, 24 December 2026; proposed that day, `feat/a-moved-selection-warns`, draft 41): **what a selector remembers goes along with each edit that
       changes nothing of its selection, and what was said stands until it is answered**, as a Joint frame's memory does (C34). Until now each comparison was with the
       part as it stood at the pick, however many edits ago. A 60 mm square plate with four holes was made longer, then wider, then its holes larger,
       each rightly said to change nothing; turned a quarter after that, too little of the plate was as it had been to say it was turned, and
@@ -5142,7 +5142,7 @@ written inline in an argument.
     stays beside), **Axes in line** (two round faces' axes one line, centre on centre along it). Edge on edge, corner
     on corner and end on end are the slides' named positions, not pairs. Edge-with-edge and point-on-point pairs are
     not built.
-  - **Axes in line keeps the way each axis ran when its face was picked** (*proposed*, 23 December 2026, with D10): **Face
+  - **Axes in line keeps the way each axis ran when its face was picked** (*settled*, owner, 24 December 2026, with D10): **Face
     points** and **Against points** (`face-points`, `against-points`), tucked, filled in as the pair is made. Worked out afresh,
     a peg in a level hole turned right over when either tilted by a hair. None said, or within 5° of square to it, is
     `swarf.axis-way`. **Flip** is still what turns the part over.
@@ -6654,7 +6654,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     face is still left out (below), as FreeCAD never writes one. (On Kerf 0.13.0, *proposed*, 24 December 2026: Kerf makes a mirror on
     the whole shape part of its geometry as it reads it, but leaves one on a shell inside. `ExactSolids` works that one in a shell at a
     time, and refuses any still left on the faces. A FreeCAD shape mirrored as a whole is told by the room Swarf gives such a copy, none; so
-    one mirrored twice, which came in, is left out too.)
+    one mirrored twice, which came in, is left out too: *settled*, owner, 24 December 2026.)
   - **Whether it is valid is asked as stored and as taken:** two shells that don't agree, the larger facing in, pass as
     valid once turned round, though the smaller then faces in.
   - **A volume Kerf can't confirm** decides which way the solid faces by Kerf's fixed rule, so it is said whichever way
@@ -7750,8 +7750,8 @@ translation of it.
   longer warns there. A turn must do better than each way of laying the part unturned by some way of laying it turned, no longer by one alone, so a part turned over and made longer
   before the turn was worked out is now said.
 
-**C35. A joint puts one part where it is held to another, and the parts run out from the fixed ones as a tree.** *Proposed* (23 December 2026,
-`feat/joints`, the second half of step 17 of [kerf-features.md](kerf-features.md)), but for what is marked *settled* (owner, 23 December 2026).
+**C35. A joint puts one part where it is held to another, and the parts run out from the fixed ones as a tree.** *Settled* (owner, 24 December 2026, and the day before where marked;
+`feat/joints`, the second half of step 17 of [kerf-features.md](kerf-features.md)).
 
 - **One node, `asm.joint`,** in the assembly's block, with a kind (rigid, revolute, slider, cylindrical, planar, ball), so changing the kind keeps
   the rest. It takes two Joint frames (C34), one on the part that moves and one on the part it is held to; two joints may share a frame.
@@ -7783,9 +7783,9 @@ translation of it.
   (`Guides.Joint`), over the parts; the size said is the parts' own. A handle drags a value; on a free one it drags where it is shown, so it stays free. A value with no handle, or whose ring is seen edge on, is a label.
   A turn's nought and pointer are drawn on the side of the axis its part is on (`Handles.JointSide`), a quarter turn at a time from the frame's X, so at a hinge the pointer lies along the lid;
   the value, its limits and the file are as they were. No label covers another or a handle: one that would is drawn beside its point, with a line to it (`Note.GivesWay`). A fit is to the
-  parts, never the marks, so a far limit may run off the view (*proposed*, 23 December 2026).
+  parts, never the marks, so a far limit may run off the view.
 - **A drag or an arrow key stops at a limit** and gives it (`Handles.Past`); a figure typed past it is still the error.
-- **Exploded, each part goes out along the joint that holds it** (`AssemblyExploded`, `Exploding.Along`; *proposed*, 23 December 2026), and what hangs from it goes too, so the order of the
+- **Exploded, each part goes out along the joint that holds it** (`AssemblyExploded`, `Exploding.Along`; *settled*, owner, 24 December 2026), and what hangs from it goes too, so the order of the
   joints is read off the view. It is the view's alone: the graph, the results, what is measured, checked and exported, and the C#, are as they were.
   - *Which way.* Along the joint's Z, off the face where the two frames face each other; else to the side its middle is on of the part that holds it, and the positive way where it is on neither. A slide
     with limits goes the way they let it open. A rigid and a planar joint have the same line, across the faces that meet. A ball has none: from its point towards the part's middle. Where the fixed
@@ -7799,7 +7799,7 @@ translation of it.
 - **In C#,** a part whose Placed by is worked out from something else isn't written (`Unwritten`); everything else is, and refuses as the graph does.
 - *Not said by anything:* two parts passing through each other (Check fit says, and step 18 will); and that "the top face" of a part turned over is its other face, where the two look alike (C34).
 
-**C36. An assembly can be a part of another, as one rigid thing, and every shape in it is told by the way to it.** *Proposed* (23 December 2026,
+**C36. An assembly can be a part of another, as one rigid thing, and every shape in it is told by the way to it.** *Settled* (owner, 24 December 2026; proposed the day before,
 `feat/sub-assemblies`, step 19 of [kerf-features.md](kerf-features.md)).
 
 - **A Part's Shape may be an assembly** made above it, placed as any part is: by its Offset and turn, or by joints. Its own joints hold it inside, and nothing outside moves one part of it

@@ -656,7 +656,16 @@ solver #139 (13), removing, moving and offsetting faces #140, wall thickness and
 
 *Found by designing models with Kerf 0.13.0 (24 December 2026), and put straight on Kerf's GitHub, where each has its example:* STEP out and back losing a dome revolved to the axis
 #148, the mesh of a hollowed loft 0.07 mm off at any deflection #149 (the overlap check has to allow for it), a face left with an open wire where a block is flush with a round boss
-#150, `Thicken` refusing exact network surfaces #151, their fillets' limit given too low #152, `DistanceTo` slow beside a spoked wheel #153, and the guide's `SurfaceLoft` example #154.
+#150, `Thicken` refusing exact network surfaces #151, their fillets' limit given too low #152, `DistanceTo` slow beside a spoked wheel #153, the guide's `SurfaceLoft` example #154, a solid mirrored twice
+read back from BREP with a negative volume #155 (Swarf turns it round as it reads it), a bowl shelled outside closed by a tolerance of 18.8 mm and called valid #156, and the one corner
+of a single closed curve, which can't be rounded #157.
+
+*From the second batch of designs (24 December 2026), none of them wrong and silent.* Refused though it can be built: a thread's ridge with level sides, which 0.12.1 built #158, a grooved rod turned
+down, depending on its height #160, `OffsetFaces` on a bore in a block with twisted sides #161, a body under a freeform skin hollowed with its underside open #163, a patch tangent along part of a
+face's edge #164, a patch of matched curvature at the defaults #165, a patch on the end of an exact network #166, and a rolling-ball chamfer of a chain with a spline #167. Thrown: the assembly's clash
+test on a warning #159, and `DistanceTo` where the kernel gives the figure #172. A hollowed loft's tolerance of 0.04 to 0.09 #162. Slow: `SectionCurve` on a patch #168, `ProjectedCurve` #169 and
+`Enclose` #170. A fitted network with 20 times the poles of the exact one #171. Asked for: a loft smooth with a level face at each end #173, threads #174, a list of every clash #175 and
+reading 3MF #176. The guide: `Wire.FromEdges` #177.
 
 ### 140. Distance misses that a shape is inside a compound
 

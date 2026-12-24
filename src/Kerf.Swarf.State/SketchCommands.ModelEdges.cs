@@ -317,11 +317,12 @@ public static partial class SketchCommands
 
     // Whether a model edge's place can't have changed between two graphs: its selector and the sketch's plane are as they
     // were, and so is every node they use, through and through, and the graph's settings, functions and tables.
+    // What a selector remembers is no change: every edit brings it up to date (Followings), a sketch's own among them.
     private static bool Unchanged(Graph before, Graph after, Node sketch, Node edge)
     {
-        if (before.Find(sketch.Id) is not { Node: var was } || !Equals(was.Arguments.GetValueOrDefault("plane"), sketch.Arguments.GetValueOrDefault("plane")) ||
-            before.Find(edge.Id) is { Node: var old } && !Equals(old.Arguments.GetValueOrDefault(ModelEdges.Of), edge.Arguments.GetValueOrDefault(ModelEdges.Of)) ||
-            !Equals(before.Settings, after.Settings) || !Same(before.Functions, after.Functions) || !Same(before.Tables, after.Tables))
+        if (before.Find(sketch.Id) is not { Node: var was } || !Selectors.SameButRemembered(sketch.Arguments.GetValueOrDefault("plane"), was.Arguments.GetValueOrDefault("plane")) ||
+            before.Find(edge.Id) is { Node: var old } && !Selectors.SameButRemembered(edge.Arguments.GetValueOrDefault(ModelEdges.Of), old.Arguments.GetValueOrDefault(ModelEdges.Of)) ||
+            !Equals(before.Settings, after.Settings) || !SameFunctions(before.Functions, after.Functions) || !Same(before.Tables, after.Tables))
         {
             return false;
         }
@@ -345,7 +346,7 @@ public static partial class SketchCommands
                 continue;
             }
 
-            if (after.Find(id) is not { Node: var now } || before.Find(id) is not { Node: var then } || !(ReferenceEquals(now, then) || Equals(now, then)))
+            if (after.Find(id) is not { Node: var now } || before.Find(id) is not { Node: var then } || !Selectors.SameButRemembered(now, then))
             {
                 return false;
             }
@@ -357,6 +358,10 @@ public static partial class SketchCommands
         }
 
         return true;
+
+        static bool SameFunctions(IEnumerable<Function> a, IEnumerable<Function> b) => Same(a, b) || (a.Count() == b.Count() && a.Zip(b).All(p =>
+            p.First.Id == p.Second.Id && p.First.Name == p.Second.Name && Same(p.First.Inputs, p.Second.Inputs) &&
+            Selectors.SameButRemembered(p.Second.Body, p.First.Body)));
 
         static bool Same<T>(IEnumerable<T> a, IEnumerable<T> b) => ReferenceEquals(a, b) || a.SequenceEqual(b);
     }
