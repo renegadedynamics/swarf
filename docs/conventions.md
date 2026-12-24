@@ -471,6 +471,24 @@ build.
   never come from it. Until step 1, a maker adds their folder in `nuget.config` in place of `kerf-local-feed` (the
   README says so).
 
+**C37. Kerf vouches for its geometry, and what Swarf checks for it is temporary.** *Settled* (owner, 24 December 2026).
+Swarf means to trust Kerf's shapes: right to within a stated tolerance, or refused, or warned of, and where there is a
+tolerance to choose, Kerf takes it. A check of Swarf's that a result is what was asked for stands in for one Kerf should
+make. While Kerf is changing fast such checks are allowed, and each fault found is raised with Kerf (the general request
+is Kerf #214).
+
+- **Two kinds of check.** One that catches a **maker's mistake**, where Kerf does just what it was asked (a sketch off its
+  path, parts that overlap), is Swarf's own and stays. One that **covers for a fault of Kerf's** is temporary.
+- **A temporary check names its Kerf issue,** in the code beside it, and has a test that runs Kerf alone and fails once the
+  fault is gone, saying which check can go. When a new Kerf is taken, those tests are run first and the checks no longer
+  needed are removed.
+- **One is added only for a wrong answer Kerf gives with nothing said,** where a maker is likely to meet it. Where Kerf
+  already refuses or warns, the issue is enough.
+- **Before 1.0 the ones left are gone through with the owner:** each is a known fault of Kerf's.
+
+*Still to do,* before 0.13.0 is released: the checks there are now sorted into the two kinds, each temporary one tied to
+its issue and given its test. Until then few of them say which they are.
+
 ## Projects
 
 **C6. Layers, with UI kept out of the core.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was

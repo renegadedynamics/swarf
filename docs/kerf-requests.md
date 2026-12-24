@@ -682,6 +682,15 @@ From the fourth batch of designs (a teapot, a house, a bicycle), all refusals: `
 by a wrong measure of its area #199; the same mitred sweep made in one place and refused in another #200; `Hollow` open at a step #201, and outwards round an inward corner #202; a frame swept from half way
 along a side #203; a gutter turned one way round a corner #204; `Thicken` over a valley #205. Asked for: dimensions and hatching on drawings #206.
 
+From the fifth (a desk fan, a bottle and its mould, a sheet-metal lantern). Silent: a curved wire sunk into a ring isn't joined to it #207 (Swarf warns where a Join leaves separate pieces, but not where
+other parts hold them together), and a mirrored sketch's `Center()` is the origin #208 (Swarf asks for none). A closed spline bends unevenly by where it begins #209; a fillet refused "on 0 of 1 edges" #210;
+the foot of a square boss can't be rounded #211; `BendPosition` is public and unused #212. Asked for: reading DXF #213.
+
+Found while mending Shell: a cylinder cut by four slanted planes, shelled with sharp corners and one face open, holds up to twice what it should, valid and with nothing said #215. Swarf doesn't see it yet.
+
+**The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
+faults are temporary until then (C37).
+
 ### 140. Distance misses that a shape is inside a compound
 
 **What:** `Shape.Distance` to an outer compound, which is what a `Part`'s `Shape` is, gives the distance to its surface with `IsInside` false and no diagnostics when the first shape is
