@@ -199,18 +199,69 @@ public static class AssemblyShapes
             : null;
     }
 
-    /// <summary>The part a Joint frame is taken from, beside it in its assembly, and what it is called; null where it is taken from none.</summary>
-    public static (NodeId Node, string Name)? FramePart(Graph graph, Node frame, string input = "pick")
+    /// <summary>What a Joint frame is taken from.</summary>
+    /// <param name="Node">The part beside it in its assembly: what a joint moves.</param>
+    /// <param name="Name">What it is called, by its whole way: "left hinge.pin".</param>
+    /// <param name="Inside">The way on from the part, by names, where that is an assembly and the frame is on a part in it (C36); else none.</param>
+    public sealed record FrameOn(NodeId Node, string Name, IReadOnlyList<string> Inside)
     {
-        if (frame.Arguments.GetValueOrDefault(input) is not Selector { Of: NodeReference { Node: var part } } || graph.Find(frame.Id) is not { Owners: [.., var (assembly, _)] } ||
-            assembly.Operation != Flow.Assembly)
+        /// <summary>Whether two are on one shape: the same part, by the same way.</summary>
+        public bool Same(FrameOn other) => Node == other.Node && Inside.SequenceEqual(other.Inside);
+    }
+
+    /// <summary>The part a Joint frame is taken from, beside it in its assembly, and what it is called; null where it is taken from none.</summary>
+    public static FrameOn? FramePart(Graph graph, Node frame, string input = "pick")
+    {
+        if (frame.Arguments.GetValueOrDefault(input) is not Selector { Of: var of } || graph.Find(frame.Id) is not { Owners: [.., var (assembly, _)] } || assembly.Operation != Flow.Assembly ||
+            PartOf(of) is not var (part, inside))
         {
             return null;
         }
 
         var block = assembly.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes ?? [];
         var at = Enumerable.Range(0, block.Count).Where(i => block[i].Id == part && block[i].Operation == Flow.Part).Take(1).ToList();
-        return at.Count == 0 ? null : (part, Called(block, at[0]));
+        return at.Count == 0 ? null : new(part, string.Join(".", [Called(block, at[0]), .. inside]), inside);
+    }
+
+    /// <summary>The node a reference to a part starts at, and the names it goes on by into the assembly that places; null for any other argument.</summary>
+    public static (NodeId Node, IReadOnlyList<string> Inside)? PartOf(Argument argument) => argument switch
+    {
+        NodeReference r => (r.Node, []),
+        PathReference { Root: NodeReference r } p when p.Steps.All(s => s is NameStep) => (r.Node, [.. p.Steps.Select(s => ((NameStep)s).Name)]),
+        _ => null,
+    };
+
+    /// <summary>The Part nodes a path goes on through from a part beside it, into the assembly that places and those in it (C36): "left hinge.pin"
+    /// goes through pin. As far as the graph can tell; none for any other path.</summary>
+    public static IReadOnlyList<Node> Through(Graph graph, PathReference path)
+    {
+        var found = new List<Node>();
+        var at = path.Root is NodeReference { Node: var root } ? graph.Find(root)?.Node : null;
+        foreach (var step in path.Steps)
+        {
+            if (step is not NameStep { Name: var name } || at is null || Inner(graph, at)?.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes.FirstOrDefault(n => n.Name == name) is not { } next)
+            {
+                break;
+            }
+
+            found.Add(next);
+            at = next;
+        }
+
+        return found;
+    }
+
+    /// <summary>The Assembly node a Part places, itself or as a group's shape; null for a part that is one shape, and where only running it can tell
+    /// (one a function gives, or a loop).</summary>
+    public static Node? Inner(Graph graph, Node part)
+    {
+        if (part.Operation != Flow.Part || part.Arguments.GetValueOrDefault("shape") is not { } shape || HandingOn.Resolve(graph, shape) is not { Left.Count: 0 } reached ||
+            graph.Find(reached.Target)?.Node is not { } made)
+        {
+            return null;
+        }
+
+        return (made.Operation == Flow.Group ? Flow.ShapeOf(made, Registry.Default.Find) : made) is { Operation: Flow.Assembly } assembly ? assembly : null;
     }
 
     /// <summary>
@@ -238,7 +289,7 @@ public static class AssemblyShapes
             {
                 Try = $"Pick a straight edge or a flat face on {part.Name}.", Input = "zero-pick",
             }
-            : zero.Node == part.Node ? null : new(BuiltIn.FrameOfTwoParts, $"Its zero is from {zero.Name}, and it is on {part.Name}: the two would turn against each other.")
+            : zero.Same(part) ? null : new(BuiltIn.FrameOfTwoParts, $"Its zero is from {zero.Name}, and it is on {part.Name}: the two would turn against each other.")
             {
                 Try = $"Pick a straight edge or a flat face on {part.Name}.", Input = "zero-pick",
             };

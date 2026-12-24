@@ -154,9 +154,9 @@ public static partial class BuiltIn
         }
 
         var (move, against, offset) = ((JointFrameValue)i["move"], (JointFrameValue)i["against"], i.Vector("offset").ToVector());
-        return new JointValue(type, Joints.Between(move.Frame, against.Frame, i.Choice("ways") == Facing, offset, i.Number("turn"), moved, turned), move, against, figures.ToSchematiqList())
+        return new JointValue(type, Joints.Between(move.OnPart, against.OnPart, i.Choice("ways") == Facing, offset, i.Number("turn"), moved, turned), move, against, figures.ToSchematiqList())
         {
-            Held = (Placement.FromFrame(against.Frame) * Placement.Translation(offset)).Frame, TiltMost = type == Joints.Ball ? Given("tilt-most") : null,
+            Held = (Placement.FromFrame(against.OnPart) * Placement.Translation(offset)).Frame, TiltMost = type == Joints.Ball ? Given("tilt-most") : null,
         };
     }
 

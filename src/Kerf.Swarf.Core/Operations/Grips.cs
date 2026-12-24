@@ -172,6 +172,7 @@ public static class GripsOf
             SurfaceValue s => Boxes.Of((Shape)s.Shell),
             _ => Boxes.Of((Shape)((MeshValue)v).Shape),
         }).TryGet(out var box) ? box : null)).Box,
+        AssemblyValue a => a.Box.TryGet(out var round) ? round : null, // one part of another assembly, placed whole
         _ => null,
     };
 

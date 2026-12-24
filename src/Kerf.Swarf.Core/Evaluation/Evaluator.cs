@@ -635,6 +635,13 @@ public sealed class Evaluator
                 result = (Raised(changed, node, scope), result.FromCache);
             }
 
+            // What an assembly or a part says of itself (two parts in one place, none at all, a shape since changed) is as true of an assembly it goes
+            // in (C36), which is all a maker may be looking at: it travels there, saying whose it is.
+            if (result.Value is AssemblyValue or PlacedValue && result.Value.Warnings.Any(w => OfAssemblies.Contains(w.Code) && w.RaisedAt is null))
+            {
+                result = (Whose(result.Value, node, scope), result.FromCache);
+            }
+
             // What a node holds that was raised at another (a loop's, an if's or a call's body's last node's, a list's item's)
             // is carried here: said in the words of a step made from it, never as this node's own fault, and each once,
             // however many ways it came (a sketch's plane and a model edge of the same carrier).
@@ -1343,7 +1350,7 @@ public sealed class Evaluator
                     continue;
                 }
 
-                // One copy for a shape and a place, so a part no joint has moved is the same value and isn't drawn again.
+                // One copy for a shape and a place, so a part no joint has moved is the same value and isn't drawn again; an assembly is put there whole.
                 var place = places[k].Place;
                 var (moved, _) = await evaluator.Compute(new CacheKey("assembly: a part where its joints put it", 1, [Bare(part.Shape), new PlaneValue(place.Frame)]), "Placing a part by its joints",
                     () => BuiltIn.Held(Bare(part.Shape), place), Number, token).ConfigureAwait(false);
@@ -1395,7 +1402,8 @@ public sealed class Evaluator
             }
 
             var parts = new List<AssemblyPart>();
-            var shapes = new List<Value>();
+            // Each shape's number is its place among all of them, in the order AssemblyValue.Every goes through them; an inner assembly's own is below 0.
+            var (shapes, inners) = (new Dictionary<Value, int>(), new Dictionary<Value, int>());
             var joints = new List<AssemblyJoint>();
             var carried = new List<Notice>();
             var (leftOut, named) = (new List<string>(), SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
@@ -1432,11 +1440,22 @@ public sealed class Evaluator
                     continue;
                 }
 
-                var kind = shapes.FindIndex(s => s.Equals(placed.Shape));
-                if (kind < 0)
+                int kind;
+                if (placed.Inner is { } whole)
                 {
-                    kind = shapes.Count;
-                    shapes.Add(placed.Shape);
+                    foreach (var leaf in whole.Every)
+                    {
+                        shapes.TryAdd(leaf.Part.Placed.Shape, shapes.Count);
+                    }
+
+                    inners.TryAdd(whole, -1 - inners.Count);
+                    kind = inners[whole];
+                    leftOut.AddRange(whole.LeftOut.Select(n => $"{called}.{n}"));
+                }
+                else
+                {
+                    shapes.TryAdd(placed.Shape, shapes.Count);
+                    kind = shapes[placed.Shape];
                 }
 
                 var (shapeName, shapeNode) = AssemblyShapes.Of(graph, inner);
@@ -1465,7 +1484,16 @@ public sealed class Evaluator
                 WhyNotGrounded = notGrounded, LeftOut = leftOut.ToSchematiqList(), Named = named, Joints = joints.ToSchematiqList(), Warnings = [.. carried],
             };
             // One shape twice in one place looks like one part, and is two in every file and every count.
-            var together = parts.GroupBy(p => (p.Kind, Where(p.Placed))).Where(g => g.Count() > 1).ToList();
+            var together = parts.GroupBy(p => (p.Kind, Where(p.Placed))).Where(g => g.Count() > 1).Select(g => g.ToList()).ToList();
+            // And one in an inner assembly with one outside it, or in another. Two in the same one are that one's to say, and two assemblies in one
+            // place are said whole.
+            var said = together.SelectMany(g => g.Select(p => (p.Node, First: g[0].Node))).ToDictionary(p => p.Node, p => p.First);
+            if (parts.Exists(p => p.Placed.Inner is not null))
+            {
+                together.AddRange(assembly.Every.GroupBy(l => (l.Part.Kind, Where(l.Part.Placed)))
+                    .Select(g => g.DistinctBy(l => said.GetValueOrDefault(l.Top, l.Top)).ToList()).Where(g => g.Count > 1).Select(g => g.Select(l => l.Part).ToList()));
+            }
+
             if (together.Count > 0)
             {
                 assembly = assembly with
@@ -1473,19 +1501,20 @@ public sealed class Evaluator
                     Warnings =
                     [
                         .. assembly.Warnings,
-                        .. together.Select(g => new Notice(BuiltIn.SamePlace, $"{AssemblyValue.Listed(g.Select(p => p.Name))} are {(g.Count() == 2 ? "both" : "all")} " +
-                            $"{g.First().ShapeName ?? "the same shape"} in the same place, so they look like one part.")
+                        .. together.Select(g => new Notice(BuiltIn.SamePlace, $"{AssemblyValue.Listed(g.Select(p => p.Name))} are {(g.Count == 2 ? "both" : "all")} " +
+                            $"{g[0].ShapeName ?? "the same shape"} in the same place, so they look like one part.")
                         {
-                            Try = $"Give {(g.Count() == 2 ? "one of them" : "all but one")} another {(g.Any(p => p.Placed.ByJoints) ? "place" : "Offset or Angle")}, or delete {(g.Count() == 2 ? "one" : "them")}.",
+                            Try = $"Give {(g.Count == 2 ? "one of them" : "all but one")} another {(g.Exists(p => p.Placed.ByJoints) ? "place" : "Offset or Angle")}, or delete {(g.Count == 2 ? "one" : "them")}.",
                         }),
                     ],
                 };
             }
 
-            return parts.Count > 0 ? assembly : assembly with
+            return assembly.Every.Count > 0 ? assembly : assembly with
             {
                 Warnings =
                 [
+                    .. assembly.Warnings,
                     new Notice(BuiltIn.EmptyAssembly, leftOut.Count == 0 ? "It has no parts yet, so there is nothing to show or export." : "Every part of it is suppressed, or its shape is, so there is nothing to show or export.")
                     {
                         Try = leftOut.Count == 0 ? "Add a part for each shape it is made of." : "Unsuppress a part, or the shape it places.",
@@ -1748,11 +1777,14 @@ public sealed class Evaluator
             if (operation.Id == Flow.JointFrame && AssemblyShapes.FramePart(graph, scope.Nodes[index]) is { } held)
             {
                 // It has run: what was picked on it was selected of its shape.
-                var place = Position(scope, held.Node) is { } partAt && await scope.Tasks[partAt].ConfigureAwait(false) is PlacedValue there ? there.Place : Kerf.Topology.Placement.Identity;
+                var there = Position(scope, held.Node) is { } partAt ? await scope.Tasks[partAt].ConfigureAwait(false) as PlacedValue : null;
+                var place = there?.Place ?? Kerf.Topology.Placement.Identity;
+                // On a part inside: where its assembly has it, a joint there having put it so.
+                var inside = held.Inside.Count > 0 && there?.Inner?.Every.FirstOrDefault(l => l.Part.Name == string.Join(".", held.Inside)) is { } on ? on.Part.Placed.Place : Kerf.Topology.Placement.Identity;
                 value = value switch
                 {
                     ErrorValue unmade => BuiltIn.InPart(unmade, held.Name),
-                    JointFrameValue frame => frame with { Part = held.Node, PartName = held.Name, Place = place },
+                    JointFrameValue frame => frame with { Part = held.Node, PartName = held.Name, Place = place, Within = inside },
                     _ => value,
                 };
             }
@@ -1827,6 +1859,28 @@ public sealed class Evaluator
                 : w).ToList();
             var own = raised.Where(o => !o.IsCarried && o.RaisedAt == node.Id).Select(Key).ToHashSet();
             return value with { Warnings = [.. raised.Where(w => !(w.IsCarried && own.Contains(Key(w))))] };
+        }
+
+        // What is said of an assembly, or of a part of one, that an assembly it goes in says too.
+        private static readonly HashSet<string> OfAssemblies = [BuiltIn.SamePlace, BuiltIn.EmptyAssembly, BuiltIn.LaterShape];
+
+        // Those raised to travel, each in its own words with the name of what it is of.
+        private Value Whose(Value value, Node node, Scope scope)
+        {
+            var name = (node.Name ?? (scope.Within is null ? Apart.Label(graph, node.Id) : $"a {evaluator._registry.Find(node.Operation)!.DisplayName}")) + scope.Within;
+            return value with
+            {
+                Warnings =
+                [
+                    .. value.Warnings.Select(w => !OfAssemblies.Contains(w.Code) || w.RaisedAt is not null ? w : w.Carrying is var (said, advice) ? w with
+                    {
+                        RaisedAt = node.Id, RaisedIn = scope.Way is { } way ? Ways.WithoutPasses(way) : null, Way = scope.Way,
+                        CarriedAs = w.Code == BuiltIn.SamePlace ? $"In {name}, {said}"
+                            : said.StartsWith("It ", StringComparison.Ordinal) ? $"{name}{said[2..]}" : said.Replace("Every part of it", $"Every part of {name}", StringComparison.Ordinal),
+                        CarriedTry = w.Code == BuiltIn.LaterShape ? advice?.Replace("Give its Shape", $"Give {name}'s Shape", StringComparison.Ordinal) : $"In {name}: {advice}",
+                    } : w),
+                ],
+            };
         }
 
         // The input a warning was put after ("Edges" of "Edges: This selector …"), where it was.
@@ -1916,7 +1970,7 @@ public sealed class Evaluator
                     Warnings = [],
                 },
             // Its parts' warnings too, as a list's items': a kept result must not hold what was said of one another time.
-            AssemblyValue a when a.Warnings.Count > 0 || a.Parts.Any(p => p.Placed.Warnings.Count > 0 || p.Placed.Shape.Warnings.Count > 0) =>
+            AssemblyValue a when a.Warnings.Count > 0 || a.Parts.Any(p => p.Placed.Warnings.Count > 0 || p.Placed.Shape.Warnings.Count > 0 || p.Placed.Inner is not null) =>
                 a with { Parts = a.Parts.Select(p => p with { Placed = p.Placed with { Shape = Bare(p.Placed.Shape), Warnings = [] } }).ToSchematiqList(), Warnings = [] },
             { Warnings.Count: > 0 } => value with { Warnings = [] },
             _ => value,
@@ -2591,6 +2645,12 @@ public sealed class Evaluator
                     var owner = Describe(parent.Nodes[s.ParentIndex], s.ParentIndex);
                     if (!Flow.TakesFrom(parent.Nodes[s.ParentIndex].Operation))
                     {
+                        if (scope.Nodes[index].Operation == Flow.Part)
+                        {
+                            return (Fail(BuiltIn.InItself, $"It is inside {owner}, so it can't place {owner}: an assembly would be a part of itself, without end.",
+                                         "Choose a shape, or an assembly, made above this one."), "");
+                        }
+
                         return (Fail("swarf.own-block", $"{parameter.DisplayName} refers to {owner}, which this node is inside: it has no result until its nodes " +
                                                         "have run, and gives them nothing to work on.", $"Choose a node before {owner} for {parameter.DisplayName}."), "");
                     }
@@ -2646,6 +2706,12 @@ public sealed class Evaluator
                 if (value is OffValue off)
                 {
                     return new OffValue(off.Root, null);
+                }
+
+                // A part that places an assembly is stepped into as the assembly is (C36).
+                if (value is PlacedValue { Inner: { } inner })
+                {
+                    value = inner;
                 }
 
                 switch (step, value)
@@ -2769,6 +2835,12 @@ public sealed class Evaluator
             }
 
             ModelShape? model = shape switch { PartValue p => p.Part, SketchValue s => s.Sketch, _ => null };
+            if (ofPart && shape is AssemblyValue)
+            {
+                var whole = AssemblyShapes.FramePart(graph, scope.Nodes[index], path.Split('/')[0])!.Name;
+                return new ErrorValue(BuiltIn.FrameOfNoPart, $"{whole} is an assembly, and a face or an edge is of one of its parts.") { Try = $"Pick it on the part of {whole} it is to be on." };
+            }
+
             if (shape is AssemblyValue or PlacedValue)
             {
                 return new ErrorValue(shape is AssemblyValue ? Parameter.AssemblyNotTaken : Parameter.PlacedNotTaken,

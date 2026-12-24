@@ -305,8 +305,9 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public bool RefusesAssemblies { get; init; }
 
     /// <summary>Whether an assembly may be given for it, on its own or in a list or a group: only where it takes any value, to keep
-    /// it, count it or pass it on. Never by default, so an operation written later refuses one until it is made to work with it.</summary>
-    public bool TakesAssembly => (Kind == ValueKind.Any || KeepsItems) && !RefusesAssemblies;
+    /// it, count it or pass it on, or says it does (a Part's Shape). Never by default, so an operation written later refuses one until it is made to
+    /// work with it.</summary>
+    public bool TakesAssembly => (Kind == ValueKind.Any || KeepsItems || AlsoAccepts.Contains(ValueKind.Assembly)) && !RefusesAssemblies;
 
     /// <summary>Whether one placed part may be given for it: only where what is asked is whether it failed (Is error).</summary>
     public bool TakesPlaced => Kind == ValueKind.Any && AcceptsErrors && Name != Flow.From;
@@ -839,6 +840,13 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 
     /// <summary>For a Part of an assembly, what it is called there, and the colour the assembly gives it (<c>#rrggbb</c>) where it has none of its own.</summary>
     public (string Name, string Colour)? InAssembly { get; init; }
+
+    /// <summary>For a Part that places another assembly, the colours its shapes have in the assembly it goes in, in order, where they aren't those they
+    /// have in their own: one shape has one colour in all of it (C36). Null where they are, or it isn't known.</summary>
+    public IReadOnlyList<string>? InnerColours { get; init; }
+
+    /// <summary>For a Part whose shape only the running code can tell from an assembly.</summary>
+    public bool MayBeAssembly { get; init; }
 
     /// <summary>Whether the solid an input's selection is of is known, as C# (<see cref="Of"/>).</summary>
     public bool HasShape(string name) => shapes?.ContainsKey(name) == true;

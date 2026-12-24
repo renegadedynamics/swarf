@@ -350,6 +350,15 @@ public static class HandingOn
                         return whole && reached.Left.Count == 0 && target.Passes ? null : target.Root;
                     }
 
+                    // On through a part into the assembly it places: a frame on a part in there that is off is off with it.
+                    foreach (var inside in AssemblyShapes.Through(graph, p))
+                    {
+                        if (off.TryGetValue(inside.Id, out var there))
+                        {
+                            return there.Root;
+                        }
+                    }
+
                     return p.Root is NodeReference owner && seeds.TryGetValue(owner.Node, out var from) ? from : null;
                 }
 

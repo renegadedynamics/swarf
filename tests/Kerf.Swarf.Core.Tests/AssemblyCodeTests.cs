@@ -106,7 +106,11 @@ public sealed class AssemblyCodeTests
             Graph Of(Node last) => Linked([Tray, Bolt, .. nodes, last]);
             cases.Add(($"Move of {what}", Of(Node("op.move", ("shape", given), ("by", Vector(1, 0, 0))))));
             cases.Add(($"Cut by {what}", Of(Node("op.cut", ("target", Ref(Tray)), ("tool", given)))));
-            cases.Add(($"Part of {what}", Of(Assembly("outer", Part("in", given)))));
+            if (what is "a part" or "a list")
+            {
+                cases.Add(($"Part of {what}", Of(Assembly("outer", Part("in", given)))));
+            }
+
             if (what != "a list")
             {
                 cases.Add(($"Fillet of {what}", Of(Node("op.fillet", ("edges", new Selector(Selects.Edges, given, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1))))));

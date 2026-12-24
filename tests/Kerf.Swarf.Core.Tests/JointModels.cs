@@ -55,8 +55,13 @@ internal static class Jointed
 
     public static (string, Argument) ByJoints => ("placed-by", Choice("joints"));
 
-    public static Node Frame(string name, Node part, string rule, string points = "out", string zero = "x", params (string, Argument)[] more) =>
-        Node("asm.frame", [("pick", Select("select.faces", Ref(part), rule)), ("points", Choice(points)), ("zero", Choice(zero)), .. more]).Named(name);
+    public static Node Frame(string name, Node part, string rule, string points = "out", string zero = "x", params (string, Argument)[] more) => Frame(name, Ref(part), rule, points, zero, more);
+
+    /// <summary>A frame on a part inside the assembly a part places, by the names that lead there.</summary>
+    public static Argument Inside(Node part, params string[] way) => new PathReference(Ref(part), [.. way.Select(n => new NameStep(n))]);
+
+    public static Node Frame(string name, Argument part, string rule, string points = "out", string zero = "x", params (string, Argument)[] more) =>
+        Node("asm.frame", [("pick", Select("select.faces", part, rule)), ("points", Choice(points)), ("zero", Choice(zero)), .. more]).Named(name);
 
     public static Node Joint(string? name, string type, Node move, Node against, params (string, Argument)[] more) =>
         Node("asm.joint", [("type", Choice(type)), ("move", Ref(move)), ("against", Ref(against)), .. more]) is var joint && name is null ? joint : joint.Named(name!);
