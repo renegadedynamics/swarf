@@ -11,7 +11,7 @@ joint of its kind does: a hinge turns, a slide slides. Change the box, and the l
 ## Steps
 
 1. Put the parts in an Assembly, and select it, so that all of them show.
-2. **Shift+click** a face or an edge on the part that is to move: the inside of its hinge's hole, or the face it sits on. For a drawer, pick an edge that runs the way it slides, or its front face: it slides along the edge, or the way the face points.
+2. **Shift+click** a face or an edge on the part that is to move: the inside of its hinge's hole, or the face it sits on. For a drawer, pick an edge that runs the way it slides, on the drawer and on its case; or its back and the inside of the case's back, which face each other. Not a side: it would slide the way that side points.
 3. **Shift+click** the one it meets on the other part.
 4. In the panel, choose **Hinge**, **Slide**, **Fix** or another. Two round things offer a hinge first; anything else, fixing.
 
