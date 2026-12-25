@@ -696,6 +696,11 @@ Found while sorting Swarf's checks (25 December 2026): a fillet or a chamfer tak
 `ProjectLines` of faces one by one fails where their lines lie on each other #221; `Offset` inside a ball cut by planes, with its default round corners, leaves walls far too thin and says nothing #218 (Swarf doesn't see it); and `Offset`
 of some solids cut by many planes throws where it should refuse #222.
 
+From the sixth (a wire basket, a chain and padlock, a tap; 25 December 2026). Wrong and called valid: a straight wire through a ring where the ring's seam is can be left out of a join or a cut #224 (Swarf
+doesn't see it), and the mesh of a solid with a very narrow step is left open and written to STL #225. `FindMaximumFilletRadius` gives a limit under which many radii fail #227. Refused: hollowing a
+post lofted from two circles once a branch or a bore meets it, which 0.12.1 did #226; joining two round bars sunk a little into each other #228; blends that run into each other #230. Slow: the
+gap between a pin and a bore that a small hole crosses #229.
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
