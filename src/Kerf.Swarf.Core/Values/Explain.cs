@@ -437,7 +437,12 @@ public static class Explain
             ("The faces don't meet.", "A face ends at its edges, and isn't carried on past them. Make one larger, or pick the face that does reach the other.")),
         new(["curve.where-faces-meet"], ["modeling.intersection-tangent"], _ =>
             ("The faces only touch, or lie on each other, so there is no one curve where they meet.", "Move one so that it passes through the other.")),
-        new(["curve.on-faces", "curve.where-faces-meet", "curve.from-views"], ["modeling.curve-inexact"], _ =>
+        // Kerf loses a curve whose middle falls just on an edge of one of the faces (issue to be filed on Kerf: "ProjectedCurve is inexact where a line's middle falls on
+        // an edge of a face"; FaceCurveTests has the test that fails once it is mended, and these words of the middle can go then).
+        new(["curve.on-faces"], ["modeling.curve-inexact"], _ =>
+            ("Kerf couldn't trace the curve on the faces closely enough, so it was refused rather than shown as right. That can be only because the curve's middle falls just on the edge of one of the faces.",
+             "Make the curve a little longer or shorter at one end, so that its middle is off the edge. If that doesn't help, use fewer faces, or a shorter curve.")),
+        new(["curve.where-faces-meet", "curve.from-views"], ["modeling.curve-inexact"], _ =>
             ("Kerf couldn't trace the curve closely enough, so it was refused rather than shown as right.", "Use fewer faces, or a shorter curve; or one that doesn't run along the very edge of a face.")),
         new(["op.enclose"], ["modeling.enclose-not-manifold"], _ =>
             ("Three or more of the faces meet along one edge, so they don't close round one solid.", "Take out the face that isn't part of the outside: one across the inside, or one given twice.")),

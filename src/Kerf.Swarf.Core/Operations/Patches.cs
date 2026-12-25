@@ -248,7 +248,9 @@ public static class Patches
         if (swells is { } far && far > Swell * width)
         {
             said.Add(("swarf.patch-swells", $"The patch swells {F(System.Math.Round(far, 3))} mm past its loop, which is {F(System.Math.Round(width, 3))} mm across{(beside.Count > 0 ? ", to carry on the faces beside it" : "")}.",
-                beside.Count > 0 ? "If that isn't meant, add a point under Through points to hold it in, or set Beside the loop to Free." : "If that isn't meant, add a point under Through points to hold it in."));
+                // Bending as the faces do, it takes no points: they would be hidden.
+                curvature ? "If that isn't meant, set Beside the loop to Free. Nothing can hold it in while its curvature is to be the faces' own."
+                : beside.Count > 0 ? "If that isn't meant, add a point under Through points to hold it in, or set Beside the loop to Free." : "If that isn't meant, add a point under Through points to hold it in."));
         }
 
         check();
