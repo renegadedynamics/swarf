@@ -1118,6 +1118,14 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: \"corners\" is where each of \"run\"'s edges begins, and for an open curve where the last ends, each three finite numbers.");
             }
 
+            if (expect.Among is null ? expect.AmongChosen != 0 || expect.AmongNear is not null
+                : expect.Among.Count is 0 || expect.Among.Count > most || expect.AmongChosen < 0 || expect.AmongChosen >= expect.Among.Count || expect.AmongNear is { } near && !Three(near) ||
+                  expect.Among.Any(b => b.Length != 7 || !b.All(double.IsFinite) || b[6] < 0 || Enumerable.Range(0, 3).Any(i => b[i] > b[i + 3])))
+            {
+                throw new GraphFileException($"{remembered}: \"among\" is the curves one was taken of, 1 to {most}, each by the least corner of the box round it, the greatest, and its length; \"among-chosen\" which was taken, from 0; " +
+                                             "and \"among-near\" the point that chose it, three finite numbers.");
+            }
+
             var on = kind == "meetings" ? places.Count : kind == "made" ? 0 : 1;
             if (expect.On.Count != on || expect.On.Any(o => o.Edge < 0 || expect.Run.Count > 0 && o.Edge >= expect.Run.Count || !(o.Part is >= 0 and <= 1)))
             {

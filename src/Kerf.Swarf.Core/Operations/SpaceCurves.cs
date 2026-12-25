@@ -636,9 +636,12 @@ public static class SpaceCurves
     /// places as they would be had it started elsewhere or run the other way; and the curve itself: its edges from its start, how
     /// far along the first it starts, which edge and what part of the way along it each place is, and the point a distance along.
     /// </summary>
+    /// <remarks>Where a whole curve was one of several (an opening, a piece of a curve laid on faces: <see cref="FaceCurves"/>), the last says of them all: the box
+    /// round each, its least corner then its greatest, and how long it is; which was taken; and the point it was the nearest to, where one chose it. Null for any other.</remarks>
     public delegate void Took(string kind, System.Collections.Generic.IReadOnlyList<Point3D> places, int chosen,
                               System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Point3D>> others,
-                              (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, System.Func<double, Point3D> At) course);
+                              (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, System.Func<double, Point3D> At) course,
+                              (System.Collections.Generic.IReadOnlyList<double[]> All, int Chosen, Vector3D? Near)? among = null);
 
     // A curve as it is told, with where on its edges some distances along it are.
     private static (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, System.Func<double, Point3D> At) Whole(
@@ -730,7 +733,7 @@ public static class SpaceCurves
         }
         else
         {
-            Told(course, took is null ? null : (_, places, chosen, others, whole) => took(corner ? "closed-corner" : "closed-start", places, chosen, others, whole));
+            Told(course, took is null ? null : (_, places, chosen, others, whole, _) => took(corner ? "closed-corner" : "closed-start", places, chosen, others, whole));
         }
     }
 

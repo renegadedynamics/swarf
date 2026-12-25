@@ -892,6 +892,23 @@ public static partial class GraphFile
             w.WriteRawValue(() => $"[{string.Join(", ", expect.Corners.Select(Numbers))}]", 2);
             w.WritePropertyName("on");
             w.WriteRawValue(() => $"[{string.Join(", ", expect.On.Select(o => Numbers([o.Edge, o.Part])))}]", 2);
+            // Of several curves, each by the box round it (its least corner, its greatest) and its length; which was taken; and the point that chose it.
+            if (expect.Among is { } among)
+            {
+                w.WriteStartArray("among");
+                foreach (var b in among)
+                {
+                    w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{Numbers(b)}", 1);
+                }
+
+                w.WriteEndArray();
+                w.WriteNumber("among-chosen", expect.AmongChosen);
+                if (expect.AmongNear is { } near)
+                {
+                    w.WritePropertyName("among-near");
+                    w.WriteRawValue(() => Numbers(near), 1);
+                }
+            }
         }
 
         if (expect.Elements is { } elements)
@@ -2022,11 +2039,11 @@ public static partial class GraphFile
     {
         if (aCase)
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt", "missed", "as-made");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "among", "among-chosen", "among-near", "part-frame", "others", "more-others", "doubt", "missed", "as-made");
         }
         else
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "part-frame", "others", "more-others", "doubt", "missed");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "line", "places", "chosen", "run", "corners", "on", "among", "among-chosen", "among-near", "part-frame", "others", "more-others", "doubt", "missed");
         }
 
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
@@ -2046,8 +2063,19 @@ public static partial class GraphFile
             }
 
             var box = Property(e, "shape", where, JsonValueKind.Object);
+            var several = e.TryGetProperty("among", out _);
+            if (!several && new[] { "among-chosen", "among-near" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } without)
+            {
+                throw new GraphFileException($"{where}: \"{without}\" says more of \"among\", the curves one was taken of, and there is none.");
+            }
+
             return new Selection.Expectation(Int(e, "count", where), types)
             {
+                Among = !several ? null : [.. Property(e, "among", where, JsonValueKind.Array).EnumerateArray().Select(b => b.ValueKind == JsonValueKind.Array && b.GetArrayLength() == 7
+                    ? b.EnumerateArray().Select(c => Number(c, where)).ToArray()
+                    : throw new GraphFileException($"{where}: \"among\" is a list of curves, each seven numbers: the least corner of the box round it, the greatest, and its length."))],
+                AmongChosen = several ? Int(e, "among-chosen", where) : 0,
+                AmongNear = e.TryGetProperty("among-near", out _) ? Three(e, "among-near", where) : null,
                 Shape = Extent(box, $"{where}, its shape", "mean"),
                 Mean = Three(box, "mean", $"{where}, its shape"),
                 Places = [.. Property(e, "places", where, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 3
@@ -2066,7 +2094,7 @@ public static partial class GraphFile
             };
         }
 
-        if (new[] { "chosen", "run", "corners", "on" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } alone)
+        if (new[] { "chosen", "run", "corners", "on", "among", "among-chosen", "among-near" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } alone)
         {
             throw new GraphFileException($"{where}: \"{alone}\" says more of the \"places\" a node took, and it has none.");
         }

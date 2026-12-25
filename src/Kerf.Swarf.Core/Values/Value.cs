@@ -609,7 +609,7 @@ public sealed record PlacesValue() : SelectionValue(NoShape)
 
     public override ValueKind Kind => ValueKind.Any;
     public override int Count => Now?.Count ?? 0;
-    public override string Summary => Now?.Types is ["meetings"] ? Count == 1 ? "1 meeting" : $"{Count} meetings" : Now?.Types is [Selection.Expectation.FrameKind] ? "a place and two ways" : "a start and a way";
+    public override string Summary => Now?.Among is { } among ? $"one of {among.Count}" : Now?.Types is ["meetings"] ? Count == 1 ? "1 meeting" : $"{Count} meetings" : Now?.Types is [Selection.Expectation.FrameKind] ? "a place and two ways" : "a start and a way";
 }
 
 /// <summary>

@@ -71,7 +71,7 @@ public sealed class FaceCurveTests
             return error;
         }
 
-        Assert.All(value.Warnings.Where(w => w.Code != BuiltIn.NotRemembered), w => Assert.Contains(w.Code, said[0]));
+        Assert.All(value.Warnings.Where(w => w.Code is not (BuiltIn.NotRemembered or BuiltIn.MadeFromChangedSelection)), w => Assert.Contains(w.Code, said[0]));
         if (!again)
         {
             return value;
@@ -146,6 +146,20 @@ public sealed class FaceCurveTests
         Assert.Empty(Said(made));
     }
 
+    // Through points is hidden while a patch bends as the faces do, so what to do about a swell doesn't name it: and what it says to do works.
+    [Fact]
+    public async Task A_swell_that_bends_as_the_faces_do_says_a_way_out_that_is_there()
+    {
+        var ball = Node("part.sphere", ("diameter", Mm(20)), ("align", Choice("centre"))).Named("ball");
+        var cap = Node("op.split", ("shape", Ref(ball)), ("plane", PlaneOf("XY", -6)), ("keep", Choice("bottom"))).Named("cap");
+        Node On(string beside) => beside == "free" ? Node("op.patch", ("edges", Edges(cap, Top))) :
+            Node("op.patch", ("edges", Edges(cap, Top)), ("beside", Choice(beside)), ("faces", Faces(cap, ".Where(GeomType.Sphere)")));
+        var swells = SurfaceOf(await Last(ball, cap, On("curvature"))).Warnings.Single(w => w.Code == "swarf.patch-swells");
+        Assert.DoesNotContain("Through points", swells.Try, StringComparison.Ordinal);
+        Assert.Contains("set Beside the loop to Free", swells.Try, StringComparison.Ordinal);
+        Assert.Empty(Said(SurfaceOf(await Last(ball, cap, On("free")))));
+    }
+
     [Fact]
     public async Task Bending_as_faces_that_bend_different_ways_at_a_corner_is_refused_in_words()
     {
@@ -195,6 +209,37 @@ public sealed class FaceCurveTests
         Assert.Equal("2, of which this is 2, counted from the largest", Figure(hole, "Openings"));
     }
 
+    // Sixteen tiles with two missing, touching at a corner: the two are one opening that comes to the corner twice, and no loop.
+    [Fact]
+    public async Task Two_holes_that_touch_at_a_corner_say_so()
+    {
+        async Task<Value> Tiles(double at, params (string, Argument)[] given)
+        {
+            var tiles = new List<Node>();
+            var tops = new List<Node>();
+            double[] sizes = [10, at, 20 - at, 10];
+            for (var x = 0; x < 4; x++)
+            {
+                for (var y = 0; y < 4; y++)
+                {
+                    if ((x, y) is not ((1, 1) or (2, 2)))
+                    {
+                        var tile = Node("part.box", ("length", Mm(sizes[x])), ("width", Mm(10)), ("height", Mm(5))).Named($"t{x}{y}");
+                        var placed = Node("op.move", ("shape", Ref(tile)), ("by", Vector(sizes.Take(x).Sum() + (sizes[x] / 2), (10 * y) + 5, 0))).Named($"p{x}{y}");
+                        tiles.AddRange([tile, placed]);
+                        tops.Add(PickFaces(placed, Top));
+                    }
+                }
+            }
+
+            return await Last([.. tiles, Listed([.. tops]).Named("tops"), Opening(Up, given)]);
+        }
+
+        var error = ErrorOf(await Tiles(10, ("which", Choice("near")), ("near", Vector(10, 15, 5))), "swarf.opening-touches");
+        Assert.Contains("comes twice to one place, (20, 20, 5) mm", error.Message, StringComparison.Ordinal);
+        Assert.Equal("faces", error.Input);
+    }
+
     [Fact]
     public async Task What_closes_all_round_says_it_has_no_opening()
     {
@@ -212,6 +257,190 @@ public sealed class FaceCurveTests
         var made = await Last(box, lid, nearly, Opening(Up, ("which", Choice("near")), ("near", Vector(10, 0, 20))));
         // The two sides of the seam are 0.001 mm apart: either the point can't tell them apart, or the one taken is said to be a seam.
         Assert.True(made is ErrorValue { Code: "swarf.opening-either" } || Said(made).Contains("swarf.opening-seam"), Words(made));
+    }
+
+    // ----- Which of several, remembered
+
+    // A model that has settled, remembering what it took, and then has one input changed: its last node's value, the same three ways.
+    private static async Task<Value> Edited(Node[] made, Node node, string input, Argument to)
+    {
+        var settled = await Filled(Linked(made));
+        var was = (await new Evaluator().Evaluate(settled, Token))[settled.Nodes[^1].Id];
+        Assert.False(was is ErrorValue, Words(was));
+        Assert.All(was.Warnings, w => Assert.Contains(w.Code, new[] { "swarf.nearest-is-far" }));
+        return await Of(settled.Replace(settled[node.Id].WithArgument(input, to)));
+    }
+
+    private static string? Changed(Value v)
+    {
+        Assert.False(v is ErrorValue, Words(v));
+        return v.Warnings.SingleOrDefault(w => w.Code == BuiltIn.SelectionChanged) is { } said ? $"{said.Message} {said.Try}" : null;
+    }
+
+    private static Node Plate(double length, double width, double height) => Node("part.box", ("length", Mm(length)), ("width", Mm(width)), ("height", Mm(height))).Named("plate");
+
+    private static (Node[] Made, Node Plate, Node Drill, Node Placed, Node Bored) Bored(double x = 0)
+    {
+        var (plate, drill) = (Plate(40, 40, 5), Can(6, 60));
+        var placed = Node("op.move", ("shape", Ref(drill)), ("by", Vector(x, 0, 0))).Named("placed");
+        var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(placed))).Named("bored");
+        return ([plate, drill, placed, bored], plate, drill, placed, bored);
+    }
+
+    // The hole a point chose has gone, or been moved right away: the outer edge is all there is, and a Patch of it is 57 times the size.
+    [Fact]
+    public async Task Another_opening_taken_after_an_edit_is_said()
+    {
+        var (made, _, _, placed, bored) = Bored();
+        var opening = Opening(Faces(bored, Top), ("which", Choice("near")), ("near", Vector(3, 0, 5)));
+        var gone = await Edited([.. made, opening], placed, "by", Vector(100, 0, 0));
+        Assert.Contains("Another one is taken than when this was made: it is now the one about (0, 0, 5) mm, 160 mm long, and was the one about (0, 0, 5) mm, 18.85 mm long.", Changed(gone), StringComparison.Ordinal);
+        Assert.Contains("put the Nearest point on the one you mean", Changed(gone), StringComparison.Ordinal);
+        var patched = SurfaceOf(await Edited([.. made, opening, Patch()], placed, "by", Vector(100, 0, 0)));
+        Assert.Equal(1600, patched.Area, 6);
+        Assert.Contains(BuiltIn.MadeFromChangedSelection, Said(patched));
+    }
+
+    [Fact]
+    public async Task Another_mouth_or_side_taken_after_an_edit_is_said()
+    {
+        var box = Block20();
+        var tall = await Edited([box, Opening(Faces(box, Walls), ("which", Choice("near")), ("near", Vector(10, 0, 20)))], box, "height", Mm(45));
+        Assert.Contains("it is now the one about (0, 0, 0) mm, 80 mm long, and was the one about (0, 0, 20) mm", Changed(tall), StringComparison.Ordinal);
+        // The point by itself says too that it is no longer plain which it means.
+        Assert.Contains("swarf.nearest-is-far", Said(tall));
+        // A line laid on both sides of a plate.
+        var (plate, line) = (Plate(40, 40, 5), Line("line", -10, 0, 30, 10, 0, 30));
+        var sides = Listed(PickFaces(plate, Top), PickFaces(plate, Bottom)).Named("sides");
+        var under = await Edited([plate, line, sides, OnFaces(line, Ref(sides), ("which", Choice("near")), ("near", Vector(0, 0, 5)))], plate, "height", Mm(12));
+        Assert.Contains("it is now the one about (0, 0, 0) mm, 20 mm long, and was the one about (0, 0, 5) mm", Changed(under), StringComparison.Ordinal);
+        Assert.Contains("swarf.nearest-is-far", Said(under));
+    }
+
+    [Fact]
+    public async Task The_largest_opening_becoming_another_is_said()
+    {
+        var (small, large) = (Plate(10, 10, 5).Named("small"), Plate(12, 12, 5).Named("large"));
+        var aside = Node("op.move", ("shape", Ref(large)), ("by", Vector(40, 0, 0))).Named("aside");
+        var sheets = Listed(PickFaces(small, Top), PickFaces(aside, Top)).Named("sheets");
+        Node[] made = [small, large, aside, sheets, Opening(Up, ("which", Choice("largest")))];
+        Assert.Contains("it is now the one about (0, 0, 5) mm, 60 mm long, and was the one about (40, 0, 5) mm", Changed(await Edited(made, small, "length", Mm(20))), StringComparison.Ordinal);
+        Assert.Null(Changed(await Edited(made, small, "length", Mm(11))));
+        Assert.Null(Changed(await Edited(made, large, "length", Mm(30))));
+        Assert.Null(Changed(await Edited(made, aside, "by", Vector(60, 20, 0))));
+    }
+
+    // The same one, grown, moved a little, or carried with its part, is followed with nothing said.
+    [Fact]
+    public async Task The_same_one_changed_is_followed_quietly()
+    {
+        var (made, plate, drill, placed, bored) = Bored();
+        Node[] near = [.. made, Opening(Faces(bored, Top), ("which", Choice("near")), ("near", Vector(3, 0, 5)))];
+        foreach (var (node, input, to, round) in new (Node, string, Argument, double)[]
+        {
+            (drill, "diameter", Mm(12), 12 * Math.PI), (drill, "diameter", Mm(2), 2 * Math.PI),
+            (placed, "by", Vector(2, 1, 0), 6 * Math.PI), (plate, "length", Mm(90), 6 * Math.PI), (plate, "height", Mm(6), 6 * Math.PI),
+        })
+        {
+            var now = CurveOf(await Edited(near, node, input, to));
+            Assert.Equal(round, now.Length, 6);
+            Assert.True(Said(now).Count == 0, $"{input} {round}: {string.Join("; ", now.Warnings.Select(w => w.Message))}");
+        }
+
+        // Grown till the point is about as near the outer edge, that is said of the point, and not that it is another.
+        var wide = await Edited(near, drill, "diameter", Mm(30));
+        Assert.Equal(["swarf.nearest-is-far"], Said(wide));
+        // A point made from the part goes with it: the top mouth of four walls, however tall, wherever they are moved to and however they are turned.
+        var box = Block20();
+        var moved = Node("op.move", ("shape", Ref(box)), ("by", Vector(0, 0, 0))).Named("moved");
+        var turned = Node("op.rotate", ("shape", Ref(moved)), ("axis", AxisOf("Z")), ("angle", Deg(0))).Named("turned");
+        var corner = Node("point.along", ("curve", Edges(turned, ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("measured", Choice("part")), ("part", Plain(0.5))).Named("corner");
+        Node[] walls = [box, moved, turned, corner, Opening(Faces(turned, Walls), ("which", Choice("near")), ("near", Ref(corner)))];
+        foreach (var (node, input, to) in new (Node, string, Argument)[] { (box, "height", Mm(45)), (box, "height", Mm(3)), (moved, "by", Vector(30, -500, 70)), (turned, "angle", Deg(20)) })
+        {
+            var now = await Edited(walls, node, input, to);
+            Assert.True(Changed(now) is null, $"{input}: {Changed(now)}");
+        }
+    }
+
+    // Where a point was put about midway, or nothing plainly answers to what was there, that is said, not guessed.
+    [Fact]
+    public async Task A_choice_that_cant_be_told_is_said()
+    {
+        var box = Block20();
+        Assert.Equal(["swarf.nearest-is-far"], Said(await Last(box, Opening(Faces(box, Walls), ("which", Choice("near")), ("near", Vector(10, 0, 13))))));
+        // One sheet, and then another somewhere else.
+        var (one, other) = (Plate(10, 10, 5).Named("one"), Plate(8, 6, 5).Named("other"));
+        var away = Node("op.move", ("shape", Ref(other)), ("by", Vector(100, 0, 0))).Named("away");
+        Node[] made = [one, other, away, Opening(Faces(one, Top), ("which", Choice("largest")))];
+        Assert.Contains("can't be told", Changed(await Edited(made, made[^1], "faces", Faces(away, Top))), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Where_faces_meet_remembers_which_too()
+    {
+        var (can, ball) = (Can(), Node("part.sphere", ("diameter", Mm(40)), ("align", Choice("centre"))).Named("ball"));
+        var within = Node("op.move", ("shape", Ref(can)), ("by", Vector(5, 0, 0))).Named("within");
+        var lift = Node("op.move", ("shape", Ref(ball)), ("by", Vector(0, 0, 0))).Named("lift");
+        Node[] made = [can, ball, within, lift, Meet(Faces(within, Round), Faces(lift, ".Where(GeomType.Sphere)"), ("which", Choice("near")), ("near", Vector(5, 10, 16)))];
+        Assert.Null(Changed(await Edited(made, lift, "by", Vector(0, 0, 1))));
+        Assert.Contains("Another one is taken", Changed(await Edited(made, lift, "by", Vector(0, 0, -31))), StringComparison.Ordinal);
+    }
+
+    // In a function, which is taken is remembered for each call; and a curve of picked edges laid down remembers where it starts beside it.
+    [Fact]
+    public async Task Each_call_remembers_which_it_took_beside_where_its_curve_starts()
+    {
+        var high = new FunctionInput("high", ValueKind.Number, Dimension.Length);
+        var plate = Node("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", new Input("high"))).Named("plate");
+        var bar = Node("op.move", ("shape", Ref(Bar)), ("by", Vector(0, 0, 60))).Named("bar");
+        var sides = Listed(PickFaces(plate, Top), PickFaces(plate, Bottom)).Named("sides");
+        var laid = Node("curve.on-faces", ("curve", Edges(bar, ".ParallelTo(Axis.X).GroupBy(Axis.Z).First().GroupBy(Axis.Y).First()")), ("faces", Ref(sides)), ("which", Choice("near")), ("near", Vector(0, -5, 10)));
+        var function = new Function("fn.laid", "Laid", [high], Body(plate, Bar, bar, sides, laid));
+        var (one, two) = (Node("fn.laid", ("high", Mm(10))), Node("fn.laid", ("high", Mm(11))));
+        var settled = await Filled(new Graph(Body(one, two)) { Functions = [function] });
+        var taken = settled.EveryNode().Single(n => n.Operation == "curve.on-faces").Taken!;
+        Assert.Equal(2, taken.Cases.Count);
+        Assert.All(taken.Cases.Entries, c => Assert.True(c.Value.Expect is { Types: ["open"], Places.Count: 5, Among.Count: 2, AmongNear: not null }, c.Value.Expect.ToString()));
+        Assert.Empty((await Of(settled)).Warnings);
+        var results = await new Evaluator().Evaluate(settled.Replace(settled[two.Id].WithArgument("high", Mm(24))), Token);
+        Assert.DoesNotContain(results[one.Id].Warnings, w => w.Code is BuiltIn.SelectionChanged or BuiltIn.MadeFromChangedSelection);
+        Assert.Contains(results[two.Id].Warnings, w => w.Code is BuiltIn.SelectionChanged or BuiltIn.MadeFromChangedSelection);
+        var said = new List<IReadOnlyList<string>>();
+        ExportSweep.Build([CSharpExport.Export(settled.Replace(settled[two.Id].WithArgument("high", Mm(24))))], said);
+        Assert.Contains(BuiltIn.SelectionChanged, said[0]);
+    }
+
+    private static readonly Node Bar = Node("part.box", ("length", Mm(20)), ("width", Mm(10)), ("height", Mm(4))).Named("raw-bar");
+
+    [Fact]
+    public async Task What_was_taken_is_kept_in_the_file_which_refuses_what_it_couldnt_be()
+    {
+        var box = Block20();
+        Node[] made = [box, Opening(Faces(box, Walls), ("which", Choice("near")), ("near", Vector(10, 0, 20)))];
+        // Remembering nothing, it says so, by the node and by the code: one of several was chosen.
+        var bare = Linked(made);
+        bare = bare.Replace(bare.Nodes[^1] with { Taken = Selector.OfPlaces() });
+        Assert.Contains((await Of(bare)).Warnings, w => w.Code == BuiltIn.NotRemembered && w.Try!.Contains("the one you mean", StringComparison.Ordinal));
+        var graph = await Filled(Linked(made));
+        var text = GraphFile.Write(graph);
+        Assert.Equal(graph.Nodes[^1].Taken!.Expect, GraphFile.Read(text).Nodes[^1].Taken!.Expect);
+        void Refuses(string from, string to, string why)
+        {
+            Assert.Contains(from, text, StringComparison.Ordinal);
+            Assert.Contains(why, Assert.Throws<GraphFileException>(() => GraphFile.Read(text.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        }
+
+        Refuses("[-10, -10, 0, 10, 10, 0, 80]", "[-10, -10, 0, 10, 10, 0]", "each seven numbers");
+        Refuses("[-10, -10, 0, 10, 10, 0, 80]", "[10, -10, 0, -10, 10, 0, 80]", "the least corner of the box");
+        var chosen = graph.Nodes[^1].Taken!.Expect!.AmongChosen;
+        Refuses($"\"among-chosen\": {chosen}", "\"among-chosen\": 2", "which was taken, from 0");
+        // The largest needs no point; the only one is no choice, and nothing of it is missed.
+        var tile = Plate(9, 9, 9);
+        Assert.True((await Filled(Linked(tile, Opening(Faces(tile, Top), ("which", Choice("largest")))))).Nodes[^1].Taken?.Expect is { AmongNear: null, Among.Count: 1 });
+        var only = await Filled(Linked(tile, Opening(Faces(tile, Top))));
+        Assert.True(only.Nodes[^1].Taken?.Expect is { NothingChosen: true });
+        Assert.Empty((await Of(only.Replace(only.Nodes[^1] with { Taken = Selector.OfPlaces() }))).Warnings);
     }
 
     // ----- Bridges
@@ -292,6 +521,13 @@ public sealed class FaceCurveTests
         ErrorOf(await Last(a, on, Bridge(a, on, ("from-where", Choice("start")), ("to-where", Choice("end")))), "modeling.bridge-loops");
         var touching = Line("touching", 10, 0, 0, 10, 9, 0);
         ErrorOf(await Last(a, touching, Bridge(a, touching)), "swarf.points-together");
+        // All but touching, it is made, too small to see, and that is said.
+        foreach (var (gap, said) in new (double, string[])[] { (0.0002, ["swarf.bridge-short"]), (0.02, []) })
+        {
+            var nearly = Line("nearly", 10 + gap, 0, 0, 10 + gap, 9, 0);
+            Assert.Equal(said, Said(await Last(a, nearly, Bridge(a, nearly))));
+        }
+
         var ring = Sketch("circle c (30, 20) 2.5\nfix c").Named("ring");
         ErrorOf(await Last(a, ring, Bridge(a, ring)), "swarf.bridge-closed");
         CurveOf(await Last(a, ring, Bridge(a, ring, ("to-where", Choice("part")), ("to-part", Plain(0.25)))));
@@ -388,6 +624,33 @@ public sealed class FaceCurveTests
         var bend = Sketch(string.Create(CultureInfo.InvariantCulture, $"line l (-30, 0) (0, 0)\narc a ({-20 * Sin(1)}, {20 * Cos(1)}) (0, 0) ({20 - (20 * Sin(1))}, {20 * Cos(1)})\nfix l\nfix a")).Named("bend");
         var high = At(bend, 30, "high");
         Assert.Equal(2, CurveOf(await Last(plate, bend, high, OnFaces(high, Faces(plate, Top)))).Segments.Count);
+    }
+
+    // A line over two plates 5 mm apart, whose middle falls just on the first one's edge: Kerf's fault, said in words, and the way out they give works.
+    [Fact]
+    public async Task A_line_whose_middle_is_on_an_edge_of_a_face_says_what_to_change()
+    {
+        var plate = Node("part.box", ("length", Mm(100)), ("width", Mm(40)), ("height", Mm(5))).Named("plate");
+        var other = Node("op.move", ("shape", Ref(plate)), ("by", Vector(105, 0, 0))).Named("other");
+        var tops = Listed(PickFaces(plate, Top), PickFaces(other, Top)).Named("tops");
+        Task<Value> Laid(double to)
+        {
+            var line = Line("line", -30, 0, 20, to, 0, 20);
+            return Last(plate, other, tops, line, OnFaces(line, Ref(tops), ("which", Choice("near")), ("near", Vector(0, 0, 5))));
+        }
+
+        var error = ErrorOf(await Laid(130), "modeling.curve-inexact");
+        Assert.Contains("middle falls just on the edge", error.Message, StringComparison.Ordinal);
+        Assert.Contains("a little longer or shorter at one end", error.Try, StringComparison.Ordinal);
+        foreach (var to in new[] { 130.5, 129.5 })
+        {
+            Assert.Equal(80, CurveOf(await Laid(to)).Length, 6);
+        }
+
+        // In Kerf alone: once it gives the two pieces, or the nearer, the words of the middle can go from Explain.
+        static Kerf.Topology.Face Of(double x) => ((Part)(Kerf.Topology.Placement.Translation(new Vector3D(x, 0, 0)) * (Part)new Box(100, 40, 5))).Faces().OrderByDescending(f => f.PositionAt(0.5, 0.5).Z).First();
+        var made = ProjectedCurve.Make(new Kerf.Modeling.Line(new Point3D(-30, 0, 20), new Point3D(130, 0, 20)), [Of(0), Of(105)], new ProjectionOptions { Direction = new Vector3D(0, 0, -1), Near = new Point3D(0, 0, 2.5) });
+        Assert.True(made.Error is { Code.Value: "modeling.curve-inexact" }, "Kerf now lays a line whose middle is on a face's edge: take the words of the middle out of Explain.");
     }
 
     // What a Kerf fit leaves where a smooth curve closes, or runs on from one edge to the next, is taken out: a sweep follows it all the way round.
@@ -513,6 +776,15 @@ public sealed class FaceCurveTests
         var apart = Line("apart", 50, 0, 0, 60, 0, 10);
         ErrorOf(await Last(plan, apart, Views(plan, apart)), "modeling.projection-misses");
         ErrorOf(await Last(plan, side, Views(plan, side, ("second-along", Vector(0, 0, 2)))), "swarf.views-one-way");
+        // A second view that turns back is several curves, or a part of one, until the two are swapped, as both say.
+        var level = Line("level", 0, 0, 0, 30, 0, 0);
+        var hook = Node("curve.polyline", ("points", new ArgumentList([Vector(0, 0, 0), Vector(20, 0, 3), Vector(12, 0, 8), Vector(30, 0, 12)]))).Named("hook");
+        Assert.Contains("swap them", ErrorOf(await Last(level, hook, Views(level, hook)), "swarf.several-curves").Try, StringComparison.Ordinal);
+        var piece = CurveOf(await Last(level, hook, Views(level, hook, ("which", Choice("near")), ("near", Vector(0, 0, 0)))));
+        Assert.Contains("swap them", piece.Warnings.Single(w => w.Code == "swarf.curve-part-missed").Try, StringComparison.Ordinal);
+        var whole = CurveOf(await Last(level, hook, Views(hook, level, ("first-along", Vector(0, 1, 0)), ("second-along", Vector(0, 0, 1)))));
+        Assert.Equal(Math.Sqrt(409) + Math.Sqrt(89) + Math.Sqrt(340), whole.Length, 5);
+        Assert.Equal(3, whole.Segments.Count);
         ErrorOf(await Last(plan, side, Views(plan, side, ("first-along", Vector(1, 0, 0)))), "swarf.view-end-on");
     }
 

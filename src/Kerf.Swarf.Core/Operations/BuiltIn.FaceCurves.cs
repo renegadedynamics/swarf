@@ -50,12 +50,14 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Curve,
         Chain = Chain.None,
+        Takes = ["faces", "which", "near"],
         Evaluate = i =>
         {
             try
             {
                 var which = i.Choice("which");
-                return Curved(FaceCurves.Opening(Plain(i["faces"]), which, which == NearestOne ? i.Vector("near").ToVector() : null));
+                Selection.Expectation? took = null;
+                return Curved(FaceCurves.Opening(Plain(i["faces"]), which, which == NearestOne ? i.Vector("near").ToVector() : null, Taking(t => took = t, null, null))) with { Took = took };
             }
             catch (Refused refused)
             {
@@ -65,7 +67,7 @@ public static partial class BuiltIn
         Export = e =>
         {
             var which = Chosen(e.Literal("which")) ?? OnlyOne;
-            return $"FaceCurves.Kept(FaceCurves.Opening({e["faces"]}, {Results.String(which)}{(which == NearestOne ? $", {e["near"]}" : "")}))";
+            return $"FaceCurves.Kept(FaceCurves.Opening({e["faces"]}, {Results.String(which)}{(which == NearestOne ? $", {e["near"]}" : "")}{(which == OnlyOne ? "" : Taking(e, null, null))}))";
         },
     };
 
@@ -196,7 +198,7 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Curve,
         Chain = Chain.None,
-        Takes = ["curve"],
+        Takes = ["curve", "faces", "which", "near"],
         Evaluate = i =>
         {
             try
@@ -236,18 +238,20 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Curve,
         Chain = Chain.None,
+        Takes = ["first", "second", "which", "near"],
         Evaluate = i =>
         {
             try
             {
-                return Curved(FaceCurves.Meeting(Plain(i["first"]), Plain(i["second"]), NearGiven(i), TryForSeconds(i, TryForLonger)));
+                Selection.Expectation? took = null;
+                return Curved(FaceCurves.Meeting(Plain(i["first"]), Plain(i["second"]), NearGiven(i), TryForSeconds(i, TryForLonger), Taking(t => took = t, null, null))) with { Took = took };
             }
             catch (Refused refused)
             {
                 return RefusedCurve(refused, refused.Said.StartsWith("Second", StringComparison.Ordinal) ? "second" : "first");
             }
         },
-        Export = e => $"FaceCurves.Kept(FaceCurves.Meeting({e["first"]}, {e["second"]}{NearGiven(e)}{CurveSeconds(e)}))",
+        Export = e => $"FaceCurves.Kept(FaceCurves.Meeting({e["first"]}, {e["second"]}{NearGiven(e)}{CurveSeconds(e)}{((Chosen(e.Literal("which")) ?? OnlyOne) == NearestOne ? Taking(e, null, null) : "")}))",
     };
 
     private static Operation CurveFromViews() => new()
@@ -273,7 +277,7 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Curve,
         Chain = Chain.None,
-        Takes = ["first"],
+        Takes = ["first", "which", "near"],
         Evaluate = i =>
         {
             try

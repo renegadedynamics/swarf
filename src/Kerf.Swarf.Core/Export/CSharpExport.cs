@@ -228,6 +228,15 @@ public static class CSharpExport
             parts.Add($"Run = [{string.Join(", ", e.Run.Select(n => n.ToString(CultureInfo.InvariantCulture)))}]");
             parts.Add($"Corners = [{string.Join(", ", e.Corners.Select(A))}]");
             parts.Add($"On = [{string.Join(", ", e.On.Select(o => $"({o.Edge.ToString(CultureInfo.InvariantCulture)}, {N(o.Part)})"))}]");
+            if (e.Among is { } among)
+            {
+                parts.Add($"Among = [{string.Join(", ", among.Select(A))}]");
+                parts.Add($"AmongChosen = {e.AmongChosen.ToString(CultureInfo.InvariantCulture)}");
+                if (e.AmongNear is { } near)
+                {
+                    parts.Add($"AmongNear = {A(near)}");
+                }
+            }
         }
 
         if (e.FrameX is { } frameX && e.FrameNormal is { } frameNormal)
@@ -2576,7 +2585,7 @@ public static class CSharpExport
             var inBlock = context.Inputs is not null || context.Loops.Count > 0;
             if (!inBlock && taken.Expect is null)
             {
-                return took => frame ? $"Instance.NoPlacesRemembered({StringLiteral(Expectation.FrameKind)})" : $"Instance.NoPlacesRemembered({took[..took.IndexOf(',', StringComparison.Ordinal)]})";
+                return took => frame ? $"Instance.NoPlacesRemembered({StringLiteral(Expectation.FrameKind)})" : "Instance.NoPlacesRemembered(kind, among is not null)";
             }
 
             if (!_takings.TryGetValue(taken, out var number))

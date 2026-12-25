@@ -44,8 +44,8 @@ public static partial class BuiltIn
 
     // What a node's rule took, kept with its result for the evaluator to check against what the node remembers: told by the shape
     // its edges, or its face, are of, and by which of their shape's edges the curve is of.
-    private static SpaceCurves.Took Taking(Action<Expectation> told, Value by, Value curve) =>
-        (kind, places, chosen, others, course) => told(Expectation.OfPlaces(kind, places, chosen, others, course, ShapeOf(by), ShapeOf(curve)));
+    private static SpaceCurves.Took Taking(Action<Expectation> told, Value? by, Value? curve) =>
+        (kind, places, chosen, others, course, among) => told(Expectation.OfPlaces(kind, places, chosen, others, course, among, by is null ? null : ShapeOf(by), curve is null ? null : ShapeOf(curve)));
 
     private static ModelShape? ShapeOf(Value value) => value switch
     {
@@ -56,10 +56,10 @@ public static partial class BuiltIn
 
     // The same in the exported code: what the rule took, checked there against what the node remembers. Nothing, for a node that
     // remembers nothing at all (a graph built without it).
-    private static string Taking(ExportInputs e, string by, string curve)
+    private static string Taking(ExportInputs e, string? by, string? curve)
     {
-        string Shape(string name) => e.HasShape(name) ? e.Of(name) : e.Kind(name) == ValueKind.Sketch ? e[name] : "null";
-        return e.Remembers is not { } check ? "" : $", took: (kind, places, chosen, others, course) => {check($"kind, places, chosen, others, course, {Shape(by)}, {Shape(curve)}")}";
+        string Shape(string? name) => name is null ? "null" : e.HasShape(name) ? e.Of(name) : e.Kind(name) == ValueKind.Sketch ? e[name] : "null";
+        return e.Remembers is not { } check ? "" : $", took: (kind, places, chosen, others, course, among) => {check($"kind, places, chosen, others, course, among, {Shape(by)}, {Shape(curve)}")}";
     }
 
     // A rule of the curves' and points' own refused: the node's error, on the input it is about.

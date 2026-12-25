@@ -593,7 +593,7 @@ public static partial class BuiltIn
 
         var what = of switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" };
         Notice? warning = null;
-        if (expect is null && now.Types is ["made"])
+        if (expect is null && now.NothingChosen)
         {
             return selection; // a curve that was made starts where it was made from: nothing was chosen, so nothing is missed
         }
@@ -602,7 +602,8 @@ public static partial class BuiltIn
         {
             warning = new Notice(NotRemembered, Selection.Instance.NotRememberedWords(what))
             {
-                Try = of == Selects.Places ? now.Types is ["meetings"] ? "Check it is the place you mean, then remember it."
+                Try = of == Selects.Places ? now.Among is not null ? "Check it is the one you mean, then remember it."
+                    : now.Types is ["meetings"] ? "Check it is the place you mean, then remember it."
                     : now.Types is [Expectation.FrameKind] ? "Check where it is and which way it points, then remember it." : "Check where it starts and which way it runs, then remember it."
                     : "Check the selection, then remember it.",
             };
@@ -613,6 +614,7 @@ public static partial class BuiltIn
             {
                 Try = of != Selects.Places ? "Check the selection; if it's right, remember it, so the node warns only if it changes again."
                     : now.Types is [Expectation.FrameKind] ? "Look at it on the part. If it's where you mean, remember it, so the node warns only if that changes again. If not, pick the face or edge you mean, or change Points or Zero from and then remember it."
+                    : expect.AmongDiffers(now) is not null ? "If it's the one you mean, remember it, so the node warns only if that changes again. If not, put the Nearest point on the one you mean, or choose another with Which."
                     : now.Types is ["meetings"] ? "If it's the place you mean, remember it, so the node warns only if that changes again. If not, choose another with Which."
                     : "If it's right as it is, remember it, so the node warns only if that changes again. If not, turn on the switch that runs it the other way, or pick other edges.",
                 Where = expect.Where(now, value switch

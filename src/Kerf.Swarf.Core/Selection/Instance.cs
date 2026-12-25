@@ -137,8 +137,9 @@ public static class Instance
     public static void CheckedPlaces(string kind, System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D> places, int chosen,
                                      System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D>> others,
                                      (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, System.Func<double, Kerf.Geometry.Point3D> At) course,
+                                     (System.Collections.Generic.IReadOnlyList<double[]> All, int Chosen, Kerf.Geometry.Vector3D? Near)? among,
                                      ModelShape? shape, ModelShape? of, Cases cases) =>
-        Check(() => Selections.Expectation.OfPlaces(kind, places, chosen, others, course, shape, of), cases, kind is "made" or "made-start");
+        Check(() => Selections.Expectation.OfPlaces(kind, places, chosen, others, course, among, shape, of), cases, among is null && kind is ("made" or "made-start"));
 
     // Something worked out now against what is remembered of it for the instance the code is in; where there was nothing to
     // choose there, it isn't missed that nothing is remembered.
@@ -206,9 +207,11 @@ public static class Instance
 
     /// <summary>What a node took, outside every function and loop, where it remembers nothing: Swarf's warning,
     /// unless there was nothing to choose.</summary>
-    public static void NoPlacesRemembered(string kind)
+    /// <param name="kind">What it took (<see cref="Selections.Expectation.Places"/>).</param>
+    /// <param name="among">Whether it was one of several.</param>
+    public static void NoPlacesRemembered(string kind, bool among = false)
     {
-        if (kind != "made")
+        if (among || kind != "made")
         {
             Warned.Add(NotRemembered, NotRememberedWords("places"));
         }
