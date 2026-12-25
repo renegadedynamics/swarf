@@ -174,8 +174,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **A shell that doesn't really close is an error.** A wall too thick for the curve of a bowl or a vase stopped short of the opening,
   and the solid was made with only a warning. Swarf now measures whether the wall reaches each open face and refuses if it doesn't, with how far short it
   stops. A shell that closes to within its tolerance still builds.
-- **A shell opened through a face whose edges were rounded first is an error.** Kerf left it closed over, and said nothing. Shell
-  the solid, then round its rim.
+- **A Sweep with a Rail, or through several sections, is held to the path as a plain one is.** A profile left where it is but
+  off the path is an error, and one leaning more than 10° from square is warned of.
 - **An edit elsewhere no longer starts a slow step again.** A long loft or Boolean the edit doesn't touch carries on, where
   each quick edit stopped it and began another, and several copies could run at once and slow each other.
 - **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, an
@@ -249,6 +249,17 @@ means a development build or one of those candidates.
 - **Check fit can miss an overlap where a part is a mesh.** With an imported mesh (an STL or a 3MF), it can say two parts are
   apart, or only touch, when they overlap: two thin plates that overlap at a corner, for example. Don't rely on its
   answer for a mesh; look at the parts together as well. Solids aren't affected. To be fixed in 0.13.0.
+
+### Fixed since the third release candidate
+
+- **A shell opened through a face whose edges were rounded first is an error.** Kerf leaves it closed over and says nothing, so a
+  box rounded all over and then shelled with its top open would have printed with a lid on. Shell the solid, then round its rim.
+- **A sweep's sketch drawn above or below XY goes to the path's start.** With Profile **At the start** it was swept as far ahead of the
+  path as it was drawn above XY, skewed, with nothing said: a spring of 2 mm wire, its circle
+  drawn 5 mm up, held 534 mm³ for 635. Now its height makes no difference. A sketch that isn't level with XY is refused there, where a tilted one came out too thin; place it across the path and choose
+  **Where it is**.
+- **A sweep's sketch left Where it is, but off the path, is said.** Behind the path's start or past its end, it is refused; at more than
+  10° off square to the path part-way along it, the sweep is made and warns that it is thinner than the sketch.
 
 ### Kerf 0.12: changed since development builds on Kerf 0.11
 

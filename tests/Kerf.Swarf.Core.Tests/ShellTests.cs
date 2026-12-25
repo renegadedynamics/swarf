@@ -48,6 +48,39 @@ public sealed class ShellTests
         Assert.True(part.IsValid);
     }
 
+    // 24 December 2026: Kerf 0.12.1 (its issue 179) leaves a shell closed where the edges round its opening were rounded first: valid, unwarned, with an open one's volume, and an
+    // STL of it has a lid. The node and the exported code refuse it alike; the same box rounded but for its top opens.
+    [Theory]
+    [InlineData("", "inside", true)] // every edge
+    [InlineData(".GroupBy(Axis.Z).Last()", "inside", true)] // the top's alone
+    [InlineData(".ParallelTo(Axis.Z)", "inside", false)] // the upright ones
+    [InlineData(".GroupBy(Axis.Z).First()", "inside", false)] // the bottom's
+    public async Task A_shell_whose_openings_edges_were_rounded_first_is_refused_as_Kerf_leaves_it_closed_over(string edges, string side, bool closed)
+    {
+        var box = S.Box(40, 30, 20);
+        var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), edges)), ("radius", Mm(3)));
+        var shell = Node("op.shell", ("openings", Select("select.faces", Ref(round), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(2)), ("side", Choice(side)));
+        var graph = Graph.Of(box, round, shell);
+        var value = (await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[shell.Id];
+        var code = CSharpExport.Export(graph);
+        if (closed)
+        {
+            var refused = Assert.IsType<ErrorValue>(value);
+            Assert.Equal(Shells.Short, refused.Code);
+            Assert.StartsWith("The shell doesn't open", refused.Message, StringComparison.Ordinal);
+            Assert.StartsWith("Round those edges after the shell", refused.Try, StringComparison.Ordinal);
+            var thrown = Assert.ThrowsAny<Exception>(() => ExportTests.Run(code));
+            Assert.Contains("swarf.shell-stops-short", thrown.ToString(), StringComparison.Ordinal);
+        }
+        else
+        {
+            var part = Assert.IsType<PartValue>(value).Part;
+            // Nothing lies across the middle of the opening, at the top of the box.
+            Assert.DoesNotContain(part.Faces(), f => ((Kerf.Topology.Shape)f).DistanceTo(new Kerf.Geometry.Point3D(0, 0, part.Shape.Bounds().Value.Maximum.Z)) < 1e-6);
+            Assert.Equal(part.Volume, ((Part)ExportTests.Run(code)!).Volume, 6);
+        }
+    }
+
     [Fact]
     public async Task Walls_too_thick_for_the_shape_are_Kerfs_error()
     {

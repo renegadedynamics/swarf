@@ -10391,7 +10391,9 @@ rail.**
   doesn't keep the plane it was drawn on, only its shape in space, so a plane that leans or sections at several heights can't
   be put right: they are refused, pointing to Where it is (`swarf.sweep-section-plane`), as is
   one that faces the other way. It holds for one sketch and a rail
-  too. A sweep with neither input takes its Sketch as it always has.
+  too. A sweep with neither input has rules of its own for
+  where its Sketch goes (24 December 2026, `Checks.SweepFromStart` and `SweepOffPath`): At the start takes one level with XY at any height; Where it is
+  refuses one off either end of the path, and warns of one leaning more than 10° part-way along.
 - **Corners isn't shown with further sections**, as such a sweep goes round no sharp corner (`UsedWhen.NotGiven`: an input
   used only while another isn't given).
 - **Where it is, the sections must run in order, from the path's start to its end.** Kerf puts them in order itself and runs on
