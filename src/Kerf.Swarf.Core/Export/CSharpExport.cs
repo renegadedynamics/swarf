@@ -1653,7 +1653,7 @@ public static class CSharpExport
         // Whether a list in the graph is made without an item that is off, and there is a loft, a curve through points, a Patch or an Enclose to say so. Then every such list
         // is written with what it was made without (Lists), which goes with it wherever it is handed on, as it does in the graph; the
         // rest read as they did.
-        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation is "op.loft" or "curve.polyline" or "curve.spline" or BuiltIn.SurfaceLoftId or BuiltIn.PatchId or BuiltIn.EncloseId or BuiltIn.OpeningId) &&
+        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation is "op.loft" or "curve.polyline" or "curve.spline" or BuiltIn.SurfaceLoftId or BuiltIn.PatchId or BuiltIn.EncloseId or BuiltIn.OpeningId or BuiltIn.OnFacesId) &&
                                            _graph.EveryNode().Any(n => n.Operation == Operations.Flow.List && (n.Block("items")?.Nodes ?? []).Any(IsLeftOut));
 
         private bool? _leaves;

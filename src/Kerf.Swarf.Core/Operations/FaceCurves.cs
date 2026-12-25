@@ -279,10 +279,12 @@ public static class FaceCurves
         }
 
         var whole = Whole(curve, took);
-        var made = Several(at => ProjectedCurve.Make(whole, onto, new ProjectionOptions { Direction = along, Near = at }), "The curve falls on the faces in", near, c => c.Report.Branches, whole);
-        var report = made.Report;
+        global::Kerf.Result<ProjectedCurve> Lay(Point3D? at, double? within) => ProjectedCurve.Make(whole, onto, new ProjectionOptions { Direction = along, Near = at, Tolerance = within });
+        var laid = Run(Several(Lay, "The curve falls on the faces in", near, c => c.Report.Branches, whole), within => Lay(near is { } n ? Point(n) : null, within),
+            c => (c.Report.Deviation.Value, c.Report.AppliedTolerance.Value, c.Report.Branches));
+        var report = laid.Made.Report;
         var said = new System.Collections.Generic.List<(string, string, string)>();
-        Off(said, report.Deviation.Value, "from where it should lie on the faces");
+        Off(said, laid.Off, "from where it should lie on the faces");
         foreach (var left in Lists.ItemsOff("faces", faces, "curve"))
         {
             said.Add(("swarf.curve-item-off", left, Lists.TurnOn));
@@ -294,10 +296,10 @@ public static class FaceCurves
                 "Pick the faces beside these too, or make the curve shorter, if all of it was meant."));
         }
 
-        var curves = Curves(made);
-        Lies(curves, onto, report.Deviation.Value);
+        var curves = Curves(laid.Edges);
+        Lies(curves, onto, laid.Off);
         Near(said, curves, near);
-        return new Made(curves, Figures(report.Deviation, report.Exact, "Off the faces", report.Branches), said);
+        return new Made(curves, Figures(laid.Off, report.Exact, "Off the faces", report.Branches), said);
     });
 
     /// <summary>The curve in which two faces meet: Kerf's SectionCurve.</summary>
@@ -306,16 +308,17 @@ public static class FaceCurves
         Face Only(object given, string input) => Patches.FacesOf(given, null).Select(f => f.Face).ToList() is var faces && faces.Count == 1 ? faces[0]
             : throw new Refused("swarf.one-face", $"{input} takes one face; it was given {(faces.Count == 0 ? "none" : faces.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))}.", "Pick one face.");
         var (a, b) = (Only(one, "First face"), Only(other, "Second face"));
-        var made = Several(at => SectionCurve.Make(a, b, new SectionCurveOptions { Near = at }), "The faces meet in", near, c => c.Report.Branches);
-        var report = made.Report;
+        global::Kerf.Result<SectionCurve> Trace(Point3D? at, double? within) => SectionCurve.Make(a, b, new SectionCurveOptions { Near = at, Tolerance = within });
+        var laid = Run(Several(Trace, "The faces meet in", near, c => c.Report.Branches), within => Trace(near is { } n ? Point(n) : null, within),
+            c => (c.Report.Deviation.Value, c.Report.AppliedTolerance.Value, c.Report.Branches));
+        var report = laid.Made.Report;
         var said = new System.Collections.Generic.List<(string, string, string)>();
-        Off(said, report.Deviation.Value, "from where the faces meet");
-        // It was made by no one's drawing, so it runs by the rule edges picked on a solid have.
-        var curves = SpaceCurves.OfEdges(Smooth(made));
-        Lies(curves, [a], report.Deviation.Value);
-        Lies(curves, [b], report.Deviation.Value);
+        Off(said, laid.Off, "from where the faces meet");
+        var curves = Found(laid.Edges);
+        Lies(curves, [a], laid.Off);
+        Lies(curves, [b], laid.Off);
         Near(said, curves, near);
-        return new Made(curves, Figures(report.Deviation, report.Exact, "Off both faces", report.Branches), said);
+        return new Made(curves, Figures(laid.Off, report.Exact, "Off both faces", report.Branches), said);
     });
 
     /// <summary>The curve that looks like one curve seen along one direction and like another seen along another, as from a plan and an elevation: Kerf's
@@ -346,18 +349,20 @@ public static class FaceCurves
 
         // The curve goes the way the first does, so it is the first whose start is remembered.
         var (plan, side) = (Whole(first, took), Whole(second));
-        var made = Several(at => SectionCurve.FromViews(plan, firstWay, side, secondWay, new SectionCurveOptions { Near = at }), "The views agree in", near, c => c.Report.Branches, plan, side);
-        var report = made.Report;
+        global::Kerf.Result<SectionCurve> Trace(Point3D? at, double? within) => SectionCurve.FromViews(plan, firstWay, side, secondWay, new SectionCurveOptions { Near = at, Tolerance = within });
+        var laid = Run(Several(Trace, "The views agree in", near, c => c.Report.Branches, plan, side), within => Trace(near is { } n ? Point(n) : null, within),
+            c => (c.Report.Deviation.Value, c.Report.AppliedTolerance.Value, c.Report.Branches));
+        var report = laid.Made.Report;
         var said = new System.Collections.Generic.List<(string, string, string)>();
-        Off(said, report.Deviation.Value, "from the curve the views show");
+        Off(said, laid.Off, "from the curve the views show");
         if (report is { Start: var start, End: var end } && (start > 1e-6 || end < 1 - 1e-6))
         {
             said.Add(("swarf.curve-part-missed", $"The views overlap over only part of the first, from {N(100 * (start ?? 0))}% to {N(100 * (end ?? 1))}% along it, so the result is the shorter.", "Draw both views to the same length, if all of it was meant."));
         }
 
-        var curves = Curves(made);
+        var curves = Curves(laid.Edges);
         Near(said, curves, near);
-        return new Made(curves, Figures(report.Deviation, report.Exact, "Off the views", report.Branches), said);
+        return new Made(curves, Figures(laid.Off, report.Exact, "Off the views", report.Branches), said);
     });
 
     // Whether a curve that bends, or a line, shows nothing of its shape seen along a direction: every place of it seen on one line, though it isn't one.
@@ -393,7 +398,7 @@ public static class FaceCurves
     }
 
     // One curve of Kerf's, or its refusal: several apart are listed, and none is taken unless a point says which, and says it plainly.
-    private static T Several<T>(System.Func<Point3D?, global::Kerf.Result<T>> make, string falls, Vector3D? near, System.Func<T, int> branches, params IShape[] given) where T : Curve
+    private static T Several<T>(System.Func<Point3D?, double?, global::Kerf.Result<T>> make, string falls, Vector3D? near, System.Func<T, int> branches, params IShape[] given) where T : Curve
     {
         // Kerf gives what it was asked with, which may be wires too, then a wire for each curve; none, where nothing meets.
         System.Collections.Generic.List<(double Long, Point3D At, System.Collections.Generic.List<Edge> Edges)> Each(global::Kerf.Result<T> of) =>
@@ -412,7 +417,7 @@ public static class FaceCurves
         }
 
         Point3D? at = near is { } n ? Point(n) : null;
-        var result = make(at);
+        var result = make(at, null);
         if (at is null && Each(result) is { Count: > 1 } each)
         {
             throw new Refused("swarf.several-curves", $"{falls} {each.Count} separate curves: {string.Join("; ", each.Take(6).Select(One))}{(each.Count > 6 ? $"; and {each.Count - 6} shorter" : "")}.",
@@ -422,7 +427,7 @@ public static class FaceCurves
         // As near two of them as can be, Kerf takes neither.
         if (at is { } between && result.Error is { Code.Value: "modeling.intersection-count" })
         {
-            Told(Each(make(null)), between);
+            Told(Each(make(null, null)), between);
         }
 
         if (!result.IsSuccess)
@@ -433,7 +438,7 @@ public static class FaceCurves
         // Kerf takes the nearest without a word of another about as near. A point on the curve is plain enough; one off it is looked at again.
         if (at is { } point && branches(result.Value) > 1 && result.Value.Edges().Min(e => ((Shape)e).DistanceTo(point)) > 0.001 * result.Value.Length)
         {
-            Told(Each(make(null)), point);
+            Told(Each(make(null, null)), point);
         }
 
         // How far it is off is always said, as a figure, so Kerf's own word that it is a fit isn't repeated.
@@ -445,79 +450,211 @@ public static class FaceCurves
     private static IShape Whole(object given, SpaceCurves.Took? took = null) =>
         Warned.Kept(Kerf.Construction.ShapeFactory.FromEdges(SpaceCurves.OfEdges(given, took: took).SelectMany(c => c.Edges()))).Value;
 
-    // The edges of a curve, parted at its corners: Kerf lays a path of several legs as one edge with its corners inside, where nothing that follows it would
-    // look for one, so a sweep would fold there. A turn of less than a third of a degree is no corner anyone would see.
-    private static System.Collections.Generic.List<Edge> Smooth(Curve made)
+    // One piece of a curve between two of its corners or joints: its poles, the knots they go by and their weights; or, where Kerf gives it as another
+    // kind of curve, its edge as it is.
+    private sealed record Piece(Edge? Whole, Point3D[] Poles, double[] Knots, int Degree, double[]? Weights)
     {
-        const double seen = 0.3;
-        var parts = new System.Collections.Generic.List<Edge>();
-        foreach (var edge in made.Edges().Where(e => e.Length > 1e-9))
+        public bool Straight { get; } = Whole is null && IsStraight(Poles);
+
+        private static bool IsStraight(Point3D[] poles)
         {
-            // All by shares of its length, as Trim takes them, so that what is looked at is what is cut: each piece stops just short of the corner, and has none in it.
-            var corners = new System.Collections.Generic.List<(double Before, double After)>();
-            Vector3D Way(double at) => edge.TangentAt(at);
-            double Turn(Vector3D a, Vector3D b) => System.Math.Atan2(a.Cross(b).Magnitude, a.Dot(b)) * 180 / System.Math.PI;
-            void Look(double from, Vector3D leaving, double to, Vector3D arriving)
-            {
-                var (a, wa, b, wb) = (from, leaving, to, arriving);
-                while (Turn(wa, wb) > seen)
-                {
-                    var m = (a + b) / 2;
-                    if (b - a < 1e-13 || m <= a || m >= b)
-                    {
-                        // Another may be beside it.
-                        Look(from, leaving, a, wa);
-                        corners.Add((a, b));
-                        Look(b, wb, to, arriving);
-                        return;
-                    }
-
-                    var wm = Way(m);
-                    (a, wa, b, wb) = Turn(wa, wm) >= Turn(wm, wb) ? (a, wa, m, wm) : (m, wm, b, wb);
-                }
-            }
-
-            const int looks = 128;
-            var ways = Enumerable.Range(0, looks + 1).Select(k => Way((double)k / looks)).ToList();
-            for (var k = 0; k < looks; k++)
-            {
-                global::Kerf.Cancellation.ThrowIfRequested();
-                Look((double)k / looks, ways[k], (k + 1.0) / looks, ways[k + 1]);
-            }
-
-            var from = 0.0;
-            foreach (var (before, after) in corners.Where(c => c.Before < 1 - 1e-9))
-            {
-                if (before - from > 1e-9)
-                {
-                    parts.Add(Plain(edge.Trim(from, before)));
-                }
-
-                from = after;
-            }
-
-            parts.Add(Plain(from == 0 ? edge : edge.Trim(from, 1)));
+            var along = poles[^1] - poles[0];
+            var most = 1e-10 * System.Math.Max(1, along.Magnitude);
+            return along.Magnitude > 1e-6 && poles.All(p => (p - poles[0]).Cross(along).Magnitude < most * along.Magnitude) &&
+                poles.Zip(poles.Skip(1)).All(p => (p.Second - p.First).Dot(along) >= 0);
         }
 
-        return parts;
+        // A straight piece as a line, which Kerf lays as a spline that happens to be straight: a sweep turns a corner between two lines that it can't between two splines.
+        public Edge AsEdge() => Whole ?? (Straight ? new Line(Poles[0], Poles[^1]) : (Curve)Warned.Kept(BSpline.Make(Poles, Spread(), Degree, Weights)).Value).Edges()[0];
+
+        // Its knots, no two different ones so near that Kerf takes them for one (within about a millionth): where a curve was cut off just past one of its
+        // knots, they may be nearer than that. Knots all moved apart alike make the very same curve.
+        private double[] Spread()
+        {
+            var least = Knots.Zip(Knots.Skip(1), (a, b) => b - a).Where(gap => gap > 0).Min();
+            var by = System.Math.Max(1, 1e-4 / least);
+            return [.. Knots.Select(k => (k - Knots[0]) * by)];
+        }
     }
 
-    // A straight piece as a line, which Kerf lays as a spline that happens to be straight: a sweep turns a corner between two lines that it can't between two splines.
-    private static Edge Plain(Edge edge)
+    // A curve of Kerf's as its pieces. Kerf lays a path of several legs as one spline with its corners inside, where nothing that follows it would look for
+    // one: but a spline can only turn a corner at a knot it holds as many times over as its degree, so parting it there finds every corner, however close
+    // together they are, and cuts the spline exactly.
+    private static System.Collections.Generic.List<Piece> Pieces(Curve made)
     {
-        var (from, to) = (edge.PositionAt(0), edge.PositionAt(1));
-        var along = to - from;
-        var most = 1e-10 * System.Math.Max(1, edge.Length);
-        return along.Magnitude > 1e-6 && System.Math.Abs(along.Magnitude - edge.Length) < most && Enumerable.Range(1, 15).All(k => (edge.PositionAt(k / 16.0) - from).Cross(along).Magnitude < most * along.Magnitude)
-            ? new Line(from, to).Edges()[0] : edge;
+        var pieces = new System.Collections.Generic.List<Piece>();
+        foreach (var edge in made.Edges().Where(e => e.Length > 1e-9))
+        {
+            if (edge.GeometryKind != GeometryKind.BSpline || !edge.AsCurve().TryGetBSpline(out var spline))
+            {
+                pieces.Add(new Piece(edge, [], [], 0, null));
+                continue;
+            }
+
+            var (poles, degree) = (spline.ControlPoints.ToArray(), spline.Degree);
+            var weights = spline.Weights.ToArray() is var w && w.Distinct().Count() > 1 ? w : null;
+            var knots = spline.Knots.Zip(spline.Multiplicities, (knot, times) => Enumerable.Repeat(knot, times)).SelectMany(k => k).ToArray();
+            // Only a spline held at both its ends, and that the edge is the whole of, as every one of Kerf's here is, says by its poles where the edge goes.
+            if (knots.Length != poles.Length + degree + 1 || poles[0].DistanceTo(edge.StartPoint()) > 1e-7 || poles[^1].DistanceTo(edge.EndPoint()) > 1e-7)
+            {
+                pieces.Add(new Piece(edge, [], [], 0, null));
+                continue;
+            }
+
+            // The first pole of a piece, and the last of the knots it starts from.
+            var (from, at) = (0, degree);
+            for (var k = degree + 1; k < knots.Length; k++)
+            {
+                if (k < knots.Length - 1 && knots[k + 1] == knots[k])
+                {
+                    continue;
+                }
+
+                // The last of a run of one knot: how many there are of it.
+                var times = 1;
+                while (knots[k - times] == knots[k])
+                {
+                    times++;
+                }
+
+                if (times < degree)
+                {
+                    continue;
+                }
+
+                // The pole the spline goes through at that knot.
+                var to = k - times;
+                if (to > from)
+                {
+                    pieces.Add(new Piece(null, poles[from..(to + 1)],
+                        [.. Enumerable.Repeat(knots[at], degree + 1), .. knots[(at + 1)..(k - times + 1)], .. Enumerable.Repeat(knots[k], degree + 1)], degree, weights?[from..(to + 1)]));
+                }
+
+                (from, at) = (k - degree, k);
+            }
+        }
+
+        return pieces;
     }
 
-    // The curve made, each edge of it a piece as every curve's is, still going the way it was made: and without the word Kerf leaves on it that it is a fit.
-    private static System.Collections.Immutable.ImmutableList<Curve> Curves(Curve made)
+    /// <summary>A curve of Kerf's parted at its corners, each piece an edge; how far that moved it at most, in millimetres; and whether Kerf had left a turn
+    /// in it that no one drew.</summary>
+    /// <remarks>
+    /// Kerf fits each edge of what it lays with a curve of its own, that knows nothing of the next: where two run on smoothly, and where a closed one comes
+    /// back to its start, they meet at a turn of some hundredths of a degree, which a sweep refuses as a corner (issue to be filed on Kerf: "ProjectedCurve
+    /// leaves a kink where a smooth closed curve closes"; FaceCurveTests has the test that fails once it is mended, and this can go then). The poles either side
+    /// are put on one line through the joint. No place of a spline moves further than the pole that moved most, so how far that is is a sure bound: it is done
+    /// only where it keeps the curve within <paramref name="room"/>, and is told, to be added to how far off the curve is said to be.
+    /// </remarks>
+    private static (System.Collections.Generic.List<Edge> Edges, double Moved, bool Kinked) Smooth(Curve made, double room)
     {
-        var edges = Smooth(made);
-        var curve = SpaceCurves.OfEdges(edges);
-        return curve[0].PositionAt(0).DistanceTo(made.PositionAt(0)) <= curve[^1].PositionAt(1).DistanceTo(made.PositionAt(0)) ? curve : SpaceCurves.OfEdges(edges, reverse: true);
+        // A turn of less than a third of a degree is no corner anyone would see: Kerf's own are up to 0.22 degrees.
+        const double seen = 0.3;
+        var pieces = Pieces(made);
+        var closed = pieces.Count > 0 && made.PositionAt(0).DistanceTo(made.PositionAt(1)) < 1e-6;
+        var (moved, kinked, joins) = (0.0, false, new System.Collections.Generic.HashSet<int>());
+        for (var k = closed ? 0 : 1; k < pieces.Count; k++)
+        {
+            global::Kerf.Cancellation.ThrowIfRequested();
+            var (one, two) = (pieces[k == 0 ? ^1 : k - 1], pieces[k]);
+            if (one.Whole is not null || two.Whole is not null)
+            {
+                continue;
+            }
+
+            var (a, b) = (one.Poles[^1] - one.Poles[^2], two.Poles[1] - two.Poles[0]);
+            var turn = System.Math.Atan2(a.Cross(b).Magnitude, a.Dot(b)) * 180 / System.Math.PI;
+            if (one.Straight && two.Straight)
+            {
+                // Two lines turn where they were drawn to, by however little. Two that run on are one.
+                if (turn < 1e-6 && k > 0)
+                {
+                    joins.Add(k);
+                }
+
+                continue;
+            }
+
+            // Kerf's own turn is less than this, to rounding, where it left none.
+            if (turn < 1e-6 || turn > seen || a.Magnitude < 1e-9 || b.Magnitude < 1e-9 || (!one.Straight && one.Poles.Length < 4) || (!two.Straight && two.Poles.Length < 4))
+            {
+                continue;
+            }
+
+            kinked = true;
+            var way = one.Straight ? a : two.Straight ? b : (a * (1 / a.Magnitude)) + (b * (1 / b.Magnitude));
+            way *= 1 / way.Magnitude;
+            var (before, after) = (one.Poles[^1] - (way * a.Magnitude), two.Poles[0] + (way * b.Magnitude));
+            var by = System.Math.Max(one.Straight ? 0 : before.DistanceTo(one.Poles[^2]), two.Straight ? 0 : after.DistanceTo(two.Poles[1]));
+            if (by > room)
+            {
+                continue;
+            }
+
+            if (!one.Straight)
+            {
+                one.Poles[^2] = before;
+            }
+
+            if (!two.Straight)
+            {
+                two.Poles[1] = after;
+            }
+
+            moved = System.Math.Max(moved, by);
+        }
+
+        var edges = new System.Collections.Generic.List<Edge>();
+        for (var k = 0; k < pieces.Count; k++)
+        {
+            var last = k;
+            while (joins.Contains(last + 1))
+            {
+                last++;
+            }
+
+            edges.Add(last == k ? pieces[k].AsEdge() : new Line(pieces[k].Poles[0], pieces[last].Poles[^1]).Edges()[0]);
+            k = last;
+        }
+
+        return (edges, moved, kinked);
+    }
+
+    /// <summary>A curve as Kerf made it, the pieces it is given in, and how far off it is with what was moved to make them run on smoothly.</summary>
+    private readonly record struct Laid<T>(T Made, System.Collections.Generic.List<Edge> Edges, double Off);
+
+    // Kerf's curve as Smooth gives it. Where Kerf left a turn in it, it is asked once more to keep ten times closer, which makes the turn a tenth as
+    // large or less: so the curve that is given is no further off than the one Kerf made at first.
+    private static Laid<T> Run<T>(T made, System.Func<double, global::Kerf.Result<T>> again, System.Func<T, (double Off, double Applied, int Branches)> report) where T : Curve
+    {
+        var (off, applied, branches) = report(made);
+        var (edges, moved, kinked) = Smooth(made, applied - off);
+        if (kinked && again(applied / 10) is { IsSuccess: true, Value: var closer } && report(closer) is var (nearer, _, there) && there == branches)
+        {
+            (made, off) = (closer, nearer);
+            (edges, moved, _) = Smooth(closer, applied - nearer);
+        }
+
+        return new Laid<T>(made, edges, off + moved);
+    }
+
+    // The curve made, each edge of it a piece as every curve's is, from where it starts and going the way it was made: and without the word Kerf leaves on it
+    // that it is a fit. A closed one isn't started anywhere else, as one of picked edges is: it was drawn, and where it is cut to start it again it would have a
+    // piece too short for anything to follow.
+    private static System.Collections.Immutable.ImmutableList<Curve> Curves(System.Collections.Generic.IReadOnlyList<Edge> edges) =>
+        [.. edges.Select(e => new Curve([e]))];
+
+    // The curve where two faces meet. No one drew it, so it starts and runs by the rule edges picked on a solid have; but from the end of one of its pieces
+    // where that is as good as there, as a cut beside it would leave a sliver.
+    private static System.Collections.Immutable.ImmutableList<Curve> Found(System.Collections.Generic.IReadOnlyList<Edge> edges)
+    {
+        const double sliver = 1e-3;
+        var course = SpaceCurves.CourseOf(edges);
+        var (run, into) = course.FromStart();
+        var left = run[0].Length - into;
+        return into > 0 && System.Math.Min(into, left) < sliver * course.Length
+            ? [.. (left < into ? run.Skip(1).Append(run[0]) : run).Select(s => new Curve([s.Run]))]
+            : SpaceCurves.OfEdges(edges);
     }
 
     private static void Off(System.Collections.Generic.List<(string, string, string)> said, double off, string where)
@@ -560,11 +697,11 @@ public static class FaceCurves
         }
     }
 
-    private static System.Collections.Generic.IReadOnlyList<(string, string, double[], bool)> Figures(global::Kerf.Figure off, bool exact, string name, int branches)
+    private static System.Collections.Generic.IReadOnlyList<(string, string, double[], bool)> Figures(double off, bool exact, string name, int branches)
     {
         var found = new System.Collections.Generic.List<(string, string, double[], bool)>
         {
-            exact || off.Value < 1e-7 ? (name, "nothing: it lies on them", [], false) : off.Value < 1e-4 ? (name, "less than {0}", [1e-4], true) : (name, "as much as {0}", [System.Math.Ceiling(off.Value * 1e4) / 1e4], true),
+            exact || off < 1e-7 ? (name, "nothing: it lies on them", [], false) : off < 1e-4 ? (name, "less than {0}", [1e-4], true) : (name, "as much as {0}", [System.Math.Ceiling(off * 1e4) / 1e4], true),
         };
         if (branches > 1)
         {

@@ -329,10 +329,9 @@ public sealed class FaceCurveTests
         var square = CurveOf(await Last(can, up, OnFaces(up, Faces(can, Round), ("way", Choice("square")))));
         Assert.All(Places(square), p => Assert.True(Math.Abs(p.X - 10) < 1e-5 && Math.Abs(p.Y) < 1e-5));
         ErrorOf(await Last(can, up, OnFaces(up, Faces(can, Round), ("direction", Vector(0, 1, 0)))), "modeling.projection-misses");
-        // One of its faces switched off is said, in the graph: the code, as a Patch's, has no such item to say it of.
+        // One of its faces switched off is said, by the node and by the code it exports.
         var both = Listed(PickFaces(can, Round), PickFaces(can, Top) with { Suppressed = true }).Named("both");
-        var without = Linked(can, up, both, OnFaces(up, Ref(both), ("way", Choice("square"))));
-        Assert.Equal(["swarf.curve-item-off"], Said((await new Evaluator().Evaluate(without, Token))[without.Nodes[^1].Id]));
+        Assert.Equal(["swarf.curve-item-off"], Said(await Last(can, up, both, OnFaces(up, Ref(both), ("way", Choice("square"))))));
         ErrorOf(await Last(can, up, OnFaces(up, Faces(can, Round), ("direction", Vector(0, 0, 0)))), "swarf.no-direction");
     }
 
@@ -369,6 +368,93 @@ public sealed class FaceCurveTests
         var on = CurveOf(await Last(can, zig, OnFaces(zig, Faces(can, Round), ("direction", Vector(0, 1, 0)), ("which", Choice("near")), ("near", Vector(0, -10, 5)))));
         Assert.Equal(2, on.Segments.Count);
         Assert.True(on.Segments[0].PositionAt(1).DistanceTo(new Point3D(0, -10, 5)) < 1e-4);
+    }
+
+    // Corners closer together than any sampling would look for: every one is kept, and every leg between them is a line.
+    [Fact]
+    public async Task Corners_close_together_on_a_long_path_are_all_kept()
+    {
+        var plate = Node("part.box", ("length", Mm(1100)), ("width", Mm(40)), ("height", Mm(5))).Named("plate");
+        (double X, double Y)[] places = [(-500, 0), (1, 0), (4, 3), (4, 3.01), (4.01, 3.01), (500, -3)];
+        var jog = Node("curve.polyline", ("points", new ArgumentList([.. places.Select(p => Vector(p.X, p.Y, 30))]))).Named("jog");
+        var laid = CurveOf(await Last(plate, jog, OnFaces(jog, Faces(plate, Top))));
+        Assert.Equal(places.Length - 1, laid.Segments.Count);
+        for (var k = 1; k < places.Length; k++)
+        {
+            Assert.True(laid.Segments[k - 1].PositionAt(1).DistanceTo(new Point3D(places[k].X, places[k].Y, 5)) < 1e-9, $"{k}: {laid.Segments[k - 1].PositionAt(1)}");
+        }
+
+        // And one of a single degree, from a line to an arc.
+        var bend = Sketch(string.Create(CultureInfo.InvariantCulture, $"line l (-30, 0) (0, 0)\narc a ({-20 * Sin(1)}, {20 * Cos(1)}) (0, 0) ({20 - (20 * Sin(1))}, {20 * Cos(1)})\nfix l\nfix a")).Named("bend");
+        var high = At(bend, 30, "high");
+        Assert.Equal(2, CurveOf(await Last(plate, bend, high, OnFaces(high, Faces(plate, Top)))).Segments.Count);
+    }
+
+    // What a Kerf fit leaves where a smooth curve closes, or runs on from one edge to the next, is taken out: a sweep follows it all the way round.
+    [Theory]
+    [InlineData("a circle on a plate")]
+    [InlineData("a rounded rectangle on a plate")]
+    [InlineData("a ring square on a can")]
+    [InlineData("a circle on a ball")]
+    [InlineData("a circle off the middle of a ball")]
+    [InlineData("a circle turned on a plate")]
+    [InlineData("two views")]
+    public async Task A_smooth_closed_curve_is_smooth_where_it_closes_and_is_swept(string which)
+    {
+        var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(60)), ("height", Mm(5))).Named("plate");
+        var ball = Node("part.sphere", ("diameter", Mm(60)), ("align", Choice("centre"))).Named("ball");
+        var disc = Sketch("circle c (0, 0) 10\nfix c").Named("disc");
+        var rounded = Sketch("line a (-16, -10) (16, -10)\narc b (16, -6) (16, -10) (20, -6)\nline c (20, -6) (20, 6)\narc d (16, 6) (20, 6) (16, 10)\nline e (16, 10) (-16, 10)\n" +
+                             "arc f (-16, 6) (-16, 10) (-20, 6)\nline g (-20, 6) (-20, -6)\narc h (-16, -6) (-20, -6) (-16, -10)\n" + string.Join("\n", "abcdefgh".Select(c => $"fix {c}"))).Named("rounded");
+        var tilted = Line("tilted", -12, 0, 0, 12, 0, 6);
+        const string skin = ".Where(GeomType.Sphere)";
+        var (high, can, ring) = (At(disc, 50, "high"), Can(), Sketch("circle c (0, 0) 15\nfix c").Named("ring"));
+        var aside = Node("op.move", ("shape", Ref(disc)), ("by", Vector(8, 3, 50))).Named("aside");
+        var turned = Node("op.rotate", ("shape", Ref(disc)), ("axis", AxisOf("Z")), ("angle", Deg(37))).Named("turned");
+        (string, Argument)[] Near(double x, double y, double z) => [("which", Choice("near")), ("near", Vector(x, y, z))];
+        // How far off a place is, by plain geometry.
+        double Round10(Point3D p, double x = 0, double y = 0) => Math.Abs(Math.Sqrt(((p.X - x) * (p.X - x)) + ((p.Y - y) * (p.Y - y))) - 10);
+        (Node[] made, Func<Point3D, double>? off) = which switch
+        {
+            "a circle on a plate" => (new[] { plate, disc, high, OnFaces(high, Faces(plate, Top)) }, p => Math.Max(Round10(p), Math.Abs(p.Z - 5))),
+            "a rounded rectangle on a plate" => ([plate, rounded, OnFaces(rounded, Faces(plate, Top))], p => Math.Abs(p.Z - 5)),
+            "a ring square on a can" => ([can, ring, OnFaces(ring, Faces(can, Round), ("way", Choice("square")))], p => Math.Max(Round10(p), Math.Abs(p.Z))),
+            "a circle on a ball" => ([ball, disc, high, OnFaces(high, Faces(ball, skin), Near(10, 0, 28))], p => Math.Max(Round10(p), Math.Abs(p.Z - Math.Sqrt(800)))),
+            "a circle off the middle of a ball" => ([ball, disc, aside, OnFaces(aside, Faces(ball, skin), Near(18, 3, 23))], p => Math.Max(Round10(p, 8, 3), Math.Abs((p - new Point3D(0, 0, 0)).Magnitude - 30))),
+            "a circle turned on a plate" => ([plate, disc, turned, OnFaces(turned, Faces(plate, Top))], p => Math.Max(Round10(p), Math.Abs(p.Z - 5))),
+            _ => (new[] { disc, tilted, Views(disc, tilted) }, (Func<Point3D, double>)(p => Math.Max(Round10(p), Math.Abs(p.Z - ((p.X + 12) / 4))))),
+        };
+        var laid = CurveOf(await Last(made));
+        Assert.True(laid.Closed);
+        Assert.Empty(Said(laid));
+        // No sliver, no turn from one piece to the next, and no further off than the node says.
+        Assert.All(laid.Segments, s => Assert.True(s.Length > 0.5, $"a piece {s.Length} long of {laid.Length}"));
+        for (var k = 0; k < laid.Segments.Count; k++)
+        {
+            var (a, b) = (laid.Segments[k].TangentAt(1), laid.Segments[(k + 1) % laid.Segments.Count].TangentAt(0));
+            Assert.True(a.Cross(b).Magnitude < 1e-7 && a.Dot(b) > 0, $"turns {a.Cross(b).Magnitude} at {k}");
+        }
+
+        var figure = laid.Figures.First(f => f.Name.StartsWith("Off the", StringComparison.Ordinal));
+        var most = figure.Numbers is [var given] ? given.Number : 1e-6;
+        Assert.All(Places(laid, 400), p => Assert.True(off(p) <= most + 1e-6, $"{off(p)} off at {p}, said to be {most}"));
+        var thin = Sketch("circle c (0, 0) 1\nfix c").Named("thin");
+        made[^1] = made[^1].Named("laid");
+        var bead = await Last([.. made, thin, Node("op.sweep", ("path", Ref(made[^1])), ("sketch", Ref(thin)), ("result", Choice("new")))]);
+        var solid = bead as PartValue ?? throw new Xunit.Sdk.XunitException(Words(bead));
+        Assert.True(solid.Part.IsValid);
+        Assert.Equal(Math.PI * laid.Length, solid.Part.Volume, 0.002);
+    }
+
+    // Kerf's fault that FaceCurves.Smooth covers for (C37), in Kerf alone: this fails once Kerf closes a smooth curve smoothly, and Smooth's own
+    // mending of turns can go then. (Issue to be filed: "ProjectedCurve leaves a kink where a smooth closed curve closes".)
+    [Fact]
+    public void Kerf_still_leaves_a_turn_where_a_smooth_closed_curve_closes()
+    {
+        var top = new Box(80, 60, 5).Faces().OrderByDescending(f => f.PositionAt(0.5, 0.5).Z).First();
+        var laid = ProjectedCurve.Make(new CenterArc(new Point3D(0, 0, 20), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), [top], new ProjectionOptions { Direction = new Vector3D(0, 0, -1) }).Value;
+        var turn = Math.Asin(laid.TangentAt(1).Cross(laid.TangentAt(0)).Magnitude) * 180 / Math.PI;
+        Assert.True(turn > 0.001, $"Kerf's projected circle now closes to within {turn} degrees: take the mending of turns out of FaceCurves.Smooth.");
     }
 
     private static Node Meet(Argument first, Argument second, params (string, Argument)[] given) => Node("curve.where-faces-meet", [("first", first), ("second", second), .. given]);
