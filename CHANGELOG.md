@@ -245,6 +245,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **A half turn or a mirror that puts an outline back exactly** says nothing of a curve given no start, as the curve is where it was.
 - **The status line names the button under the keyboard pointer.** Moved from one button beside the picks to the next, it went on naming the
   first. What a screen reader says was right.
+- **A sketch's distance to a line is drawn square to the line,** where it is measured. It was drawn slanting to the line's middle, with the right
+  figure on it.
 
 ### Kerf 0.13
 

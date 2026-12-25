@@ -164,7 +164,8 @@ public static class DocScenes
             await Example(v, Examples.Spacer(), nodes: 6, select: 6);
             // Step 10: length, inside inputs, selected and set to 100.
             var length = v.Store.State.Graph.Nodes[0].Block("nodes")!.Nodes.Single(r => r.Name == "length");
-            v.Store.Dispatch(s => Commands.SetArgument(Commands.Select(s, length.Id), length.Id, "value", new Literal(new NumberValue(100, Dimension.Length))));
+            // Then the last node selected again, as the step says: a number has no shape to show.
+            v.Store.Dispatch(s => Commands.Select(Commands.SetArgument(s, length.Id, "value", new Literal(new NumberValue(100, Dimension.Length))), s.Graph.Nodes[^1].Id));
         },
 
         // Tutorial 5, patterns and programs (Examples.HolePlate).

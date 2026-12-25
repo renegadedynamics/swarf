@@ -309,6 +309,43 @@ public sealed record SketchView(
             };
         }
 
+        // The two places a distance is between. To a line it is measured square to it, however far along: from the point to the place on the line
+        // (carried on past its ends) straight across from it, and between two lines, which are parallel, from the first's middle. Reach is the line's
+        // nearer end and that place, where it is past it, to be joined. Between anything else, where each is.
+        (Vector3 From, Vector3 To, (Vector3 End, Vector3 Foot)? Reach) Between(string first, string second)
+        {
+            SketchLine? Line(string id) => id.Contains('.', StringComparison.Ordinal) ? null : solution.Entity(id) as SketchLine;
+            bool Point(string id) => id.Contains('.', StringComparison.Ordinal) || solution.Entity(id) is SketchPoint;
+            (Vector3 Foot, (Vector3 End, Vector3 Foot)? Reach) Across(Vector3 at, SketchLine line)
+            {
+                var (start, along) = (V(line.Start), V(line.End) - V(line.Start));
+                if (along.LengthSquared() == 0)
+                {
+                    return (start, null);
+                }
+
+                var part = Vector3.Dot(at - start, along) / along.LengthSquared();
+                var foot = start + along * part;
+                return (foot, part < 0 ? (start, foot) : part > 1 ? (start + along, foot) : null);
+            }
+
+            var (one, two) = (Line(first), Line(second));
+            if (two is not null && (one is not null || Point(first)))
+            {
+                var (foot, reach) = Across(Where(first), two);
+                // The sketch's own axes run on without end, so nothing has to reach out along them.
+                return (Where(first), foot, second is SketchNodes.XAxis or SketchNodes.YAxis ? null : reach);
+            }
+
+            if (one is not null && Point(second))
+            {
+                var (foot, reach) = Across(Where(second), one);
+                return (foot, Where(second), first is SketchNodes.XAxis or SketchNodes.YAxis ? null : reach);
+            }
+
+            return (Where(first), Where(second), null);
+        }
+
         // A little off a line, to its left, so a symbol doesn't sit on it.
         Vector3 Beside(string reference)
         {
@@ -415,6 +452,7 @@ public sealed record SketchView(
                 },
                 SketchConstraintKind.MajorRadius or SketchConstraintKind.MinorRadius when solution.Entity(r[0]) is SketchEllipse el => V(el.Center),
                 SketchConstraintKind.SweepAngle => Where(r[0]),
+                SketchConstraintKind.Distance => Between(r[0], r[1]) is var (p1, p2, _) ? (p1 + p2) / 2 : Where(r[0]),
                 _ when r.Length >= 2 => (Where(r[0]) + Where(r[1])) / 2,
                 _ => Where(r[0]),
             };
@@ -427,8 +465,17 @@ public sealed record SketchView(
                     Along2(V(l.Start), V(l.End), kind, placed, Note);
                     break;
                 case SketchConstraintKind.Distance:
-                    Along2(Where(r[0]), Where(r[1]), kind, placed, Note);
+                {
+                    var (from, to, reach) = Between(r[0], r[1]);
+                    if (reach is { } end)
+                    {
+                        lines.Add(new(end.End, end.Foot, kind));
+                    }
+
+                    Along2(from, to, kind, placed, Note);
                     break;
+                }
+
                 case SketchConstraintKind.HorizontalDistance or SketchConstraintKind.VerticalDistance:
                 {
                     var (a, b) = (Where(r[0]), Where(r[1]));

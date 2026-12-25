@@ -44,6 +44,30 @@ public sealed class SketchViewTests
         Assert.All(view.Entities, e => Assert.Empty(e.Free));
     }
 
+    // To a line it is measured square to it, and was drawn slanting to the line's middle (25 December 2026).
+    [Theory]
+    [InlineData("distance p wall = 10 mm")] // beside the line
+    [InlineData("distance wall p = 10 mm")] // the line named first
+    [InlineData("distance far wall = 10 mm")] // past the line's end, which is carried on to it
+    [InlineData("distance p y-axis = 10 mm")] // an axis, which has no end
+    public async Task A_distance_to_a_line_is_drawn_square_to_it(string distance)
+    {
+        var store = new PumpedStore();
+        var side = distance.Contains("far", StringComparison.Ordinal) ? 45 : distance.StartsWith("distance wall", StringComparison.Ordinal) ? -10 : 0;
+        var made = Core.Sketching.SketchNodes.Add(Node.Create(Flow.Sketch, 1).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)),
+            ["line wall (0, -20) (0, 40)", "fix wall", $"point {(side == 45 ? "far" : "p")} (10, {side})", distance]).Sketch!;
+        store.Dispatch(_ => Commands.Opened(Graph.Of(made), "square.swarf"));
+        await store.Settle();
+        var view = Assert.IsType<SketchView>(SketchView.Of(store.State, made.Id));
+        var lines = view.Lines.Where(l => l.Kind == SketchMark.Dimension).Select(l => (l.From, l.To)).ToList();
+        // The dimension's own line is level and as long as the distance, its two legs upright: none slants.
+        Assert.Contains(lines, l => Math.Abs(l.From.Y - l.To.Y) < 1e-4 && Math.Abs(Math.Abs(l.From.X - l.To.X) - 10) < 1e-4);
+        Assert.All(lines, l => Assert.True(Math.Abs(l.From.Y - l.To.Y) < 1e-4 || Math.Abs(l.From.X - l.To.X) < 1e-4, $"{l}"));
+        // Past the line's end, the end is joined to the place across from the point.
+        Assert.Equal(side == 45, lines.Any(l => Math.Abs(l.From.X) < 1e-4 && Math.Abs(l.To.X) < 1e-4 && Math.Abs(l.From.Y - 40) < 1e-4 && Math.Abs(l.To.Y - 45) < 1e-4));
+        Assert.Contains(view.Notes, n => n.Text == "10");
+    }
+
     [Fact]
     public async Task What_is_free_is_drawn_free_and_listed()
     {

@@ -501,6 +501,9 @@ internal static class Tutorials
         s = Select(s, "length");
         s = Type(s, s.Selected!.Value, "value", "100");
         at["10"] = s;
+        // Step 11: the part looked at again, as a number shows none.
+        s = Select(s, "spacer");
+        at["11"] = s;
         page.Figure(await Volume(s.Graph), "mm³");
         return at;
     }

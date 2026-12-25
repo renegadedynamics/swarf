@@ -46,7 +46,8 @@ plan, four of them 5 mm deep; the hole takes 16π × 5. The π's cancel, leaving
 
 ## Change it in one place
 
-10. Select `length` inside `inputs`, and set it to `100`.
+10. Select `length` inside `inputs`, and set it to `100`. The view is empty, as a number has no shape.
+11. Select `spacer` to see the part.
 
 ![The same graph with the length 100: the plate longer, the corners and the hole as they were.](../../../assets/generated/screens/spacer-longer.png)
 
