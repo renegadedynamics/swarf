@@ -15,6 +15,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// export with nothing off is listed by <see cref="ExportSweepTests"/> (a known fault, or a graph the export can't write)
 /// is named in the output and its steps off aren't compared: that is the export's own fault, not a step off's.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(73, "One case, which compiles the C# of each step suppressed in turn: 57 to 73 s on a loaded machine (25 December 2026).")]
 public sealed class SuppressExportSweepTests(ITestOutputHelper output)
 {
     public const string AllSwitch = "SWARF_EXPORT_ALL";

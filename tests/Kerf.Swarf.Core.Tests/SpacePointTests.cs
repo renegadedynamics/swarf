@@ -14,6 +14,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// from a start Swarf states; and where one meets a face, never picked without a word where there are several. Places by
 /// hand, in the graph, the graph reopened and the C# it exports.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(14, "Many points, each found by hand, in the graph and in compiled C#: up to 14 s a case, 1 min 45 s in all on a loaded machine (25 December 2026).")]
 public sealed class SpacePointTests
 {
     private static Node Block() => Box(40, 20, 10).Named("block");

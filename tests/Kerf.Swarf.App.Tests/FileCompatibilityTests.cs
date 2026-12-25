@@ -29,6 +29,7 @@ namespace Kerf.Swarf.App.Tests;
 /// writes it, so a change to the file that forgot the rewrite (and the draft, <see cref="GraphFile.Draft"/>) is caught.
 /// </para>
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(71, "Every kept file opened and worked out in one case: 71 s, and 1 min 52 s in all on a loaded machine (25 December 2026).")]
 public sealed class FileCompatibilityTests
 {
     /// <summary>The switch that writes the current format's kept files again from this build.</summary>

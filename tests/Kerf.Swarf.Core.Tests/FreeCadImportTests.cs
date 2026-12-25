@@ -19,6 +19,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// Label; a Body's features, hidden tools and sketches don't; every fault is said by name; every bound holds. The documents
 /// are written by hand in FreeCAD's layout (<see cref="FreeCadFixtures"/>): no FreeCAD-saved file was available.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(50, "Files made to be too large, read until they are refused: up to 50 s a case, 2 min 25 s in all on a loaded machine (25 December 2026).")]
 public sealed class FreeCadImportTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

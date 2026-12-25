@@ -17,6 +17,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// solid as one curve, each with its start, its way and its end stated. Lengths and places by hand, in the graph, the graph
 /// reopened and the C# it exports; and the list of points they take, however it is given.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(16, "Many curves, each built in the graph, from its file and in compiled C#: up to 16 s a case, 71 s in all on a loaded machine (25 December 2026).")]
 public sealed class SpaceCurveTests
 {
     private static Argument Pts(params (double X, double Y, double Z)[] points) => new ArgumentList([.. points.Select(p => (Argument)Vector(p.X, p.Y, p.Z))]);

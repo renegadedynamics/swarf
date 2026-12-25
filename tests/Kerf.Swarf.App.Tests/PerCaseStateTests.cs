@@ -16,6 +16,7 @@ namespace Kerf.Swarf.App.Tests;
 /// the run that reaches them, copies inherit, a fresh call or pass is noted as not checked yet, and the problems list folds
 /// a body's warnings by call. Each path ends with a save and a reopen.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(25, "Repeats of thousands of passes, timed: 25 s a case, 1 to 2 min in all on a loaded machine (25 December 2026).")]
 public sealed class PerCaseStateTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));

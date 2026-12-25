@@ -15,6 +15,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// the detail, and a "not run" naming the node whose failure is its cause. The standing set of hard cases is here, with
 /// the failures makers hit most, each as Kerf 0.8.0 gives it.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(4, "Many failures of Kerf's, some with trials of other sizes: 4 s a case, 13 s in all alone and 78 s in a full run (25 December 2026).")]
 public sealed class ErrorsAsDataTests
 {
     private static async Task<IReadOnlyDictionary<NodeId, Value>> Run(params Node[] nodes) =>
