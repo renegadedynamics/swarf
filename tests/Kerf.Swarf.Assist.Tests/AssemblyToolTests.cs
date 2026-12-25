@@ -223,4 +223,41 @@ public sealed class AssemblyToolTests
         var fit = await t.FitCheck(cancellationToken: Token);
         Assert.Contains("hinge pin", fit);
     }
+
+    [Fact]
+    public async Task What_overlaps_is_warned_of_and_a_bill_is_written_and_only_written_over_its_own()
+    {
+        var (_, t) = await Made();
+        Assert.Contains("Parts that overlap: none", await t.Describe("box", Token));
+        await t.Set("box.hinge pin", Args(("offset", "(0 mm, 0 mm, 0 mm)")), cancellationToken: Token);
+        Assert.Contains("swarf.parts-overlap", await t.Check(Token));
+        await t.Set("box.hinge pin", Args(("overlaps", "base")), cancellationToken: Token);
+        Assert.DoesNotContain("swarf.parts-overlap", await t.Check(Token));
+        Assert.Contains("as meant", await t.Describe("box", Token));
+
+        await t.Add("asm.bom", name: "bill", cancellationToken: Token);
+        var said = await t.Describe("bill", Token);
+        Assert.Contains("tray", said);
+        Assert.Contains("bill of materials, 2 kinds, 2 parts", said);
+        var folder = Directory.CreateTempSubdirectory("swarf-bill").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "bill.csv");
+            await t.Export("csv", path, "bill", cancellationToken: Token);
+            Assert.StartsWith("Part,Count,Volume each (mm³)", await File.ReadAllTextAsync(path, Token), StringComparison.Ordinal);
+            await t.Export("csv", path, "bill", cancellationToken: Token);
+            // Asked for proof, it is refused, not written as if it had been looked at; and it says what to ask of.
+            var proof = await Assert.ThrowsAsync<AssistException>(() => t.Export("csv", Path.Combine(folder, "proved.csv"), "bill", cancellationToken: Token, proof: "say"));
+            Assert.Contains("swarf.export-proof-of-drawing", proof.Message);
+            Assert.False(File.Exists(Path.Combine(folder, "proved.csv")));
+            Assert.Contains("whose assembly is what to ask of", await t.HowSure("bill", Token));
+            await File.WriteAllTextAsync(path, "Name,Price\r\nbolt,3\r\n", Token);
+            Assert.Contains("swarf.export-would-overwrite", (await Assert.ThrowsAsync<AssistException>(() => t.Export("csv", path, "bill", cancellationToken: Token))).Message);
+            Assert.Contains("swarf.export-no-bill", (await Assert.ThrowsAsync<AssistException>(() => t.Export("csv", Path.Combine(folder, "b.csv"), "box", cancellationToken: Token))).Message);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

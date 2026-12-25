@@ -47,6 +47,10 @@ an input or two on an existing node, M a new node or several inputs, L a new kin
 | 4 | **Part-turn primitives:** angles on Sphere, Torus, Cone and Cylinder, whole by default | the shapes' arc angles | S |
 | 5 | **Text:** along a path, starting where you choose; a font from a file, kept as an import's file is | `ModelTextOptions` | M |
 
+| 21 | *Built* (24 December 2026; [conventions.md](conventions.md), C14). **The whole smooth run** of edges from one of them, wherever edges are picked | `TangentChain` | S |
+| 22 | *Built* (24 December 2026; [conventions.md](conventions.md)). **Move faces** of a solid in or out, an imported one above all | `OffsetFaces` | M |
+| 23 | *Built* (24 December 2026; [conventions.md](conventions.md)). **A chamfer by a ball's radius** | `ChamferMode.RollingBall` | S |
+
 ### B. Files
 
 | # | Step | From Kerf | Size |
@@ -91,7 +95,7 @@ As [assemblies.md](assemblies.md) plans them, in its order:
 |---|---|---|
 | 16 | *Built* (23 December 2026; [conventions.md](conventions.md), C33). **The Assembly node and its parts**, placed by an offset and a turn; one item in the view for each part; STEP, 3MF, glTF and C# with the structure kept | L |
 | 17 | **Joints:** frames from picks, kept as selectors; rigid, revolute, slider, cylindrical, planar and ball; values, limits, and what's still free. Loops refused by name. *Built* (23 December 2026; C34 and C35), in two halves: the frames, then the joints | L |
-| 18 | **Clashes**, the **bill of materials**, exploding along joints (built, 23 December 2026) | M |
+| 18 | **Clashes**, the **bill of materials**, exploding along joints. *Built* (23 and 24 December 2026; [conventions.md](conventions.md), C33) | M |
 | 19 | **Sub-assemblies**, rigid. *Built* (23 December 2026; C36) | M |
 | 20 | **Loops**, and dragging parts in the view: when Kerf's solver arrives, before 1.0 or after | L |
 
@@ -108,8 +112,8 @@ All in 0.13.0 but the last (owner, 24 December 2026: no rush to release).
 | 25 | *Built* (24 December 2026; [conventions.md](conventions.md)). **Bridge:** a curve that joins two others smoothly | `BridgeCurve` | M |
 | 26 | *Built* (24 December 2026; [conventions.md](conventions.md)). **Curves on faces:** one projected onto them, one where faces meet, and one from two views | `ProjectedCurve`, `SectionCurve` | M |
 | 27 | *Built* (24 December 2026; [conventions.md](conventions.md)). **Openings:** the holes left in a set of surfaces, each ready to Patch | `Openings` | M |
-| 28 | **How sure a figure is,** exact, proved or measured, in the inspector, and an export that can ask for proof | `Assurance`, `AssuranceOptions` | M |
-| 29 | **Tolerance,** under More options, where a maker needs it | `ModelingTolerances`, each operation's `Tolerance` | S |
+| 28 | **How sure a figure is,** exact, proved or measured, in the inspector, and an export that can ask for proof. *Built 24 December 2026* | `Assurance`, `AssuranceOptions` | M |
+| 29 | **Tolerance,** under More options, where a maker needs it. *Built 24 December 2026, on the Patch alone* | `ModelingTolerances`, each operation's `Tolerance` | S |
 | 30 | **A surface through a grid of curves:** waits for Kerf's fixes (its issues 151 and 152) | `NetworkSurface` | L |
 
 ## The order

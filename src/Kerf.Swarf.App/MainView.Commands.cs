@@ -313,10 +313,15 @@ public sealed partial class MainView
             new("Export as BREP… (for FreeCAD and Open CASCADE)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Brep)),
                 Description: "The exact shape in Open CASCADE's own text format, which FreeCAD, build123d and CadQuery read. It holds no unit, no names and no colours: " +
                              "its numbers are millimetres. For any other CAD program, export as STEP.", Command: "export.brep"),
+            new("Export with proof…", "File", Icons.FileCode, ExportWithProof,
+                Description: "A STEP, a 3MF or an STL, once Kerf has checked the model closely: written only if it is proved, or written with what was found.", Command: "export.proof"),
             new("Export as SVG… (an outline at true size, for a laser)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Svg)),
                 Description: "For a laser cutter, a vinyl cutter or a paper template: the selected sketch, or the one flat face picked, at true size in millimetres; lines, arcs and circles as they are, hairline strokes, construction left out.", Command: "export.svg"),
             new("Export as DXF… (an outline, for a laser or CAD)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Dxf)),
                 Description: "For a laser cutter or another CAD program: the selected sketch, or the one flat face picked, in millimetres; lines, arcs, circles, ellipses and splines as entities, construction left out.", Command: "export.dxf"),
+            new("Export as CSV… (a bill of materials, for a spreadsheet)", "File", Icons.FileText, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Csv)),
+                Description: "The selected Bill of materials, or the only one: each kind of part, how many, its volume and size in the document's unit, and which parts are of it. " +
+                             "Add a Bill of materials of an assembly first.", Command: "export.csv"),
             .. ExportSettingCommands(),
             .. SlicerCommands(),
             .. PrintCommands(),
@@ -446,6 +451,20 @@ public sealed partial class MainView
                     PicksPanel.SelectSimilar(Store, picks);
                 }
             }, Command: "select.similar"),
+            new(SmoothRuns.Name, "Select", Icons.Route, () =>
+            {
+                if (Store.State.Choosing is not null)
+                {
+                    Store.Dispatch(s => SmoothRuns.Choosing(s, Store.Search));
+                }
+                else if (PicksPanel.Read(Store.State).Picks is { Of: Core.Selection.Selects.Edges } edges && PicksPanel.TakeSmoothRun(Store, edges) is { } said)
+                {
+                    Say(said);
+                }
+            }, Description: SmoothRuns.About, Command: "select.smooth-run")
+            {
+                Unavailable = state.Choosing is null && PicksPanel.Read(state).Picks is not { Of: Core.Selection.Selects.Edges } ? SmoothRuns.NothingPicked : null,
+            },
             // Placing one part against another (the roadmap's phase 3): the pick's actions, so the palette, the panel and the
             // menu say the same, each always here, unavailable saying what to pick where the picks don't fit.
             .. PlacementCommands(state),

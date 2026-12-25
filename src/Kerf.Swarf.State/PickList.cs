@@ -1,4 +1,5 @@
 using System.Collections;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Scene;
 
 namespace Kerf.Swarf.State;
@@ -21,6 +22,10 @@ public sealed class PickList : IReadOnlySet<ElementRef>
             Add(pick);
         }
     }
+
+    /// <summary>The rule these were picked by, where they were asked for by one (a whole smooth run, <see cref="SmoothRuns"/>): offered first among
+    /// those that select exactly them. Null for picks made one by one.</summary>
+    public SelectorSteps? Rule { get; init; }
 
     /// <summary>Adds a pick at the end; false where it is picked already.</summary>
     public bool Add(ElementRef pick)

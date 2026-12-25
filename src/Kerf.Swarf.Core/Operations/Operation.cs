@@ -304,10 +304,9 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// refused there as it is by an input of shapes.</summary>
     public bool RefusesAssemblies { get; init; }
 
-    /// <summary>Whether an assembly may be given for it, on its own or in a list or a group: only where it takes any value, to keep
-    /// it, count it or pass it on, or says it does (a Part's Shape). Never by default, so an operation written later refuses one until it is made to
-    /// work with it.</summary>
-    public bool TakesAssembly => (Kind == ValueKind.Any || KeepsItems || AlsoAccepts.Contains(ValueKind.Assembly)) && !RefusesAssemblies;
+    /// <summary>Whether an assembly may be given for it, on its own or in a list or a group: only where it asks for one (a
+    /// Bill of materials), takes any value, to keep it, count it or pass it on, or says it does (a Part's Shape). Never by default, so an operation written later refuses one until it is made to work with it.</summary>
+    public bool TakesAssembly => Kind == ValueKind.Assembly || (Kind == ValueKind.Any || KeepsItems || AlsoAccepts.Contains(ValueKind.Assembly)) && !RefusesAssemblies;
 
     /// <summary>Whether one placed part may be given for it: only where what is asked is whether it failed (Is error).</summary>
     public bool TakesPlaced => Kind == ValueKind.Any && AcceptsErrors && Name != Flow.From;
@@ -457,6 +456,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.File => "a file",
         ValueKind.Assembly => "an assembly",
         ValueKind.Placed => "a part of an assembly",
+        ValueKind.Bill => "a bill of materials",
         ValueKind.JointFrame => "a joint's frame",
         ValueKind.Joint => "a joint",
         _ => "a " + kind.ToString().ToLowerInvariant(),
@@ -840,6 +840,9 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 
     /// <summary>For a Part of an assembly, what it is called there, and the colour the assembly gives it (<c>#rrggbb</c>) where it has none of its own.</summary>
     public (string Name, string Colour)? InAssembly { get; init; }
+
+    /// <summary>The document's unit of length, which a bill of materials writes its figures in.</summary>
+    public NumberUnit Length { get; init; } = NumberUnit.Millimetre;
 
     /// <summary>For a Part that places another assembly, the colours its shapes have in the assembly it goes in, in order, where they aren't those they
     /// have in their own: one shape has one colour in all of it (C36). Null where they are, or it isn't known.</summary>

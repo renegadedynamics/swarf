@@ -123,6 +123,8 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*settled*, owner, 1 December 2026; *proposed* 23 November 2026) | C15, C30 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 | (new) | A pattern's **Meant to overlap** (`overlap`, off by default, under More options): its copies are meant to **overlap** each other, so `swarf.copies-overlap` says nothing; the warning's button, **They're meant to overlap**, switches it on. "Overlap", the fit check's word for bodies that share volume; not "intersect" or "cross" (the owner's ruling, 24 November 2026, draft 33) | C22 |
+| (new) | A part's **Meant to overlap** (`overlaps`): the names of the parts it is meant to overlap, as a pattern's copies are. An assembly's **Overlaps**, in the inspector. "Overlap" again, never "clash" or "interference" where a maker reads it; the palette finds those words (*settled*, owner, 24 December 2026) | C33 |
+| (new) | A **Bill of materials** (`asm.bom`): an assembly's parts counted by **kind** (one shape, called the same, in one colour). Not "parts list" or "BOM", which the palette finds (*settled*, owner, 24 December 2026) | C33 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -468,6 +470,24 @@ build.
   `nuget.config` maps Kerf's packages: a source added by `dotnet nuget add source` has no mapping, so Kerf's packages
   never come from it. Until step 1, a maker adds their folder in `nuget.config` in place of `kerf-local-feed` (the
   README says so).
+
+**C37. Kerf vouches for its geometry, and what Swarf checks for it is temporary.** *Settled* (owner, 24 December 2026).
+Swarf means to trust Kerf's shapes: right to within a stated tolerance, or refused, or warned of, and where there is a
+tolerance to choose, Kerf takes it. A check of Swarf's that a result is what was asked for stands in for one Kerf should
+make. While Kerf is changing fast such checks are allowed, and each fault found is raised with Kerf (the general request
+is Kerf #214).
+
+- **Two kinds of check.** One that catches a **maker's mistake**, where Kerf does just what it was asked (a sketch off its
+  path, parts that overlap), is Swarf's own and stays. One that **covers for a fault of Kerf's** is temporary.
+- **A temporary check names its Kerf issue,** in the code beside it, and has a test that runs Kerf alone and fails once the
+  fault is gone, saying which check can go. When a new Kerf is taken, those tests are run first and the checks no longer
+  needed are removed.
+- **One is added only for a wrong answer Kerf gives with nothing said,** where a maker is likely to meet it. Where Kerf
+  already refuses or warns, the issue is enough.
+- **Before 1.0 the ones left are gone through with the owner:** each is a known fault of Kerf's.
+
+*Still to do,* before 0.13.0 is released: the checks there are now sorted into the two kinds, each temporary one tied to
+its issue and given its test. Until then few of them say which they are.
 
 ## Projects
 
@@ -3111,9 +3131,8 @@ written inline in an argument.
     selection): written at its own place within the outer one (`SelectorPlace`, `edges/steps/0/faces`), so it is
     owed, paid, remembered and checked as any selector is, by every traversal; what it warns is said on the outer one
     ("Its faces: …"), and *Remember this selection* there remembers both, in one step. **Chain** carries each edge on
-    along every edge of the shape that meets it smoothly: a shared end, left in opposite directions to within 10⁻⁵
-    radian (a cusp, left the same way, is a corner). Kerf 0.9.0 has no test of tangency between edges, so this is
-    Swarf's, and loudly strict: a join a hair off straight is a corner, never quietly carried on. **Near** keeps the
+    along the edges of the shape that meet it smoothly (at first by a test of Swarf's own, to 10⁻⁵ radian; by Kerf's since 24 December 2026: *the whole
+    smooth run*, at the end of this convention). **Near** keeps the
     nearest to a point (Kerf's distance), as many as its count; where the last kept and the first left are as near as
     each other (to 10⁻⁶ mm) it is the selector's error, never a coin toss. Of and chain are for edges only: in a
     selector of faces they are refused by the check and are the selector's error. Each new step's fields that a maker
@@ -3433,6 +3452,20 @@ written inline in an argument.
     without moving is a click with Shift, which adds to or takes from the picks, as the guide has always said; only a
     Shift+drag is a box. While choosing, a quick second click takes a pick away and is never half of a double-click
     (`ViewerSession.DoubleClickFaces`).
+
+- *Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 21): **the whole smooth run.** From an
+  edge picked, every edge that carries smoothly on from it, at one press.
+  - **A chain step is Kerf's `TangentChain`** (*changes* what F7 settled above; the file is the same). Each edge brings the whole run it is part
+    of: at each end, on along the one edge there that turns from it by no more than 0.5° (Kerf's own figure), where Swarf's own test took 10⁻⁵
+    radian. An imported part's smooth edges meet a few hundredths of a degree out, and stopped the old one; a corner that shows is past it.
+    And it **stops where two edges carry on alike**, where the old one took both arms. Every edge picked is followed, so the order picked in never matters.
+  - **How a maker asks:** pick an edge, then **T** (for tangent), **Smooth run** in the choosing bar, beside the picks or in their menu, or **The whole
+    smooth run** in the palette, while choosing edges for any node and before a node is added. It isn't a double click: that fits a face in the view (C15), and
+    while choosing a quick second click takes a pick away. The picks become the run, and the rule kept is the picks' own with a chain step after
+    it, so the run is followed again after each edit; it stands first among the rules offered.
+  - **What it says, there and then:** that nothing carries on; that the run stops where more than one edge carries on smoothly; or that it stops at a slight
+    corner, of 5° or less, with its angle, which might be taken for none. Each says to pick the edge past it too. A plain corner says nothing.
+    The node has no standing warning of it: an edit that changes what the run selects is warned of already, as for any rule remembered.
 
 ## The app
 
@@ -5651,6 +5684,31 @@ measurement.** Measure is taken outside any node (`KerfWarnings.Taken`): a box's
 volume's kept with its figure) is among the measurement's warnings, each once, counted (`KerfWarnings.Said`), "Kerf
 warns about this measurement. Kerf: … (code)", and a warned volume reads "(Kerf warned)".
 
+*Proposed* (24 December 2026, step 28 of [kerf-features.md](kerf-features.md)): **how sure a figure is, is there to be asked.** Kerf 0.13.0
+classes every shape it makes. Beside a volume, an area, a length or a distance (in the inspector, Measure and Check fit) stands one quiet
+**How sure?**, the same whatever the answer, so a maker who doesn't wonder reads nothing.
+
+- **Opened, it says Kerf's class and never a surer one** (`HowSure`): *exact*, *proved*, *measured, not proved*, or *not known*, the least sure of
+  the shapes the figure is read from, and which steps leave it so, by name (`Sure.Because`). Kerf's "unverified" is said as *not known*, with
+  "that is no sign that anything is wrong": it is neither sure nor wrong. A class a later Kerf adds is not known until Swarf learns it.
+- **One place says what a figure is read from** (`Figured`), and the inspector, Measure, Check fit, an export and the assistants all ask it, of the node's result. A
+  step that is off is what it hands on. An imported mesh among the shapes makes the whole *not known*, as its triangles are all there is of it, and the rest is said after.
+  **A kind of value it hasn't been told of is not known too, never passed over,** so an export that requires proof refuses it. Shapes put together only to be shown are as sure
+  as they are apart.
+- **Nothing reassuring is said beside a fault or a warning.** Where a close check found a fault it says "Not to be trusted"; where any step the shape is made from has a warning,
+  of whatever kind, that step is named, to be read first, whatever the class. Swarf doesn't judge which warnings bear on the shape: one judged wrongly would reassure.
+- **What Kerf said as it made the shape costs nothing, and is what is shown first.** **Check closely** asks for more (Kerf's `Verify`, about as
+  much work as making the shape): only when asked, one shape at a time, never on the UI thread, with **Stop**; what it found is kept with
+  the shape and never in the document (`CloseChecks`). Where Swarf has one thread (the browser without threads) it isn't offered, and that is said.
+- **What a close check finds wrong is said at once,** as a warning beside the figures, opened or not: a part further off than Kerf made it to
+  be, or a shape that isn't valid.
+- **A volume or an area says what else it is:** added up over the faces, to about a millionth; but not where it is marked unconfirmed, or Kerf warned in measuring it. A nearest distance says it is proved, and to
+  what, only where Kerf proved it (C32's rule); one found and not proved already says so in its figure.
+- **Not counted as a warning,** never in the problems list, and nothing of it is in the file.
+- **An assistant is told it with the figures** (`describe`, `fit_check`), and has Kerf look closely by `how_sure` (`swarf how-sure FILE NODE`),
+  given up after two minutes and then said not to have finished. At the command line it exits with 2 where the check finds a fault, and 3 where it gives no answer (given up,
+  not able to look, or a node that failed); 0 is any answer, and 1 a command that couldn't be done.
+
 **C26. Every control has a true name for assistive technology.** *Settled* by use (owner, 6 December 2026; *proposed* 21 November 2026, fixing the known fault
 "Controls have no names for assistive technology"; *changed* the same day after its review, below). A maker using a
 screen reader, voice control or a switch hears what each control is, in the words the screen shows, never "button",
@@ -6054,6 +6112,14 @@ and the warnings of the volumes it read are among the file's warnings, after the
 (none whose Kerf words are said already); the check of a body's mesh against its volume says the volume's own by the
 body's name ("Kerf warns about this lid's volume."). The app, the command line and the assistants show them as every
 warning of the file.
+
+*Proposed* (24 December 2026, step 28 of [kerf-features.md](kerf-features.md)): **an export can be asked for proof, and a plain one never mentions it.**
+**Export with proof…** (the palette) asks which file, a STEP, a 3MF or an STL, and what to do where the model can't be proved: write nothing
+(`swarf.export-not-proved`, a refusal), or write it and say so (the same code, a warning). Kerf checks the whole model closely first (C25), a hidden
+body with the rest. Proved or exact is said with the file as a note (`swarf.export-proved`), and of a mesh that it is the model that is proved,
+not its triangles. An imported mesh can't be proved. The file is byte for byte the plain export's. The command line has `--proof say|require` and
+the assistants' `export` has `proof`, for those three, a glTF and a BREP; a drawing or a bill of materials has nothing to prove (`swarf.export-proof-of-drawing`).
+What is judged is Kerf's close check, not `AssuranceOptions.Require`: that judges a shape as it was made, so would refuse every Boolean.
 
 **C28. What an import reads, and what it gives.** *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's "Import", for the owner;
 *changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing but an
@@ -7617,7 +7683,7 @@ translation of it.
 - *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
   blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own. *Changed* (*settled*, owner, 6 December 2026, the conventions triage's choice 9 (b), with his note on languages the same day; not yet built, and done last before 1.0 as above): **a string missing from a language is shown in English, never blank, and a release build fails on any string missing**, where a list would let one ship. **The language follows the system's**, and can be changed on its own. **Kerf's messages are in the language Swarf runs in:** Swarf hands its language to Kerf, so Kerf never takes one from the machine (Kerf's own rule, 24 November 2026), and Swarf's English is British, so Kerf's messages in Swarf are in British English too. **Kerf and Swarf support the same languages**, English and the ten above: a release check fails where either supports a language the other doesn't, or Kerf lacks a string Swarf can show. Kerf's half is done last before 1.0, beside Swarf's.
 
-**C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Proposed* (23 December 2026,
+**C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Settled* (owner, 24 December 2026; *proposed* 23 December 2026,
 `feat/assembly-node`, step 16 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
 - **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`), their joint frames (C34) and joints (C35), and numbers, and nothing
@@ -7651,16 +7717,52 @@ translation of it.
   (`swarf.part-shape-changed`), which offers the later one. The second is silent where a later version is itself a part of
   the assembly, and for a step that only used the shape to make something else. An If, a Switch or a loop that works on the shape counts as a
   step that may have changed it. Parts that coincide only because their shape is symmetrical (a pin turned end for end where another
-  stands) aren't warned of: Check fit finds them, and step 18 will.
+  stands) are warned of as parts that overlap (below).
 - **Files:** a STEP keeps the tree, names, colours and places; a 3MF and a glTF an object for each part; an STL and a BREP the shapes in place, saying the
   names are lost (`swarf.export-parts-lost`). **A STEP names a shape, not each placing,** so parts of one shape and colour take the shape's name, and no two things
   in the file share one, the bodies of a part of several among them; the export names the parts (`swarf.export-step-names`). An assembly is never turned for the bed. A list
   holding one isn't exported (`swarf.export-assembly-in-list`). The C# builds Kerf's `Assembly`.
 - **The print checks refuse an assembly** (`swarf.print-assembly`): its parts are printed apart. **Check fit** takes its parts as bodies, by name.
-- **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice, and the inspector says clashes
-  aren't checked.
+- **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice.
+- **Parts that overlap are a warning on the assembly** (`swarf.parts-overlap`; *settled*, owner, 24 December 2026, step 18), naming both and the volume they share. Touching isn't
+  overlapping. Whether two overlap is Check fit's answer, from the same code, the least volume that counts included; a sweep of cases holds the two
+  together (`ClashTests`). A pair it can't judge is said (`swarf.overlap-unchecked`), and never taken as clear. An excused pair is said too where it couldn't be checked at all (a mesh that
+  isn't closed, an error, meshes too fine), but not where the only doubt is how near two surfaces lie, as a mesh peg in a hole of its own size: that they may overlap is what was said of it. One shape twice in one
+  place is still said once, as that. **The least that counts** is 10⁻⁶ mm³, and 10⁻⁹ of the smaller body; and Kerf takes faces 10⁻⁷ mm into each other for faces that touch. **Against a mesh** the space shared is worked out from both bodies'
+  triangles as a sum (`MeshMeeting`), by how often each goes round a place, and never from which triangles cross, so shared planes, turns and pieces that overlap are no special
+  case. A mesh is first drawn in by its file's rounding (10⁻⁷ of its size), and a solid's curved faces are moved in and out by as much as their triangles may be off them: an overlap
+  is said only where they share space at the least, and clear only where they share none at the most; between the two it is `swarf.overlap-unchecked`. A volume that hangs on the
+  meshing is "about", and one that can't be told isn't given. **How far a face's triangles may be off it is measured, never taken from the tolerance they were asked for** (*settled*, owner, 24 December 2026,
+  Kerf 0.13.0): Kerf meshes some faces further off than it was asked to, 0.1 mm for the inner wall of a hollowed loft, and doesn't always say so. Each corner, and the middle of each side and of each
+  triangle, is held against the face itself; the most found and a quarter more is that face's, and never less than 0.011 mm. A doubt says the figure, of the faces that
+  come that near and not of the worst in the solid. A solid with a face more than 0.25 mm off is meshed once more, finer (0.002 mm); one still so, or that can't be measured, leaves a pair unchecked, but only
+  where that face could come to the other part. *Known limits:* a mesh's rounding is taken from its size where it stands, not from the figures its file has nor
+  from where it was read, so parts that only touch may be said to overlap a little (a text STL of four decimals, turned; a mesh moved a long way back towards the origin); and a drawn part with rounded lower edges
+  standing on a mesh is often said to be too near to tell; and where a rounded face runs smoothly into a flat one, an overlap up to 0.002 mm deep along the join has been measured to be called clear, as the join
+  is held to the flat face. **Each piece that isn't closed is judged by itself,** wherever it is in the file: one that crosses the other part, or
+  lies inside a closed piece of it, overlaps; one that goes round any of the other part, by a quarter of the view from there or more, leaves it unknown. The work allowed counts what is looked through
+  as well as the triangles compared, so meshes too fine to compare are said to be, and don't take minutes. A 3MF's bodies are one part. Random sweeps hold it to answers worked out another way (`MeshMeetingTests`). Eight pairs are said one by one, and the rest in one line.
+- **An overlap is excused by name** (*settled*, owner, 24 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
+  two may name the other. It excuses that pair alone. Names, as the owner agreed ("excused by name"), and not references, so a rename isn't followed: an
+  excuse naming no part, a part with no name of its own, a name two parts have (capitals aside), itself, or a part it doesn't overlap is a warning (`swarf.overlap-excuse`), and one naming a part that is
+  suppressed waits for it.
+- **With assemblies inside** (C36; *settled*, owner, 24 December 2026) every shape is compared, by its whole way, but two in one inner assembly aren't compared again outside it: they don't move against each other there,
+  and that assembly has said what it found, meant or not. Meant to overlap takes a shape's way (`left hinge.pin`), or the name of a part that places an assembly, for every shape in it; what it says counts for all
+  the part that has it places. One naming a shape in its own assembly is told to say it there. A bill counts every shape inside.
+- **An assembly is there as soon as its parts are placed, and what overlaps follows** (*settled*, owner, 24 December 2026). A run works out everything else first, the assembly saying that overlaps are still
+  being looked for (`AssemblyValue.Checking`; the inspector's **Overlaps** says "still looking for any", once that has taken a quarter of a second), and then those not known already (`Evaluator.WithOverlaps`).
+  So an edit or a drag shows at once, with the rest of the assembly round it. What a run gives when it is done is never still looking, and an export, Check fit, the print checks and an assistant wait for that.
+  A newer edit stops the looking.
+- **Only what changed is worked out again:** boxes first, then each pair that is left, kept by its two shapes and where one stands from the other, so moving
+  the whole assembly, or a part elsewhere in it, asks nothing again.
+- **A bill of materials** (`asm.bom`; *settled*, owner, 24 December 2026) counts **as one kind the parts that place the same shape, called the same, in the same colour**, however each is
+  turned. A mirrored copy is a shape of its own, so another kind; so is a second drawing of the same thing. What it can't be sure of it says: kinds of one volume and
+  size that differ in more than colour, even where they share one result (`swarf.bom-alike`, a note), parts left out as suppressed (`swarf.bom-left-out`, a note), one shape twice in one place (`swarf.bom-twice`), a volume or size not known
+  (`swarf.bom-unknown`), and nothing to count (`swarf.bom-empty`). It gives no shape, so the assembly before it is still the model.
+- **Its CSV** is UTF-8 with a mark at its start (Excel reads it wrongly without), a comma between cells and a full stop in numbers whatever the computer's language, with the
+  document's units in the headings. A cell a spreadsheet would run as a formula (one that starts with =, +, - or @) has an apostrophe put before it.
 
-**C34. A joint holds a part by a frame, and nothing of how the part was made shows in it.** *Proposed* (23 December 2026,
+**C34. A joint holds a part by a frame, and nothing of how the part was made shows in it.** *Settled* (owner, 24 December 2026; *proposed* 23 December 2026,
 `feat/joint-frames`, the first half of step 17 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
 
 - **A Joint frame** (`asm.frame`) is a node in an assembly's block, beside its parts: an origin, a Z it points along, and an X that a turn is
@@ -10322,7 +10424,9 @@ rail.**
   doesn't keep the plane it was drawn on, only its shape in space, so a plane that leans or sections at several heights can't
   be put right: they are refused, pointing to Where it is (`swarf.sweep-section-plane`), as is
   one that faces the other way. It holds for one sketch and a rail
-  too. A sweep with neither input takes its Sketch as it always has.
+  too. A sweep with neither input has rules of its own for
+  where its Sketch goes (24 December 2026, `Checks.SweepFromStart` and `SweepOffPath`): At the start takes one level with XY at any height; Where it is
+  refuses one off either end of the path, and warns of one leaning more than 10° part-way along.
 - **Corners isn't shown with further sections**, as such a sweep goes round no sharp corner (`UsedWhen.NotGiven`: an input
   used only while another isn't given).
 - **Where it is, the sections must run in order, from the path's start to its end.** Kerf puts them in order itself and runs on
@@ -10374,6 +10478,35 @@ rail.**
   at a bend where the solid reaches 4 to 6. Where the sweep is made a stretch at a time, each is judged by the larger of its own two. Only with one of these inputs, on this node and on a loop or a function whose
   result is its solid as made, in the document's unit; the assistants and the command line say the same.
 - **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
+
+*Proposed* (24 December 2026): **a sweep asks Kerf for 0.0003 mm, not for Kerf's own tolerance.**
+
+- **Kerf 0.13.0's own is finer, and worse.** It is a share of the profile's size (0.000012 mm for a disc of 2.4 mm) where 0.12.1 worked to 0.0001. Along a curve through many
+  points the surface then leaves its profile, and Kerf calls it valid: for that disc round a loop through 48 points, the side is 0.02 mm out, the volume a two-thousandth, the
+  mesh 7% short, and a cut from it half of what it should be (Kerf's fault, and to be fixed there). At 0.0003 all of these are right (`SweepNearnessTests`).
+- **0.0003, and not 0.12.1's 0.0001,** by measuring a disc and a square round that loop at eight sizes from a twentieth to ten times, through 12 to 120 points, and pipes and round springs. At 0.0001 the
+  disc is wrong or warned of from one and a half times the size up; at 0.0003 it is right and silent to twice, and at three times through 48 points. Nothing was worse for it, and
+  looser still, to 0.01, changed nothing.
+- **Every sweep Swarf makes asks for it** (`NearSweep.Nearness`): of one section, of several, and the line drawn to show a pattern's path. The exported C# has it in
+  so many words. Threads aren't Kerf's sweep, and don't need it.
+- **A sweep of one section that Kerf says folds is asked for again,** at 0.000001 mm (`NearSweep`, in the node and the exported C# alike). Kerf 0.13.0 says it of square springs that
+  keep facing their axis and don't fold, and which it says it of changes with the tolerance (Kerf's issue 158: temporary, under C37). Of eleven such springs of eight turns (12 to 50 mm across, the square a third to two
+  thirds of the pitch) all are refused at 0.0003 and 0.000001 makes seven; at eleven tolerances from Kerf's own to 0.01 mm the other four are refused at every one. None between the two was the only
+  one to make a spring, and none looser made any. Two of six turns are made at 0.0003 and refused at 0.000001, so 0.0003 stays first.
+- **One still refused, that can be shown not to fold, is swept along the same path in pieces of a turn each,** all in one sweep. That makes the other four, and two springs of
+  16 turns and one of 12, each with its area by the path's length to a millionth. Its sides are then in pieces end to end, with an edge between them at each turn, where a spring
+  made whole has one face a side. Fewer pieces would do, but which number makes a spring can't be told beforehand, and they take far longer: for the one of 12 turns two take 32 s and
+  twelve 2 s. It is shown not to fold by the profile's reach being less than the path's tightest bend and half the way to any other part of the path, for one smooth
+  curve and a profile that stays square to it. Any other is said to fold, as Kerf says.
+- **None of these is taken with Kerf's warning that it couldn't keep to the path:** on the loop above, every sweep that came out wrong at any of seven tolerances had that warning.
+- **Where no way makes it, it is refused as Kerf's fault** (`swarf.sweep-not-folded`), with a way round it: half the turns and a copy moved along and joined, or not facing the axis.
+  No spring tried comes to that.
+- **It takes the longer for it:** a spring of eight turns made at once takes 2 to 4 s, one made at 0.000001 mm 4 to 7 s, and one in pieces 6 to 12 s. One of more than ten turns that can be shown not
+  to fold isn't asked for whole again, but in pieces at once, as that can take three times as long as the first and mostly comes to nothing (one of 12 turns: 60 s with it, 15 s without). A sweep of
+  several sections that Kerf says folds is asked for again at 0.000001 mm, and then made a stretch at a time, as it was.
+- **It isn't an input.** A maker has nothing to judge it by: no other value was found to be better, and a finer one is worse.
+- **One that Kerf still can't keep to its path is said to be likely wrong,** not to be an approximation to look over: its volume, its mesh and what is cut from it can be out by far more
+  than Kerf's figure. It is met where the model is large: the same rail at five times the size. Only what Kerf says of the sweep itself is said so: the same warning from a Join or a Cut in the node is an approximation of theirs. What it says to try, the path in pieces, was right at five and ten times the size.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026, step 12b of docs/kerf-features.md): **what a loft follows.**
 
@@ -10520,6 +10653,16 @@ close enclose a solid.**
   one would only make a patch that no longer closes. Past it, it is refused. The node always says how far off its edges it is, off its points, along how many
   edges it carries on and within what angle, and how far it rises past them. Past 0.001 mm, which only a loop of about 100 mm or more allows (one 85 mm across did), it warns
   (`swarf.patch-off`). It carries on to within 0.1°.
+  *Changed* (*proposed*, 24 December 2026, step 29 of docs/kerf-features.md): **a looser bound can be given,** as **Tolerance** under More options, for a loop
+  that is refused at Kerf's own. Kerf's own refusals don't mention it, and it is often the way through (Kerf's issue 165), so Swarf's refusal says it, with a figure,
+  where the nearest patch came within 0.1 mm. What it costs is said beside it and by the node (how far off, and `swarf.patch-off` past 0.001 mm). More than a hundredth of
+  the loop's size is refused (`swarf.patch-tolerance-loose`), as a slip. Left out, nothing changes, and a file without it opens as before.
+  A looser patch does close (what was said above was wrong): a box's four top edges raised 5 mm in the middle are refused at Kerf's own, and at 0.005 mm the box encloses
+  as a valid solid, its edges within 0.0033 mm.
+  **No other operation has one,** because none was found where a maker's choice of it helps. (A Sweep needs another than Kerf's own, and Swarf always gives it: see above.) Kerf also
+  takes a tolerance for a Shell and a Thicken; five shells of lofts and three thickenings were each made at seven tolerances from 0.000001 to 0.05 mm: none refused at Kerf's own was made at another, the gaps a Shell
+  leaves (Kerf's issue 162) stayed as they were, and a looser one only made the edges of a Thicken worse. A Loft's changes only the curves within it. An input that
+  does nothing a maker can see is one more thing to read.
 - **What it rises is the surface's, not its edges'.** It is measured by the boxes Kerf works out exactly, straight out from the loop, so a wave or a crest of an
   edge is never read as a rise. A patch that goes more than half way round has no one way straight out from it, and the node says that instead.
 - **It faces up;** else towards +X, else +Y; where it carries on faces, the way they do; and where it is a wall that goes more than half way round, as a C-shaped one does, outwards,
@@ -10824,6 +10967,57 @@ nothing of it. A Fillet or Chamfer warns where a face its edges don't touch is g
 (`swarf.round-took-faces`), and a sketch shrunk warns where one of its holes, grown by as much, closes round a gap by Kerf's own word
 (`swarf.offset-lost-piece`). Neither measures the result, so neither doubts a right one. Kerf's other silent faults aren't
 tested for: no test of them is both cheap and sure.
+
+*Settled* that it is an error (owner, 24 December 2026), *proposed* where the line is: **a shell whose wall stops short of an opening is refused**
+(`Shells`, C9; `swarf.shell-stops-short`). Where a side leans and the wall is thick, Kerf may stop the wall below the opening's plane and close the
+gap by holding its edges to within that gap: valid, 0.15 to 37% short of its volume, with only `offset.tolerance-grown`. How loosely the edges are held
+doesn't tell the right from the wrong: a vase 3 mm inside is right (1.3 parts in 10,000 off) with a quarter of its wall, and a bowl leaning 7° is wrong with an eighth.
+Where the wall ends does. So the edges of the shell's faces in a flat opening's plane are measured off that plane, beyond what the solid's own stand
+off it: on some 160 bowls, vases and lofts, against volumes worked apart from Kerf, every right shell was within 10⁻¹⁴ of its wall and every wrong one an eighth
+of it or more, and the line is a hundredth. An opening that isn't flat has no plane to measure from, so a shell there is refused where its edges are held to more
+than a third of the wall (right ones reach a quarter, most wrong ones half), and warned of below that; what is said of it then is only that, nothing of how the
+solid meets the opening, which wasn't measured. Where every opening is flat and the walls reach it, how loosely isn't asked: a cone cut slantwise is right with an edge held to
+five times its wall. A shell that reaches keeps Kerf's warning, in
+words that no longer call it likely wrong. **The same measure finds one Kerf says nothing of:** a solid whose edges round the opening were rounded
+before it was shelled (a box rounded all over, its top left open). Kerf 0.12.1 and 0.13.0 leave the opening's face there, whole, with a face of the inside lying on
+it: valid, the right volume, and closed over. It was built until now; it is refused, saying to round those edges after the shell. The exported C# refuses by the same code.
+
+*Settled* (owner, 24 December 2026, the limits below included; a check for Kerf #180, to go once that is mended, C37): **sharp corners inside a solid are proved or refused** (`Shells`, C9; `swarf.shell-too-thin`). With Corners Sharp and the walls Inside, Kerf
+can run a wall on past two that should have cut it off, near a corner where slanted faces meet (Kerf #180): valid, no warning, and 0.985 mm of a wall of 2.6. A
+solid of flat faces whose every edge stands out is made as Rounded instead, which there is the same solid, and which Kerf makes right. For any other, each corner of
+the inside, and three more places along each edge, is measured to the solid's faces kept shut: under 99% of the wall is refused, and what Kerf can't prove, or is
+under 99.9%, warns (`swarf.shell-corner-unsure`). On some 200 random solids that Kerf shelled, less notches, holes and what lies outside a cylinder or a cone, no right one was
+refused or warned of. It tells a wall too thin, and nothing else that could be wrong.
+
+*Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 23): **a Chamfer By a ball's radius**, a fourth Kind. The flat is cut where
+a ball of the **Ball radius** rolled along the edge touches both faces, so it reaches as far as a Fillet of that radius would, whatever the angle: r ÷ tan(half the
+angle between the faces) along each. Where they meet square it is Equal lengths of the same figure. Its one input is its own, hidden for the other kinds, and Length is hidden
+for it. Kerf refuses some runs that mix a spline with other edges, at any size and with no cause, where Equal lengths cuts them; the error says to choose
+that where the faces meet square, and Swarf doesn't swap one for the other by itself. One too large gives no figure of Swarf's: what
+Kerf carries is how far the bevel reaches, not the radius, and no face's width is the limit either (on a box 20 mm across, bevelled all round, 10 fits). Kerf's words beneath name the most that
+fits, where it can tell.
+
+*Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 22): **Move faces** (`op.move-faces`), faces of a solid moved square to
+themselves by one signed **Distance**, out of the solid or, below nought, into it, with a handle on the first; the faces beside them are carried on to meet them. It takes what other
+programs call offset face or press-pull, and is for a solid with no step to go back to, an import above all.
+  - **What follows:** flat faces, cylinders and cones beside are carried on as they lie, so a slanted side goes on slanting and a chamfer's flat stays where it
+    is; a round along one edge of a moved face keeps its radius and goes with it. Kerf remakes nothing else: a move that would lose a face, close a hole up, or join
+    two is refused, never guessed.
+  - **Refusals say why,** by asking Kerf for a hundredth of the way: too far (`swarf.move-faces-too-far`), or never, for what is beside
+    (`swarf.move-faces-stuck`: a round picked alone, a corner where rounds run together, and the end of a D-shaped bar, which Kerf 0.13.0 should allow).
+    A solid with a hollow closed inside it, which Kerf 0.13.0 moves no face of, and one with free-curved faces, of which it moves some, say that instead;
+    with a modelled thread it moves none, and takes a minute or two to refuse. Kerf's own words are under each. Faces of two bodies are refused, one body to a node.
+    Where Kerf made the solid and threw it away for its volume, which it does to right ones whose sides slant some in and some out (Kerf #183), that is what is said
+    (`swarf.move-faces-unconfirmed`), and to go part of the way and then the rest. Kerf has one code for all its refusals here, so its words tell this one.
+  - **Every result is looked over** (`FaceMoves`, C9, the same code in the exported C#): valid; as many bodies as before; more solid when moved out and less when moved in; and, where the moved
+    faces are flat and all beside them stand square, exactly their area by the distance. Kerf checks the volume too, and that isn't enough: a pocket's floor moved
+    down through the bottom of its block, or one body's face through another body, is a valid solid to Kerf with the volume it asked for. So the moved body's triangles are looked at
+    for any that cross, made finer before a crossing is believed, and its flat and round faces that only touch are asked of Kerf: either is refused (`swarf.move-faces-crosses`).
+  - **Against another body, what counts is the room they share,** by Kerf's own intersection of the two, as a body taken in whole crosses nothing. More of it than before the move is refused, and so
+    are two bodies that touch and didn't. Bodies that touched already, or lie one in another's hollow, are no fault, so a part of several bodies, as many STEP files are,
+    can be changed. Two that a file holds a hair into each other may go on so, by no thicker a layer.
+  - **What can't be looked over warns** (`swarf.move-faces-unchecked`): a solid of more than 200,000 triangles, bodies Kerf can't intersect for sure, and a body whose own faces lay
+    against each other before.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.

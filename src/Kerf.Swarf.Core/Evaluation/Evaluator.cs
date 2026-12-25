@@ -266,11 +266,58 @@ public sealed class Evaluator
             OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded,
         };
         ForgetGone(graph);
-        await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
+        run = await WithOverlaps(run, () => new Scope { Nodes = graph.Nodes }, onResult, told => new Run(this, graph, cancellationToken, told) { OnCall = onCall, Showing = showing }).ConfigureAwait(false);
         Trim(run.Number);
         var results = new Dictionary<NodeId, Value>(run.Results);
         PartsAgain(graph, results, onResult, run);
         return results;
+    }
+
+    /// <summary>
+    /// A run in two parts (C33): first everything but which parts of an assembly overlap, so that the assembly is there as soon as its parts are placed, saying
+    /// that they are still being looked for (<see cref="AssemblyValue.Checking"/>); then those, where any aren't known already. The second goes through the
+    /// graph again with the first's results in the cache, as what is found travels: to an assembly round that one, out of a loop or a call. What it changes is told,
+    /// the graph's own nodes as each is known and those in blocks at the end, and nothing else is told twice. It is the second's results that count, and
+    /// nobody has them until it is done.
+    /// </summary>
+    private async Task<Run> WithOverlaps(Run first, Func<Scope> scope, Action<NodeResult>? onResult, Func<Action<NodeResult>, Run> again)
+    {
+        await first.Block(scope()).ConfigureAwait(false);
+        if (!first.LeftOverlaps)
+        {
+            return first;
+        }
+
+        var whole = scope();
+        var own = whole.Nodes.Select(n => n.Id).ToHashSet();
+        bool Changed(NodeId node, Value value) => !first.Results.TryGetValue(node, out var before) || !before.Equals(value) || !before.Warnings.SequenceEqual(value.Warnings);
+        var second = again(r =>
+        {
+            if (own.Contains(r.Node) && Changed(r.Node, r.Value))
+            {
+                onResult?.Invoke(r);
+            }
+        });
+        (second.Number, second.LooksForOverlaps) = (first.Number, true);
+        await second.Block(whole).ConfigureAwait(false);
+        foreach (var (node, value) in second.Results)
+        {
+            if (!own.Contains(node) && Changed(node, value))
+            {
+                onResult?.Invoke(new NodeResult(node, value, false, TimeSpan.Zero));
+            }
+        }
+
+        return second;
+    }
+
+    // Whether a result is in the cache.
+    private bool Has(CacheKey key)
+    {
+        lock (_lock)
+        {
+            return _cache.ContainsKey(key);
+        }
     }
 
     /// <summary>
@@ -409,11 +456,11 @@ public sealed class Evaluator
         // under a way of their own; nested calls and passes are instances under it, as in the graph's run.
         var previewed = way ?? Ways.Defaults(function.Id);
         ForgetGone(graph);
-        await run.Block(new Scope
+        run = await WithOverlaps(run, () => new Scope
         {
             Nodes = function.Body, Inputs = inputs, Way = previewed,
             Within = way is null ? $" in {function.Name}, with its defaults" : $" in {function.Name}, {Ways.Named(graph, way)}",
-        }).ConfigureAwait(false);
+        }, onResult, told => new Run(this, graph, cancellationToken, told) { Showing = showing }).ConfigureAwait(false);
         Trim(run.Number);
         // While a function is edited its body's own Lists are said on their items, where the maker answers them (a call
         // says only where: the answer changes every call of the function).
@@ -481,7 +528,15 @@ public sealed class Evaluator
         private const int MaxDepth = MaxBlocks;
 
         /// <summary>This run's number, in the order runs start: the cache marks what each run uses with it.</summary>
-        public long Number { get; } = Interlocked.Increment(ref evaluator._runs);
+        public long Number { get => _number == 0 ? _number = Interlocked.Increment(ref evaluator._runs) : _number; set => _number = value; }
+
+        private long _number;
+
+        /// <summary>Whether it works out which parts of an assembly overlap; else it takes only what is known already (<see cref="WithOverlaps"/>).</summary>
+        public bool LooksForOverlaps { get; set; }
+
+        /// <summary>Whether it left any of that to be worked out.</summary>
+        public bool LeftOverlaps { get; private set; }
 
         // Every node's latest result: for a node in a loop's block, the last pass's (C8).
         public System.Collections.Concurrent.ConcurrentDictionary<NodeId, Value> Results { get; } = new();
@@ -1066,7 +1121,7 @@ public sealed class Evaluator
                     var unusable = AssemblyShapes.NameProblem(node) is { } names ? new ErrorValue(BuiltIn.PartNames, $"Its parts' names can't be used: {names}.") { Try = "Rename it." } : null;
                     if (block.Waiting is null)
                     {
-                        return unusable ?? Assembled(node.Id, block.Nodes, results);
+                        return unusable ?? await Checked(Assembled(node.Id, block.Nodes, results)).ConfigureAwait(false);
                     }
 
                     var (stands, unplaced) = await Jointed(node.Id, block, results).ConfigureAwait(false);
@@ -1080,7 +1135,8 @@ public sealed class Evaluator
                     }
 
                     // What failed of its own is said before what couldn't be placed for it.
-                    return unusable ?? Failing(block.Nodes, results) ?? unplaced ?? Assembled(node.Id, block.Nodes, stands);
+                    // Its parts are compared once each is where its joints put it.
+                    return unusable ?? Failing(block.Nodes, results) ?? unplaced ?? await Checked(Assembled(node.Id, block.Nodes, stands)).ConfigureAwait(false);
                 }
 
                 case Flow.List:
@@ -1476,7 +1532,7 @@ public sealed class Evaluator
                 }
 
                 var (shapeName, shapeNode) = AssemblyShapes.Of(graph, inner);
-                parts.Add(new AssemblyPart(inner.Id, called, placed, shapeName, shapeNode, kind));
+                parts.Add(new AssemblyPart(inner.Id, called, placed, shapeName, shapeNode, kind) { IsNamed = inner.Name is not null });
                 if (placed.Grounded)
                 {
                     grounded.Add(parts[^1]);
@@ -1502,13 +1558,13 @@ public sealed class Evaluator
                 WhyNotGrounded = notGrounded, LeftOut = leftOut.ToSchematiqList(), Named = named, Joints = joints.ToSchematiqList(), Warnings = [.. carried],
             };
             // One shape twice in one place looks like one part, and is two in every file and every count.
-            var together = parts.GroupBy(p => (p.Kind, Where(p.Placed))).Where(g => g.Count() > 1).Select(g => g.ToList()).ToList();
+            var together = parts.GroupBy(p => (p.Kind, AssemblyValue.Where(p.Placed))).Where(g => g.Count() > 1).Select(g => g.ToList()).ToList();
             // And one in an inner assembly with one outside it, or in another. Two in the same one are that one's to say, and two assemblies in one
             // place are said whole.
             var said = together.SelectMany(g => g.Select(p => (p.Node, First: g[0].Node))).ToDictionary(p => p.Node, p => p.First);
             if (parts.Exists(p => p.Placed.Inner is not null))
             {
-                together.AddRange(assembly.Every.GroupBy(l => (l.Part.Kind, Where(l.Part.Placed)))
+                together.AddRange(assembly.Every.GroupBy(l => (l.Part.Kind, AssemblyValue.Where(l.Part.Placed)))
                     .Select(g => g.DistinctBy(l => said.GetValueOrDefault(l.Top, l.Top)).ToList()).Where(g => g.Count > 1).Select(g => g.Select(l => l.Part).ToList()));
             }
 
@@ -1519,8 +1575,7 @@ public sealed class Evaluator
                     Warnings =
                     [
                         .. assembly.Warnings,
-                        .. together.Select(g => new Notice(BuiltIn.SamePlace, $"{AssemblyValue.Listed(g.Select(p => p.Name))} are {(g.Count == 2 ? "both" : "all")} " +
-                            $"{g[0].ShapeName ?? "the same shape"} in the same place, so they look like one part.")
+                        .. together.Select(g => new Notice(BuiltIn.SamePlace, Clashes.OnePlace([.. g.Select(p => p.Name)]))
                         {
                             Try = $"Give {(g.Count == 2 ? "one of them" : "all but one")} another {(g.Exists(p => p.Placed.ByJoints) ? "place" : "Offset or Angle")}, or delete {(g.Count == 2 ? "one" : "them")}.",
                         }),
@@ -1533,7 +1588,7 @@ public sealed class Evaluator
                 Warnings =
                 [
                     .. assembly.Warnings,
-                    new Notice(BuiltIn.EmptyAssembly, leftOut.Count == 0 ? "It has no parts yet, so there is nothing to show or export." : "Every part of it is suppressed, or its shape is, so there is nothing to show or export.")
+                    new Notice(BuiltIn.EmptyAssembly, BuiltIn.EmptyWords(leftOut.Count > 0))
                     {
                         Try = leftOut.Count == 0 ? "Add a part for each shape it is made of." : "Unsuppress a part, or the shape it places.",
                     },
@@ -1541,14 +1596,123 @@ public sealed class Evaluator
             };
         }
 
-        // Where a part is, to what a millionth of a millimetre and of a turn tell apart: by the place itself, as a full turn, or a turn
-        // about another axis, may come to the same.
-        private static string Where(PlacedValue placed)
+        // An assembly made is compared part with part, where there are two, or one that says what it is meant to overlap.
+        private async Task<Value> Checked(Value made) =>
+            made is AssemblyValue assembly && (assembly.Every.Count > 1 || assembly.Parts.Any(p => p.Placed.Meant.Length > 0)) ? await Clashing(assembly).ConfigureAwait(false) : made;
+
+        // The assembly with what is wrong of how its parts meet (Clashes): each two whose boxes share room judged once for the shapes and how
+        // one lies to the other, so a bolt and its hole that are placed forty times are judged once, and moving a part judges only it again. Every
+        // shape of it, however deep, but two of one assembly in it: they don't move against each other out here, so what that found of them holds.
+        private async Task<Value> Clashing(AssemblyValue assembly)
         {
-            var frame = placed.Place.Frame;
-            static double R(double x) => Math.Round(x, 6) + 0.0;
+            var leaves = assembly.Every;
+            var parts = leaves.Select(l => l.Part).ToList();
+            var tops = assembly.Parts.ToDictionary(p => p.Node);
+            var bodies = parts.Select(p => new ClashBodies(p.Placed)).ToList();
+            var named = leaves.Select(l => new Clashes.Named(l.Part.Name, l.Bare is null, tops[l.Top].Placed.Meant)
+            {
+                Bare = l.Bare, In = l.Way.Count > 1 ? tops[l.Top].Name : null,
+            }).ToList();
+            var where = parts.Select(p => AssemblyValue.Where(p.Placed)).ToList();
+            var together = new List<(int A, int B)>();
+            var asked = new List<(int A, int B, Task<(Value Value, bool FromCache)> Judged)>();
+            // One assembly placed twice in one place is said whole (Assembled), and each of its shapes is on its own copy.
+            var whole = assembly.Parts.ToDictionary(p => p.Node, p => (p.Kind, AssemblyValue.Where(p.Placed)));
+            var toAsk = new List<(int A, int B, CacheKey Key)>();
+            for (var a = 0; a < parts.Count; a++)
+            {
+                for (var b = a + 1; b < parts.Count; b++)
+                {
+                    var (one, other) = (bodies[a], bodies[b]);
+                    if (leaves[a].Top == leaves[b].Top)
+                    {
+                        continue;
+                    }
+
+                    if (parts[a].Kind == parts[b].Kind && where[a] == where[b])
+                    {
+                        together.Add((a, b)); // already said (Assembled)
+                    }
+                    else if (whole[leaves[a].Top] != whole[leaves[b].Top] && Clashes.MayMeet(one.Box, other.Box))
+                    {
+                        toAsk.Add((a, b, new CacheKey("asm.assembly clash", 1, [parts[a].Placed.Shape, parts[b].Placed.Shape, new TextValue(Between(parts[a].Placed, parts[b].Placed))])));
+                    }
+                }
+            }
+
+            await Task.WhenAll(asked.Select(p => p.Judged)).ConfigureAwait(false);
+            if (!LooksForOverlaps && (assembly.Parts.Any(p => p.Placed.Inner is { Checking: true }) || toAsk.Exists(k => !evaluator.Has(k.Key))))
+            {
+                LeftOverlaps = true;
+                return assembly with { Checking = true };
+            }
+
+            foreach (var (a, b, key) in toAsk)
+            {
+                var (one, other) = (bodies[a], bodies[b]);
+                asked.Add((a, b, evaluator.Compute(key, "Assembly", () => new ClashValue(ClashBodies.Judge(one, other)), Number, token)));
+            }
+
+            var (pairs, kerfs) = (new List<Clashes.Pair>(), new List<(Notice Notice, int A, int B)>());
+            foreach (var (a, b, judged) in asked)
+            {
+                var value = (await judged.ConfigureAwait(false)).Value;
+                kerfs.AddRange(value.Warnings.Select(w => (w, a, b)));
+                var shared = value switch
+                {
+                    ClashValue clash => clash.Shared,
+                    ErrorValue failed => new Clashes.Shared(Clashes.Verdict.Unknown, Why: failed.Message.TrimEnd('.')),
+                    _ => throw new InvalidOperationException($"A check for clashes gave {value.Kind}."),
+                };
+                if (shared.Is != Clashes.Verdict.Clear)
+                {
+                    pairs.Add(new Clashes.Pair(a, b, shared));
+                }
+            }
+
+            var meant = Clashes.Meant(named);
+            var once = kerfs.GroupBy(k => (k.Notice.Code, k.Notice.Message)).Select(g => (First: g.First(), Pairs: g.Count())).ToList();
+            return assembly with
+            {
+                Overlaps =
+                [
+                    .. together.Select(p => new PartOverlap(p.A, p.B, new Clashes.Shared(Clashes.Verdict.Overlap), meant.Contains(p)) { Together = true }),
+                    .. pairs.Select(p => new PartOverlap(p.A, p.B, p.Shared, meant.Contains((p.A, p.B)))),
+                    .. Within(assembly),
+                ],
+                Warnings =
+                [
+                    .. assembly.Warnings,
+                    .. Clashes.Say(named, pairs, together, [.. assembly.LeftOut]).Select(f => f.Fault is { } fault ? Notice.Unchecked(fault, f.Said) : new Notice(f.Code, f.Said) { Try = f.Try }),
+                    // Kerf's own warnings of the comparing, each once, with the first pair it is about.
+                    .. once.Select(k => k.First.Notice.After(
+                        $"{parts[k.First.A].Name} and {parts[k.First.B].Name}{(k.Pairs == 1 ? "" : k.Pairs == 2 ? ", and 1 more pair" : $", and {k.Pairs - 1} more pairs")}")),
+                ],
+            };
+        }
+
+        // The pairs the assemblies in one found, by their places in the whole: said by them already, and shown here with the rest.
+        private static IEnumerable<PartOverlap> Within(AssemblyValue assembly)
+        {
+            var first = 0;
+            foreach (var part in assembly.Parts)
+            {
+                foreach (var pair in part.Placed.Inner?.Overlaps ?? [])
+                {
+                    yield return pair with { A = first + pair.A, B = first + pair.B };
+                }
+
+                first += part.Placed.Inner?.Every.Count ?? 1;
+            }
+        }
+
+        // How one part lies to another, to what a millionth of a millimetre tells apart: finer than two parts can be judged by.
+        private static string Between(PlacedValue a, PlacedValue b)
+        {
+            var frame = (a.Place.Inverted() * b.Place).Frame;
+            static double R(double x, int places) => Math.Round(x, places) + 0.0;
             return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"{R(frame.Origin.X)} {R(frame.Origin.Y)} {R(frame.Origin.Z)} {R(frame.XDirection.X)} {R(frame.XDirection.Y)} {R(frame.XDirection.Z)} {R(frame.ZDirection.X)} {R(frame.ZDirection.Y)} {R(frame.ZDirection.Z)}");
+                $"{R(frame.Origin.X, 9)} {R(frame.Origin.Y, 9)} {R(frame.Origin.Z, 9)} {R(frame.XDirection.X, 12)} {R(frame.XDirection.Y, 12)} {R(frame.XDirection.Z, 12)} {R(frame.ZDirection.X, 12)} {R(frame.ZDirection.Y, 12)} {R(frame.ZDirection.Z, 12)}");
         }
 
         // A failure inside a group or a list, said by it as its own. But blocks nested too deeply are one fault, said once
@@ -1881,7 +2045,10 @@ public sealed class Evaluator
         }
 
         // What is said of an assembly, or of a part of one, that an assembly it goes in says too.
-        private static readonly HashSet<string> OfAssemblies = [BuiltIn.SamePlace, BuiltIn.EmptyAssembly, BuiltIn.LaterShape];
+        private static readonly HashSet<string> OfAssemblies = [BuiltIn.SamePlace, BuiltIn.EmptyAssembly, BuiltIn.LaterShape, Clashes.Clash, Clashes.Unchecked, Clashes.Excuse];
+
+        // Those a bill of it doesn't say again: it has words of its own for one shape twice and for nothing to count, and what overlaps is counted all the same.
+        private static readonly HashSet<string> NotOfBills = [BuiltIn.SamePlace, BuiltIn.EmptyAssembly, Clashes.Clash, Clashes.Unchecked, Clashes.Excuse];
 
         // Those raised to travel, each in its own words with the name of what it is of.
         private Value Whose(Value value, Node node, Scope scope)
@@ -1894,7 +2061,7 @@ public sealed class Evaluator
                     .. value.Warnings.Select(w => !OfAssemblies.Contains(w.Code) || w.RaisedAt is not null ? w : w.Carrying is var (said, advice) ? w with
                     {
                         RaisedAt = node.Id, RaisedIn = scope.Way is { } way ? Ways.WithoutPasses(way) : null, Way = scope.Way,
-                        CarriedAs = w.Code == BuiltIn.SamePlace ? $"In {name}, {said}"
+                        CarriedAs = w.Code == BuiltIn.SamePlace ? $"In {name}, {said}" : w.Code is Clashes.Clash or Clashes.Unchecked or Clashes.Excuse ? $"In {name}: {said}"
                             : said.StartsWith("It ", StringComparison.Ordinal) ? $"{name}{said[2..]}" : said.Replace("Every part of it", $"Every part of {name}", StringComparison.Ordinal),
                         CarriedTry = w.Code == BuiltIn.LaterShape ? advice?.Replace("Give its Shape", $"Give {name}'s Shape", StringComparison.Ordinal) : $"In {name}: {advice}",
                     } : w),
@@ -1924,6 +2091,11 @@ public sealed class Evaluator
             {
                 foreach (var travelling in Travelling(given))
                 {
+                    if (value is BillValue && NotOfBills.Contains(travelling.Code))
+                    {
+                        continue;
+                    }
+
                     if (!value.Warnings.Contains(travelling) && !inline.Contains(travelling) && !inline.Any(w => Same(w, travelling) && w.RaisedAt is not null))
                     {
                         inline.Add(travelling);
@@ -3693,6 +3865,53 @@ public sealed class Evaluator
                 },
             ],
         };
+    }
+
+    /// <summary>What two parts share, as the cache keeps it (<see cref="Run"/>'s Clashing). Never a node's value.</summary>
+    private sealed record ClashValue(Clashes.Shared Shared) : Value
+    {
+        public override ValueKind Kind => ValueKind.Placed;
+        public override string Summary => "a check for clashes";
+    }
+
+    // One part's bodies as they are compared: its solids; or, against a mesh, triangles, made when first asked for and once for the
+    // assembly's check, however many meshes it comes near.
+    private sealed class ClashBodies(PlacedValue placed)
+    {
+        private readonly Lock _making = new();
+        private IReadOnlyList<Kerf.Topology.Shape>? _solids;
+        private MeshMeeting.FitMesh? _mesh;
+
+        public Boxed Box { get; } = placed.Placed is MeshValue mesh ? new Boxed(new Kerf.Geometry.BoundingBox(mesh.Mesh.Box.Min, mesh.Mesh.Box.Max)) : Boxes.Loose(placed.Shown);
+
+        private bool IsMesh => placed.Placed is MeshValue;
+
+        private IReadOnlyList<Kerf.Topology.Shape> Solids
+        {
+            get
+            {
+                lock (_making)
+                {
+                    return _solids ??= [.. placed.Shown.Shape.Solids().Select(s => (Kerf.Topology.Shape)s)];
+                }
+            }
+        }
+
+        // The part's triangles as one mesh, a 3MF's bodies together, as its exported C# reads them.
+        private MeshMeeting.FitMesh Mesh
+        {
+            get
+            {
+                // Kept only once made: a pair's work that is stopped leaves the next to make them.
+                lock (_making)
+                {
+                    return _mesh ??= placed.Placed is MeshValue mesh ? MeshMeeting.FitMesh.Of(mesh.Mesh.Positions, mesh.Mesh.Corners, mesh.Health.OpenEdges == 0)
+                        : MeshMeeting.FitMesh.Joined([.. Solids.Select(Clashes.Meshed)]);
+                }
+            }
+        }
+
+        public static Clashes.Shared Judge(ClashBodies a, ClashBodies b) => a.IsMesh || b.IsMesh ? Clashes.OfMeshes(a.Mesh, b.Mesh) : Clashes.OfSolids(a.Solids, b.Solids);
     }
 
     /// <summary>A sketch's solve as the cache keeps it (<see cref="Run"/>'s Solve): its result, its nodes' and the snapshot

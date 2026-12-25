@@ -72,7 +72,8 @@ public static partial class BuiltIn
             },
             ChoiceOf("profile", "Profile", Profiles, "at-start") with
             {
-                Documentation = "Move the sketch to the path's start, facing along it, or leave it where it is (already placed there).",
+                Documentation = "Move the sketch, drawn level with XY at any height, to the path's start, facing along it; or leave it where it is, already " +
+                                "placed across the path.",
             },
             new Parameter("up", "Keep facing", ValueKind.Axis)
             {
@@ -142,11 +143,23 @@ public static partial class BuiltIn
                 return faceless;
             }
 
-            if (i.Choice("profile") == "at-start")
+            (string Said, string Try)? doubt = null;
+            try
             {
-                // Placed in the frame the sweep starts in: the helix's own (Frenet) frame when it keeps facing an axis, which on a
-                // helix about that axis is the one Up carries it in; else the minimal twist.
-                sketch = path.PlacementAt(0, frameMode: up is null ? CurveFrameMode.MinimalTwist : CurveFrameMode.Frenet) * sketch;
+                if (i.Choice("profile") == "at-start")
+                {
+                    // Placed in the frame the sweep starts in: the helix's own (Frenet) frame when it keeps facing an axis, which on a
+                    // helix about that axis is the one Up carries it in; else the minimal twist.
+                    sketch = Checks.SweepFromStart(sketch, path, up is null ? CurveFrameMode.MinimalTwist : CurveFrameMode.Frenet);
+                }
+                else
+                {
+                    doubt = Checks.SweepOffPath(sketch, path, up?.Direction.ToVector());
+                }
+            }
+            catch (Refused refused)
+            {
+                return Refusal(refused);
             }
 
             var options = new Kerf.Modeling.ModelSweepOptions
@@ -154,11 +167,21 @@ public static partial class BuiltIn
                 Frame = up is { } axis ? ModelSweepFrame.Up(axis.Direction) : ModelSweepFrame.MinimalTwist,
                 Corners = CornersOf(i.Choice("corners")),
             };
-            return Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options).Map(swept => swept.Shape));
+            try
+            {
+                var made = Combined(i, "sweep", NearSweep.Made(sketch, path, options, up?.Direction.ToVector()).Map(swept => swept.Shape));
+                return doubt is { } said && made is not ErrorValue
+                    ? made with { Warnings = [new Notice(Checks.SectionOffPath, said.Said) { Try = said.Try }, .. made.Warnings] }
+                    : made;
+            }
+            catch (Refused refused)
+            {
+                return Refusal(refused);
+            }
         },
         Export = e =>
         {
-            // The path's one wire, written twice when the profile moves to its start: C# expressions only, as every export.
+            // The path's one wire, written twice, for the profile to be put on it: C# expressions only, as every export.
             // A sketch's open curves, else the curves as they are (a curve's segments, edges): known only as it runs.
             var curves = $"((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => ((System.Collections.IEnumerable)curves).Cast<IShape1D>() }}";
             var path = e.Kind("path") is ValueKind.Edges or ValueKind.Sketch ? $"ConnectEdges({curves}).Value.Single()" : $"SpaceCurves.Path({curves}).Single()";
@@ -174,11 +197,11 @@ public static partial class BuiltIn
             }
 
             var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "where-it-is"
-                ? e["sketch"]
-                : $"({path}.PlacementAt(0, frameMode: CurveFrameMode.{(up is null ? "MinimalTwist" : "Frenet")}) * {e["sketch"]})";
+                ? $"Checks.SweepFromWhereItIs({e["sketch"]}, {path}, {(up is null ? "null" : $"({up}).Direction.ToVector()")})"
+                : $"Checks.SweepFromStart({e["sketch"]}, {path}, CurveFrameMode.{(up is null ? "MinimalTwist" : "Frenet")})";
             var frame = up is null ? "ModelSweepFrame.MinimalTwist" : $"ModelSweepFrame.Up(({up}).Direction)";
             var corners = CornersOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "round");
-            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }})).Value.Shape");
+            return Combined(e, "sweep", $"Warned.Kept(NearSweep.Made({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }}{(up is null ? "" : $", up: ({up}).Direction.ToVector()")})).Value.Shape");
         },
     };
 

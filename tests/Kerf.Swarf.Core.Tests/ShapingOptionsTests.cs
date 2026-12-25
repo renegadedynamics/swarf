@@ -50,7 +50,8 @@ public sealed class ShapingOptionsTests
     public void A_shell_with_rounded_corners_is_written_as_it_was()
     {
         var box = Box(40, 30, 20);
-        Assert.DoesNotContain("JoinKind", CSharpExport.Export(Linked(box, Shell(box, "outside", null))), StringComparison.Ordinal);
+        // The call names no join; Swarf's own checks of a shell, written beside it, do.
+        Assert.DoesNotContain("Join = JoinKind.Intersection", CSharpExport.Export(Linked(box, Shell(box, "outside", null))), StringComparison.Ordinal);
     }
 
     private static Node Thicken(Node box, string faces, double thickness, string towards, string direction = BuiltIn.OneSide) =>

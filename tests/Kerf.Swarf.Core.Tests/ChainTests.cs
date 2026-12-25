@@ -28,7 +28,7 @@ public sealed class ChainTests
         ["op.offset"] = ("shape", "shape", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
         ["sketch.place"] = ("sketch", "sketch", "-"), ["sketch.name-point"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
-        ["op.fillet"] = ("edges", "edges", "-"), ["op.chamfer"] = ("edges", "edges", "-"), ["op.shell"] = ("openings", "openings", "-"), ["op.draft"] = ("faces", "faces", "-"),
+        ["op.fillet"] = ("edges", "edges", "-"), ["op.chamfer"] = ("edges", "edges", "-"), ["op.shell"] = ("openings", "openings", "-"), ["op.draft"] = ("faces", "faces", "-"), ["op.move-faces"] = ("faces", "faces", "-"),
         // Place against: its face is its lead and its base, the solid placed, as a fillet's edges are.
         [BuiltIn.PlaceAgainst] = ("face", "face", "-"),
         // Join, Cut, Intersect, of solids or sketches (D12): the tool leads, the target is carried on.
@@ -57,7 +57,7 @@ public sealed class ChainTests
         ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.choice"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
         ["value.group"] = ("-", "-", "-"), ["value.list"] = ("-", "-", "-"),
         // An assembly is made of its parts, and goes in no step; a part takes the shape it places, and hands on none.
-        ["asm.assembly"] = ("-", "-", "-"), ["asm.part"] = ("shape", "-", "-"),
+        ["asm.assembly"] = ("-", "-", "-"), ["asm.part"] = ("shape", "-", "-"), ["asm.bom"] = ("assembly", "-", "-"),
         // Planes and axes (D10): sources too, though made of faces and edges.
         ["plane.offset"] = ("-", "-", "-"), ["plane.of-face"] = ("-", "-", "-"), ["axis.of-edge"] = ("-", "-", "-"),
         ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"), ["plane.between"] = ("-", "-", "-"), ["plane.of-sketch"] = ("-", "-", "-"),

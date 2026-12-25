@@ -26,6 +26,11 @@ wrong in words, and keeps the file one Swarf will open.
    (0.2 mm to start; `gap=0.3mm` for one check, `bodies=lid,box` for some pairs). A thread in its tapped hole and a nut
    in its trap are said as their own fit. A pair not checked is said: never take it as clear. It reads only.
 
+7. When the maker asks how far a figure can be trusted: `describe` says how sure Kerf is of the shape (exact, proved, measured but not
+   proved, not known), and `swarf how-sure FILE NODE` has it look closely and prove what it can. `swarf export … --proof require` writes a file only
+   if the model is proved. Say no more than it says: measured isn't proved, and not known by itself isn't wrong. WRONG, or a warning it names, comes
+   first. `how-sure` exits with 2 where the check finds a fault, and 3 where it gives no answer.
+
 An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right node).
 Each gives its code in brackets, then `Try:` (what to do), `Where:` (the edges or faces by their number, as
 `.Numbered(…)` counts them, and where they are) and `Kerf:` (Kerf's own words, which can say more, such as the most a
@@ -149,8 +154,8 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   `[pass(@holes)]` (the pass of the loop the node is in). An axis can be a node: `.ParallelTo(@pivot)`. Swarf's own
   steps: `.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))` (the top face's outer edges, not a hole's rim; also
   `.EdgesOf(…)` for all of a face's edges and `.HoleEdgesOf(…)` for its holes'; several faces are taken together, so an
-  edge between two of them is neither outer nor a hole's), `.Chain()` (each edge carried on along
-  the edges that run smoothly into it: a rounded outline from one of its edges), and `.Near(10 mm, 0 mm, 5 mm)` (the
+  edge between two of them is neither outer nor a hole's), `.Chain()` (each edge with the whole smooth run it is part of:
+  a rounded outline or a slot's rim from one of its edges; it stops at a corner of more than 0.5°, and where two edges carry on alike), and `.Near(10 mm, 0 mm, 5 mm)` (the
   one nearest a point; `.Near(…, 2)` for the nearest two; a tie is an error). Prefer a rule by position and kind to
   `Near`: its point stays where it is in space while the part moves or grows, so after a change it may select
   another. `.MadeBy(@cut1)` keeps what that node's operation made (the wall and rims a cut or a hole made, the faces
@@ -248,7 +253,9 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   places is several parts of it, never copies made with a move. Name each part: a STEP, a 3MF and a glTF carry the
   names. `colour=custom` with `custom=#d94a4a` for a colour of its own; `grounded=true` on the one that stays still, the first unless said.
   Change the shapes, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a
-  step added there must say its shape. Then run `swarf fit-check FILE` to see whether they clash.
+  step added there must say its shape. The assembly warns of parts that overlap (`swarf.parts-overlap`): move one or cut room for it. Only where they are
+  meant to (a press fit, a plain rod for a thread) name the other part in one's `overlaps="base, lid"`, and tell the maker; a shape in an inner assembly is `left hinge.pin`, or `left hinge` for all of it. `swarf fit-check FILE` says
+  how near the others come. `asm.bom assembly=@box` counts the parts, and `swarf export FILE csv --node bill --out bill.csv` writes them.
 - **Parts that move against each other** are held by joints. In the assembly's nodes block add an `asm.frame` on each of two parts, `pick` a hole's
   round face, a rim or a flat face of the part (`faces(@lid: …)`, by the part's name in the assembly), `points=out` for a flat
   face, or for a round face or an edge the way along it (`plus-z`, `minus-x`, …, of the part as it is drawn), then an `asm.joint` with `type` (`rigid`,
@@ -378,7 +385,7 @@ radius left = 8 mm                            # or a value written here
   any item of a list, wasn't made from; an intersection that leaves nothing is an error, and so is one with an empty
   list); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size; a chamfer's
   `kind` is `Equal lengths` unless `Two lengths`, with `second`, or `Length and angle`, with `angle`, the bevel's angle
-  to the first face; those two take `face`, the one face the `length` lies on, a selector, every edge being one of its
+  to the first face, or `By a ball's radius`, with `radius` in place of `length`: cut where a ball of that radius touches both faces, as far as a fillet of it reaches; the first two of those take `face`, the one face the `length` lies on, a selector, every edge being one of its
   edges; to swap the sides, swap the lengths);
   `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way, `extent=Up to a face` with
   `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
@@ -388,7 +395,8 @@ radius left = 8 mm                            # or a value written here
   extrusion over, the distance measured along the slant, and takes no taper; `taper`, an angle, positive leaning the sides in as they go, not with
   Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which; with a taper, `corners=Rounded` rounds each corner the taper opens, and builds some letters a sharp one can't,
   and `holes=Lean with the outside` keeps the walls round a hole as thick, as a funnel's, where a hole otherwise leans the other way); `op.shell` (openings: a selector of the faces left open, which names the solid;
-  thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
+  thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.move-faces` (faces of one body: a selector, which names the solid; `distance` out of
+  the solid, or into it below nought, so a hole's wall moved `-1 mm` makes the hole 1 mm wider all round: the way to change an imported solid; the faces beside follow, a round keeps its radius, and one that goes too far or runs into another face is an error); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved
   face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's

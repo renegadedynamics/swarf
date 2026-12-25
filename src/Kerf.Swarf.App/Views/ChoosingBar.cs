@@ -30,7 +30,7 @@ public sealed class ChoosingBar : UserControl
     private readonly StackPanel _rules = new() { Spacing = 2, Name = "ChoosingRules" };
     private readonly StackPanel _warning, _said, _fault, _failing;
     private readonly TextBlock _warningText, _saidText, _faultText, _failingText, _remembered, _waiting;
-    private readonly Button _done, _faultReport;
+    private readonly Button _done, _faultReport, _run;
 
     private Choosing? _shownFor;
     private IReadOnlySet<ElementRef>? _shownPicks;
@@ -80,10 +80,15 @@ public sealed class ChoosingBar : UserControl
         cancel.Named("Cancel choosing").Explained("Put them back as they were when choosing began. Redo brings back the rule last shown; if you set the node's other inputs while picking, undo does", Ui.Keys("Esc"));
 
 
+        // The rest of the smooth run the picks are in: beside Done, as it is asked for between the picks and it.
+        _run = Ui.Button("Smooth run", () => _store.Dispatch(s => SmoothRuns.Choosing(s, _store.Search)));
+        _run.Name = "ChoosingSmoothRun";
+        _run.Named(SmoothRuns.Name).Explained(SmoothRuns.About);
+
         var icon = Icons.Create(Icons.MousePointerClick, 16, Tokens.Accent);
         icon.VerticalAlignment = VerticalAlignment.Center;
         icon.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, VerticalAlignment = VerticalAlignment.Center, Children = { _done, cancel } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, VerticalAlignment = VerticalAlignment.Center, Children = { _run, _done, cancel } };
         var top = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left);
         DockPanel.SetDock(buttons, Dock.Right);
@@ -148,6 +153,7 @@ public sealed class ChoosingBar : UserControl
         var parameter = c.Parameter is { } name && graph.Find(c.Node) is { } place ? Commands.OperationOf(graph, _store.Registry, place.Node.Operation)?.Parameter(name) : null;
         var count = s.Picked.Count;
         var picks = $"{count} {(count == 1 ? one : what)} picked";
+        _run.IsVisible = c.Selects == Selects.Edges && count > 0;
         _picked.Text = count == 0
             ? $"Nothing picked yet{(parameter?.NothingChosen is { } nothing ? $": {nothing}" : $", so no {what} are chosen")}. Each click picks one; a click on one picked takes it away."
             : c.Rule is { IsNumbered: true } ? $"{picks}, kept by number:"

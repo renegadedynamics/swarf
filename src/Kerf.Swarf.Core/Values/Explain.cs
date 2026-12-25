@@ -30,7 +30,7 @@ public static class Explain
     // What the operations make, as a maker says it: "Kerf couldn't build this fillet".
     private static readonly Dictionary<string, string> Nouns = new(StringComparer.Ordinal)
     {
-        ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft",
+        ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft", ["op.move-faces"] = "move",
         ["op.loft"] = "loft", ["op.surface-loft"] = "surface", ["op.patch"] = "patch", ["op.enclose"] = "solid", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
         ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join",
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
@@ -49,6 +49,25 @@ public static class Explain
         Nouns.TryGetValue(operation, out var noun) ? noun
         : operation.StartsWith("part.", StringComparison.Ordinal) && display is not null ? display.ToLowerInvariant()
         : display?.ToLowerInvariant() ?? "result";
+
+    /// <summary>The value a notice has beside Kerf's own where Kerf gave it on a sweep, and not on what the sweep's node did after.</summary>
+    internal const string OfSweep = "swarf.of-sweep";
+
+    // Kerf's diagnostics on sweeps, by the object itself, which a solid made from one carries; weak, so one goes when nothing holds it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Kerf.Diagnostic, object> Sweeps = [];
+
+    /// <summary>Marks what Kerf said of a sweep as the sweep's own (<see cref="OfSweep"/>).</summary>
+    internal static void IsSweeps(IEnumerable<Kerf.Diagnostic> diagnostics)
+    {
+        foreach (var diagnostic in diagnostics)
+        {
+            Sweeps.AddOrUpdate(diagnostic, OfSweep);
+        }
+    }
+
+    /// <summary>Kerf's figures on a warning, and whether it is a sweep's own.</summary>
+    internal static IReadOnlyList<(string Name, double Value)> ValuesOf(Kerf.Diagnostic diagnostic) =>
+        [.. diagnostic.Values.Select(v => (v.Name, v.Value)), .. Sweeps.TryGetValue(diagnostic, out _) ? new[] { (OfSweep, 1.0) } : []];
 
     /// <summary>What Swarf knows about one failure: the operation, its inputs where they're known, and the error.</summary>
     private sealed record Case(string Operation, string Noun, Operations.Inputs? Inputs, IReadOnlyList<Place> Where, IReadOnlyList<string> Codes,
@@ -148,7 +167,7 @@ public static class Explain
     private static readonly Row[] Errors =
     [
         // A selection from another copy of the solid (Kerf 0.9.0).
-        new(["op.fillet", "op.chamfer", "op.draft", "op.shell"], ["modeling.foreign-selection"], c =>
+        new(["op.fillet", "op.chamfer", "op.draft", "op.shell", "op.move-faces"], ["modeling.foreign-selection"], c =>
             ($"The {c.Noun}'s {(c.Operation is "op.fillet" or "op.chamfer" ? "edges" : "faces")} aren't this solid's own: they were selected from another copy of it.",
              "Select them again, from the solid this node works on.")),
 
@@ -183,6 +202,12 @@ public static class Explain
         new(["op.fillet", "op.chamfer"], ["fillet.not-rounded"], c =>
             ($"The {c.Noun} can't {(c.Operation == "op.fillet" ? "round" : "bevel")} {Of(c.Where, c.Count("edges"), "edge")}{Unnamed(c.Where)}: {(c.Where.Count == 1 ? "it has" : "an edge picked has")} a face on one side only (the border of a sheet or an open shell), so there is nothing to {(c.Operation == "op.fillet" ? "round" : "bevel")} between two faces. Kerf refused it, where it once left such an edge sharp without a word.",
              $"Leave that edge out of the {c.Noun}; to {(c.Operation == "op.fillet" ? "round" : "bevel")} it, make the shape a solid first (Thicken or Extrude it).")),
+        // By a ball, Kerf cuts a run of edges whose sides are flat or straight-sided, and refuses some others with no cause, at any size
+        // (a plate with a spline among its sides, taken all round; each edge alone is cut).
+        new(["op.chamfer"], ["modeling.chamfer-failed", "fillet.*"], c => !ByBall(c) ? null :
+            ($"The chamfer couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} by a ball of radius {c.Mm("radius")}{Unnamed(c.Where)}.",
+             "Where the faces meet square, choose Equal lengths with the same figure for its Length: it is the same bevel, and can be cut where this can't. Otherwise " +
+             "try a smaller ball, or one edge to a node: Kerf can't yet take a ball round some runs that mix curves of different kinds.")),
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
             ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : Figures(c) ?? $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
@@ -384,8 +409,8 @@ public static class Explain
                    "Check that it is inside the loop, and not close beside another at a different height; or take it out.")
                 : ($"No patch comes near enough to the edges{Missed(c)}, so it was refused rather than shown as a fit.",
                    TryInput(c, "points") is ListValue { Items.Count: > 0 }
-                       ? "Take a point out, or move them nearer the level of the edges. A loop with sharp corners takes only a slight rise: round its corners first, or fill it in parts."
-                       : "Fill it in parts, each with four edges or fewer; round its sharp corners; or make a Surface loft through curves across it.")),
+                       ? "Take a point out, or move them nearer the level of the edges. A loop with sharp corners takes only a slight rise: round its corners first, or fill it in parts." + Looser(c)
+                       : "Fill it in parts, each with four edges or fewer; round its sharp corners; or make a Surface loft through curves across it." + Looser(c))),
         new(["op.patch"], ["modeling.patch-folds"], _ =>
             ("The patch folds over itself inside the loop, so it was refused.", "Fill the loop in parts, with an edge drawn across it between them; or hold it with a point under Through points.")),
         new(["op.patch"], ["modeling.patch-unsettled"], _ =>
@@ -940,9 +965,9 @@ public static class Explain
         new([], ["offset.tolerance-grown"], c =>
             c.Value("offset.tolerance-grown", "largest") is { } loose && loose < 0.01
                 ? ($"Kerf had to loosen how closely the {c.Noun}'s faces meet, to {Operations.FeatureDepth.Millimetres(loose)}: its volume and anything cut from it are no surer than that.", null)
-                : ($"The {c.Noun} is likely the wrong shape: its faces meet only to within {(c.Value("offset.tolerance-grown", "largest") is { } far ? Operations.FeatureDepth.Millimetres(far) : "a tolerance far past the one asked")}, " +
-                   "so a wall may stop short, and its volume and anything cut from it are no surer than that.",
-                   "Use a smaller thickness. Or make it as one solid less another: Cut a smaller copy from a larger one.")),
+                : ($"The {c.Noun}'s faces meet only to within {(c.Value("offset.tolerance-grown", "largest") is { } far ? Operations.FeatureDepth.Millimetres(far) : "a tolerance far past the one asked")} in places" +
+                   $"{(c.Operation == "op.shell" ? ", though its walls reach its flat openings" : "")}: its volume, and anything cut from it there, may be out by a little.",
+                   "Look it over where it matters. A thinner wall may close more nearly; or make it as one solid less another: Cut a smaller copy from a larger one.")),
         // Kerf 0.10.0 checks an offset's result for a face left out, and says where it couldn't.
         new([], ["offset.unverified"], c =>
             ($"The {c.Noun} couldn't be checked for a face left out: the thickness is too small beside how closely the faces are made.",
@@ -979,6 +1004,12 @@ public static class Explain
         new([], ["fillet.through-wall"], c =>
             ($"The {c.Noun} is wider than a wall of the part beside its edge, so it cuts through the wall into the space behind.",
              "Make it smaller to keep the wall closed.")),
+        // A shape given is held together loosely beside its size (Kerf 0.13.0, its decision 3147): `tolerance` the inputs' largest. Which of them it
+        // is, and what made it so, Kerf doesn't say, so a Patch's Tolerance is named as what may have, never as what did.
+        new([], ["boolean.loose-input"], c =>
+            ($"A shape this {c.Noun} was given is loosely held together for its size{(c.Value("boolean.loose-input", "tolerance") is { } loose ? $", its edges only to {Small(loose)} mm" : "")}, so the {c.Noun} may be " +
+             $"wrong{(c.Value("boolean.loose-input", "tolerance") is { } t ? $" within {Small(10 * t)} mm of the shapes' surfaces" : " near the shapes' surfaces")}, and Kerf's check of it can't see that near.",
+             "If one of them is made from a Patch with a Tolerance (under More options), give a smaller one, or none. If one was imported, look at it in the program that made it.")),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
         // A Boolean Kerf proved wrong at its first try and made again (its decision 2366; from 0.10.0-offline.5, its
         // decisions 9602 and 9603, a cut by several tools is checked too, as a thread's is): the result is right by Kerf's
@@ -1156,6 +1187,16 @@ public static class Explain
                 : $"Part of the {c.Noun}'s surface, such as its filling of a corner where several edges meet, couldn't be confirmed within its tolerance of {Plain(c, "tolerance")}: " +
                   "Kerf couldn't prove how far it strays, and kept it.",
              "Look over the corners where three or more rounded edges meet before printing; one radius along all of them, in one node, fills the corner most simply.")),
+        // A sweep kept past the tolerance Swarf asks for is one whose surface has left its profile, and Kerf goes on to call it valid:
+        // measured, its side was out by a fifth of a millimetre where its volume was out by a two-thousandth, its mesh by a fourteenth and
+        // what was cut from it by half. So it is said as wrong, not as an approximation to look over.
+        // Only of the sweep's own: a Join's or a Cut's in the same node is an approximation of theirs, said as such below.
+        new(["op.sweep"], ["geometry.conversion-inexact"], c => c.Value("geometry.conversion-inexact", OfSweep) is null ? null :
+            ("This sweep is likely wrong: " + (c.Value("geometry.conversion-inexact", "largest") is { } off
+                 ? $"Kerf couldn't keep to the path, and was off by up to {Plain(off)} (by its own measure, which may not be in millimetres) where it was asked for {Plain(c, "tolerance")}. "
+                 : "Kerf couldn't keep to the path, or prove how far off it is. ") +
+             "Its sides may be out of place, and its volume, its exported mesh, and anything cut from it or joined to it may be out by far more.",
+             "Make the path in two or more pieces, with a Sweep along each, and join them: Kerf keeps to an open curve better than to a loop. Or give it far fewer points. Don't print or measure this one as it is.")),
         // Kerf's `largest` is its approximation's worst deviation by its own measure, which may be in a surface's
         // parameters, not millimetres (Kerf request 57), so it is said as a figure with no unit.
         new([], ["geometry.conversion-inexact"], c =>
@@ -1215,15 +1256,30 @@ public static class Explain
     }
 
     // A fillet or chamfer Kerf finds too large, by Kerf's figure where it carries one.
-    private static (string Message, string? Try) TooLarge(Case c) =>
-        c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
-        ? ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.MmBeside("radius", most)}" : $"A chamfer of {c.MmBeside("length", most)}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
-           $"{Room(most, c.Operation == "op.fillet" ? "radius" : "length", "a {0} under {1} fits")}.",
+    private static (string Message, string? Try) TooLarge(Case c)
+    {
+        // By a ball, the figure Kerf carries, where it carries one, is of how far the bevel reaches along the faces, which is the radius only where they
+        // meet square; the most radius that fits is in its words alone. No face's width is it either.
+        if (ByBall(c))
+        {
+            return ($"A chamfer by a ball of radius {c.Mm("radius")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+                "Make the radius smaller. Where Kerf can tell the most that fits, its words below say it.");
+        }
+
+        var size = c.Operation == "op.fillet" ? "radius" : "length";
+        var asked = c.Operation == "op.fillet" ? "A fillet of radius " : "A chamfer of ";
+        return c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
+        ? ($"{asked}{c.MmBeside(size, most)} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
+           $"{Room(most, size, "a {0} under {1} fits")}.",
            Fits(most) is { } fits
-               ? $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} {fits} or less."
-               : $"Round other edges, or change the faces beside these so they have room: no {(c.Operation == "op.fillet" ? "radius" : "length")} Swarf can name fits.")
-        : ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
-           $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges.");
+               ? $"Make the {size} {fits} or less."
+               : $"Round other edges, or change the faces beside these so they have room: no {size} Swarf can name fits.")
+        : ($"{asked}{c.Mm(size)} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+           $"Make the {size} smaller: no more than the width of the narrowest face beside the edges.");
+    }
+
+    // Whether a chamfer is by a ball's radius.
+    private static bool ByBall(Case c) => c.Operation == "op.chamfer" && TryInput(c, "kind") is ChoiceValue { Choice: Operations.BuiltIn.ByBall };
 
     // A chamfer's figures as asked, "lengths of 2 and 25 mm" or "a length of 2 mm at 30°"; null for a chamfer of equal
     // lengths (or a fillet), which one figure says.
@@ -1294,7 +1350,7 @@ public static class Explain
             return (operation, inputs) switch
             {
                 ("op.fillet" or "op.chamfer", { } i) when i["edges"] is EdgesValue e => [.. e.Edges.Select(x => x.AsShape())],
-                ("op.draft", { } i) when i["faces"] is FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
+                ("op.draft" or "op.move-faces", { } i) when i["faces"] is FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
                 _ => null,
             };
         }
@@ -1544,7 +1600,12 @@ public static class Explain
 
     // How far off a patch was, and how near it has to be, where Kerf says.
     private static string Missed(Case c) => c.Value("modeling.patch-inexact", "deviation") is { } off && c.Value("modeling.patch-inexact", "tolerance") is { } most
-        ? $": the nearest is {Small(off)} mm off, and it must be within {Small(most)} mm, a hundred-thousandth of the loop's size" : "";
+        ? $": the nearest is {Small(off)} mm off, and it must be within {Small(most)} mm{(TryInput(c, "tolerance") is null ? ", a hundred-thousandth of the loop's size" : ", the Tolerance given")}" : "";
+
+    // The way through that Kerf's own words don't mention: a looser tolerance, where the nearest came near enough to be worth it. Never less than
+    // 0.005 mm, which is finer than any printer shows: one looser only by a hair takes Kerf minutes to enclose.
+    private static string Looser(Case c) => c.Value("modeling.patch-inexact", "deviation") is > 0 and <= 0.1 and var off
+        ? $" Or, if {Small(Math.Max(0.005, Math.Ceiling(off * 1.5 * 1000) / 1000))} mm off is near enough, give that as its Tolerance (under More options)." : "";
 
     // A figure to three places that count, however small.
     private static string Small(double x) => InWords.Figure(x, x >= 1 ? NumberValue.Format(Math.Round(x, 2)) : x.ToString(x < 1e-5 ? "0.#######" : "0.#####", CultureInfo.InvariantCulture));

@@ -75,7 +75,7 @@ public sealed class EditSweepTests
     [
         "value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group",
         "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft", "op.join", "op.intersect", "op.offset",
-        "op.hole", "value.choice",
+        "op.hole", "value.choice", "op.move-faces",
     ];
 
     /// <summary>The graphs whose runs can't move, and why: the sweep says so of them rather than pass by counting moves

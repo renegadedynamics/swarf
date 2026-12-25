@@ -25,14 +25,35 @@ public sealed class KerfOffline8WordsTests
     [Fact]
     public void An_approximation_kept_past_its_tolerance_gives_the_largest_figure_and_the_tolerance()
     {
-        var said = Said("op.sweep", "Sweep", Inexact(0.000123401, 1e-7));
+        var said = Said("op.loft", "Loft", Inexact(0.000123401, 1e-7));
         // The figure is cut up, never down, and given with no unit: Kerf's `largest` is its approximation's own measure,
         // which may be in a surface's parameters, not millimetres (Kerf request 57).
-        Assert.Equal("Kerf kept an approximation in the sweep further from the true shape than its tolerance of 0.0000001: Kerf's approximation was off by up to 0.0001235 " +
+        Assert.Equal("Kerf kept an approximation in the loft further from the true shape than its tolerance of 0.0000001: Kerf's approximation was off by up to 0.0001235 " +
                      "(by its own measure, which may not be in millimetres), and there is no exact form for it.", said.Message);
         Assert.DoesNotContain(" mm", said.Message, StringComparison.Ordinal);
         Assert.Equal("Kerf's words.", said.Detail);
         Assert.NotNull(said.Try);
+    }
+
+    // As NearSweep marks what Kerf said of the sweep itself.
+    private static Diagnostic OfTheSweep(Diagnostic warning)
+    {
+        Explain.IsSweeps([warning]);
+        return warning;
+    }
+
+    [Fact]
+    public void A_sweeps_is_said_to_be_likely_wrong()
+    {
+        // Measured (SweepNearnessTests): a sweep's mesh and cuts are out by far more than Kerf's figure says.
+        var past = Said("op.sweep", "Sweep", OfTheSweep(Inexact(0.262, 3e-4)));
+        Assert.Equal("This sweep is likely wrong: Kerf couldn't keep to the path, and was off by up to 0.262 (by its own measure, which may not be in millimetres) where it was asked for 0.0003. " +
+                     "Its sides may be out of place, and its volume, its exported mesh, and anything cut from it or joined to it may be out by far more.", past.Message);
+        Assert.StartsWith("Make the path in two or more pieces", past.Try, StringComparison.Ordinal);
+        Assert.StartsWith("This sweep is likely wrong: Kerf couldn't keep to the path, or prove how far off it is. Its sides", Said("op.sweep", "Sweep", OfTheSweep(Inexact(null, 3e-4))).Message, StringComparison.Ordinal);
+
+        // The same from the node's Join or Cut, which Swarf didn't mark as the sweep's, is an approximation of theirs.
+        Assert.StartsWith("Kerf kept an approximation in the sweep", Said("op.sweep", "Sweep", Inexact(0.262, 3e-4)).Message, StringComparison.Ordinal);
     }
 
     [Fact]

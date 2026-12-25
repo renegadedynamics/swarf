@@ -12,6 +12,19 @@ using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.Assist;
 
+/// <summary>How a close check asked for came out (<see cref="AssistantTools.SureOf"/>).</summary>
+public enum CheckedAs
+{
+    /// <summary>It answered, however sure the answer is.</summary>
+    Answered,
+
+    /// <summary>It found something wrong.</summary>
+    Wrong,
+
+    /// <summary>It gave no answer: given up, not able to look, or nothing worked out to look at.</summary>
+    NotFinished,
+}
+
 /// <summary>
 /// The assistant tools (C21, docs/assistants.md): reading a graph, editing it through the app's own commands, checking
 /// it and drawing it, all as text an assistant reads. Every edit is one command (so one undo step), marks the nodes it
@@ -336,6 +349,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             var value = workspace.State.ResultOf(id);
             var taken = KerfWarnings.Taken(() => Detail(value));
             text.Append(taken.Value);
+            if (Sure.Said(workspace.State, id) is { } sure)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  How sure: {sure}");
+            }
+
             Measured(text, taken.Warnings, value);
         }
         // The nodes it is inside are among them where they say what their blocks work on (D3 of docs/format-4.md).
@@ -429,9 +447,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 }
 
                 Held(a);
-                text.AppendLine("  Whether its parts pass through each other isn't checked here: fit_check says. A STEP, a 3MF and a glTF export keep its parts; nothing that works on a solid takes it.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"  Parts that overlap: {a.ClashesSaid}{(a.Overlaps.Count == 0 ? "" : $": {string.Join("; ", a.Overlaps.Take(20).Select(p => a.Said(p, settings.Length)))}{(a.Overlaps.Count > 20 ? $"; and {a.Overlaps.Count - 20} more" : "")}")}. Gaps between them aren't measured here: fit_check does that.");
+                text.AppendLine("  A STEP, a 3MF and a glTF export keep its parts; nothing that works on a solid takes it.");
                 break;
             }
+
+            case BillValue bill:
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a {bill.Summary}. As its CSV has it (export it as csv):");
+                text.AppendLine(bill.Csv(settings.Length).Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd());
+                break;
 
             case PlacedValue placed:
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a part of an assembly, {(placed.From is { } from ? $"{from} " : "")}{Lies(placed)}. To change {(placed.Inner is null ? "its shape" : "what is in it")}, change {placed.From ?? "the shape it places"}: every part of that shape has it.");
@@ -727,6 +751,60 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
     }
 
+    /// <summary>How long a close check may take before it is given up, and said to be.</summary>
+    private static readonly TimeSpan LongestCheck = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// How sure a node's figures are, once Kerf has checked its shapes closely (<see cref="CloseChecks"/>): what "How sure?" says in the app after Check
+    /// closely. Given up after two minutes, and then said not to have finished, with what was known before.
+    /// </summary>
+    public async Task<string> HowSure(string node, CancellationToken cancellationToken = default) => (await SureOf(node, cancellationToken).ConfigureAwait(false)).Said;
+
+    /// <summary>What <see cref="HowSure"/> says, and how the check came out, for a script to go by (<c>swarf how-sure</c>'s exit code).</summary>
+    public async Task<(string Said, CheckedAs Came)> SureOf(string node, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var id = Addresses.Find(Graph, node);
+        var s = workspace.State;
+        var name = Telling.Name(Graph, id);
+        switch (OffValue.Shown(s.ResultOf(id)))
+        {
+            case ErrorValue:
+                return ($"{name} has no figures to be sure of: it failed. check says why.", CheckedAs.NotFinished);
+            case null when s.ResultOf(id) is not OffValue:
+                return ($"{name} has no figures to be sure of yet: it isn't worked out.", CheckedAs.NotFinished);
+        }
+
+        var figured = Sure.Figured(s, id);
+        if (figured.IsNothing)
+        {
+            return ($"{name} has no solid, sketch, surface or curve to check: it gives no shape.", CheckedAs.Answered);
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(LongestCheck);
+        var unfinished = "";
+        try
+        {
+            await Task.Run(() =>
+            {
+                foreach (var shape in figured.Shapes)
+                {
+                    CloseChecks.Check(shape, limit.Token);
+                }
+            }, limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            unfinished = $"Not finished: the close check was given up after {LongestCheck.TotalMinutes:0} minutes, so this is what Kerf said as it made the shape. ";
+        }
+
+        var sure = Sure.Of(s, id)!;
+        // A fault found counts before a check that didn't finish: what is wrong is known already.
+        return ($"{name}: {unfinished}{Sure.Said(s, id)}",
+                sure.Wrong.Count > 0 ? CheckedAs.Wrong : unfinished.Length > 0 || sure.Failed is not null ? CheckedAs.NotFinished : CheckedAs.Answered);
+    }
+
     /// <summary>
     /// Check fit (FitChecks): whether the bodies of what an export would write (a list's items, a part of several solids)
     /// overlap, touch or come closer than the least gap the maker wants between parts printed together (their preference, as
@@ -767,6 +845,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             var report = FitChecks.Run(OfTheGraph(workspace.State), least, only: only, cancellationToken: cancellationToken, gapChosen: chosen);
             var text = FitChecks.Text(report.In(Unit), id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+            // Of the solids the pairs were measured on, as the panel says it when asked.
+            if (report.Pairs.Count > 0 && Sure.Said(workspace.State, report.Node) is { } sure)
+            {
+                text = $"{text.TrimEnd()}{Environment.NewLine}How sure the solids are that this was measured on: {sure}";
+            }
+
             return printer.ProblemIn(Unit) is { } problem ? $"WARNING {problem} (swarf.print-preferences){Environment.NewLine}{text}" : text;
         }
         catch (ShapeExportException e)
@@ -2244,6 +2328,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         "brep" or "brp" => ShapeFormat.Brep,
         "svg" => ShapeFormat.Svg,
         "dxf" => ShapeFormat.Dxf,
+        "csv" => ShapeFormat.Csv,
         _ => null,
     };
 
@@ -2257,9 +2342,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// by number, for SVG and DXF; without it they take a sketch. The path must end with the format's extension, and a
     /// file already there is written over only if it is a file of that format; the file appears whole or not at all.
     /// </summary>
-    public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default)
+    public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default, string? proof = null)
     {
-        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, gltf, step, brep, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
+        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, gltf, step, brep, svg, dxf or csv (a bill of materials); not \"{format}\". (swarf.export-unknown-format)");
+        var asked = proof?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => Proof.NotAsked,
+            "say" => Proof.Said,
+            "require" => Proof.Required,
+            _ => throw new AssistException($"proof is say (write it, and say whether it is proved) or require (write it only if it is proved), not \"{proof}\". Nothing was written."),
+        };
         var full = Path.GetFullPath(path);
         string[] extensions = kind switch
         {
@@ -2303,7 +2395,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         ShapeFile file;
         try
         {
-            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken, proof: asked), cancellationToken).ConfigureAwait(false);
         }
         catch (ShapeExportException refused)
         {
@@ -2327,7 +2419,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var bodies = file.BodyNames.Count == 0 ? "" : $"\nBodies written: {string.Join(", ", file.BodyNames.Select(n => n ?? "one with no name of its own"))}.";
         // What the maker hid in Swarf's view isn't the graph's: written all the same, and said, as the app would leave it out
         // (Exports.Hidden: the bodies hidden of the node written, as the view draws it selected).
-        var hidden = Exports.Hidden(maker with { Selected = null }, kind, file.Node).Select(b => b.Name).ToList();
+        var hidden = kind == ShapeFormat.Csv ? [] : Exports.Hidden(maker with { Selected = null }, kind, file.Node).Select(b => b.Name).ToList();
         var hiddenNote = hidden.Count == 0 || ShapeExport.IsOutline(kind) ? ""
             : $"\nIt holds every body of the graph, the {(hidden.Count == 1 ? "body" : $"{hidden.Count} bodies")} the maker has hidden in Swarf's view included ({string.Join(", ", hidden)}): Swarf's own export would leave {(hidden.Count == 1 ? "it" : "them")} out.";
         return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size}).{bodies}{hiddenNote}" +
@@ -2379,6 +2471,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 ShapeFormat.Step => text.StartsWith("ISO-10303-21;", StringComparison.Ordinal) && text.Contains(ShapeExport.StepMark, StringComparison.Ordinal),
                 ShapeFormat.Brep => text.StartsWith(ShapeExport.BrepMark + "\n", StringComparison.Ordinal),
                 ShapeFormat.Svg => text.Contains(ShapeExport.SvgMark, StringComparison.Ordinal),
+                // A CSV holds no mark, as a spreadsheet would show it: told by the heading, in either of a document's units.
+                ShapeFormat.Csv => NumberUnit.DocumentLengths.Any(u => Encoding.UTF8.GetString(head, 0, count).TrimStart('\uFEFF').StartsWith(Bills.Heading(u.Key) + "\r\n", StringComparison.Ordinal)),
                 ShapeFormat.Dxf => text.Replace("\r", "", StringComparison.Ordinal).StartsWith("999\n" + ShapeExport.Mark + "\n", StringComparison.Ordinal),
                 _ => false,
             };

@@ -1,0 +1,44 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 999.9999999999999,
+    "area": 600,
+    "bounds": [
+      -5,
+      -5,
+      0,
+      5,
+      5,
+      10
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "assembly",
+    "count": 1,
+    "parts": [
+      "part 1"
+    ],
+    "grounded": "part 1",
+    "volumes": [
+      999.9999999999999
+    ],
+    "bounds": [
+      -5,
+      -5,
+      0,
+      5,
+      5,
+      10
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "bill",
+    "csv": "Part,Count,Volume each (mm\u00B3),Size X (mm),Size Y (mm),Size Z (mm),Colour,Used as\r\npart 1,1,1000,10,10,10,#9eadc2,part 1\r\n",
+    "warnings": []
+  }
+}

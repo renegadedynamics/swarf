@@ -53,9 +53,9 @@ public sealed class InputsByIdTests
         _ => false,
     };
 
-    // Every node's arguments, by id: what an edit must leave alone.
+    // Every node's arguments, by id: what an edit must leave alone. Not what a selector remembers, which each edit brings up to date (C14).
     private static Dictionary<NodeId, string> Inputs(Graph graph) =>
-        Tree.AllNodes(graph).ToDictionary(n => n.Id, n => string.Join("; ", n.Arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}={a.Value}")));
+        Tree.AllNodes(graph).ToDictionary(n => n.Id, n => string.Join("; ", n.Arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}={(a.Value is Selector selector ? selector.Moved(null, CaseMap.Empty) : a.Value)}")));
 
     // ----- Worked case 1: a Number between a Box and its Fillet
 

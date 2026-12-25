@@ -104,11 +104,15 @@ public sealed class TravelFileTests
     // own stands for (Warned.Instead), and those that round or chamfer edges call Losses, which says what else went. The files' figures held,
     // as did every kept file's results but two, and the exported programs' sweeps build and run each. Text only.
     // These are of both of that day's changes together, as merged: the codes without selections are chore/kerf-0.13's own.
+    // The enclosure's code moved on 24 December 2026: its shell goes through Shells.Hollowed, which refuses one whose wall stops short of an
+    // opening. Its own reaches, and what it builds is as it was. Text only.
+    // And again that day: Shells measures the inside corners of a shell with sharp ones too, and carries the checks of distance and box it does so by.
+    // The enclosure's corners are rounded, so nothing of it is measured. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
         ["bracket"] = ("B7506A0D170BB86F", "22836262A0953832"),
         ["constrained-link"] = ("349CDE5F37A861C8", "AC16148C53AEB587"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "5625E613D6DF8A31"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "06B2254AF8D38CD0"),
         ["flange, the bolt holes suppressed"] = ("", "A33221C631969B15"),
         ["hole-plate"] = ("928EB280015DE444", "DD305904207FA90B"),
         ["sketched-link"] = ("FEAC927F2285AFC1", "5933466001CEE4D1"),

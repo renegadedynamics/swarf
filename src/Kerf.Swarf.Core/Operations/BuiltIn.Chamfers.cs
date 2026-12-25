@@ -7,7 +7,7 @@ namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
 /// The Chamfer (phase 3's feature depth, 21 November 2026): one length on both faces, as it always was; two lengths; or a
-/// length and an angle. Kerf 0.9.0 takes both, with a face the first length is measured on. Without one, Kerf puts it on
+/// length and an angle; or the radius of a ball. Kerf 0.9.0 takes both, with a face the first length is measured on. Without one, Kerf puts it on
 /// whichever face of each edge it meets first, which a maker can't see or control, so a Chamfer of two lengths takes
 /// the face by a selector, as any face is given, which survives the model changing; and the sides are swapped by
 /// swapping the lengths.
@@ -18,7 +18,11 @@ public static partial class BuiltIn
     private const string TwoLengths = "two-lengths";
     private const string LengthAndAngle = "angle";
 
-    private static ChoiceOption[] ChamferKinds => [new(EqualLengths, "Equal lengths"), new(TwoLengths, "Two lengths"), new(LengthAndAngle, "Length and angle")];
+    /// <summary>A chamfer by the radius of a ball rolled along the edge (step 23 of docs/kerf-features.md; proposed, 24 December 2026): the
+    /// bevel joins the two lines a fillet of that radius would touch the faces along.</summary>
+    public const string ByBall = "ball";
+
+    private static ChoiceOption[] ChamferKinds => [new(EqualLengths, "Equal lengths"), new(TwoLengths, "Two lengths"), new(LengthAndAngle, "Length and angle"), new(ByBall, "By a ball's radius")];
 
     /// <summary>The error of a chamfer of two lengths, or a length and an angle, that hasn't one first face.</summary>
     public const string ChamferOneFace = "swarf.chamfer-one-face";
@@ -31,7 +35,8 @@ public static partial class BuiltIn
     {
         Id = "op.chamfer", DisplayName = "Chamfer", Category = "Features", Icon = "diamond", NameStem = "chamfer",
         Documentation = "Bevels edges of a solid: the solid the edges are selected of. Equal lengths cut back the same along both faces; two " +
-                        "lengths, or a length and an angle, say which face the first is on.",
+                        "lengths, or a length and an angle, say which face the first is on. By a ball's radius, it takes the place of the fillet of that radius, " +
+                        "flat instead of round.",
         Parameters =
         [
             new Parameter("edges", "Edges", ValueKind.Edges)
@@ -42,10 +47,12 @@ public static partial class BuiltIn
             ChoiceOf("kind", "Kind", ChamferKinds, EqualLengths) with
             {
                 Documentation = "Equal lengths, the same along both faces; two lengths, one along each face; or a length and the bevel's angle to " +
-                                "the first face.",
+                                "the first face. By a ball's radius, it reaches as far along each face as a fillet of that radius does: the same as equal lengths " +
+                                "where the faces meet square, further where they meet at a sharper corner, less at a blunter one.",
             },
             Length("length", "Length", 1) with
             {
+                OnlyWhen = new UsedWhen("kind", [EqualLengths, TwoLengths, LengthAndAngle]),
                 Grips = i => GripsOf.AcrossEdges(i, rounded: false),
                 Documentation = "How far the bevel cuts back along each face from the edge; with two lengths, or a length and an angle, along the " +
                                 "first face. Too long is an error that says the most that fits.",
@@ -54,6 +61,11 @@ public static partial class BuiltIn
             {
                 OnlyWhen = new UsedWhen("kind", [TwoLengths]),
                 Documentation = "How far the bevel cuts back along the other face. To swap the sides, swap the two lengths.",
+            },
+            Length("radius", "Ball radius", 1) with
+            {
+                Grips = i => GripsOf.AcrossEdges(i, rounded: true), OnlyWhen = new UsedWhen("kind", [ByBall]),
+                Documentation = "The radius of a ball rolled along the edge, touching both faces: the bevel joins where it touches them. Too large is an error.",
             },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
@@ -78,6 +90,7 @@ public static partial class BuiltIn
             TwoLengths => $"Losses.Cut({e.Of("edges")}, {e["edges"]}, (_solid, _edges) => Warned.Kept(FeatureDepth.Chamfered(_solid, _edges, FeatureDepth.FirstFace({e["face"]}, _edges, \"two lengths\"), {e["length"]}, {e["second"]}, null)).Value)",
             LengthAndAngle => $"Losses.Cut({e.Of("edges")}, {e["edges"]}, (_solid, _edges) => Warned.Kept(FeatureDepth.Chamfered(_solid, _edges, FeatureDepth.FirstFace({e["face"]}, _edges, \"a length and an angle\"), {e["length"]}, " +
                               $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]})).Value)",
+            ByBall => $"Losses.BallChamfer({e.Of("edges")}, {e["edges"]}, {e["radius"]})",
             _ => $"Losses.Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]})",
         },
     };
@@ -89,6 +102,11 @@ public static partial class BuiltIn
         if (kind == EqualLengths)
         {
             return Results.From(Kerf.Modeling.Operations.Chamfer(solid, edges, i.Number("length")));
+        }
+
+        if (kind == ByBall)
+        {
+            return Results.From(Kerf.Modeling.Operations.Chamfer(solid, edges, i.Number("radius"), new global::Kerf.Fillets.ChamferOptions { Mode = global::Kerf.Fillets.ChamferMode.RollingBall }));
         }
 
         Face face;

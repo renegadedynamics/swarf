@@ -35,8 +35,8 @@ motion played as a film; and an assembly inside another that still moves there (
 **What there is instead:** an **Assembly** [puts parts together](/swarf/how-to/put-parts-together/), and
 [joints](/swarf/how-to/join-parts-so-they-move/) let them turn and slide, as long as they run out from a fixed part without closing a loop. A
 joint's value can be an expression, so one number can open a lid. **Place against** puts one shape on a face
-of another, flush with it or with their axes in line, and keeps it there when the other changes; **Check fit** finds
-where parts overlap or are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view
+of another, flush with it or with their axes in line, and keeps it there when the other changes; an assembly warns of parts that
+overlap, and **Check fit** shows where, and which are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view
 pulls the parts out along their joints to look at.
 
 **When:** before 1.0.

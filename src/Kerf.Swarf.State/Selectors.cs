@@ -466,7 +466,19 @@ public static class Selectors
     /// <summary>Whether two inputs are the same but for what their selectors remember, wherever they remember it
     /// (expect or cases), at any depth: a selector inside another's step, or in an inline call, remembers its own.</summary>
     public static bool SameButRemembered(Argument? now, Argument? then) =>
-        Equals(now, then) || (now is Selector or Call && then is not null && Equals(Unremembered(now), Unremembered(then)));
+        Equals(now, then) || (now is Selector or Call or ArgumentList && then is not null && Equals(Unremembered(now), Unremembered(then)));
+
+    /// <summary>Whether two nodes are the same but for what the selectors in them remember, in their blocks too: what they remember is brought
+    /// up to date by every edit (<see cref="Followings"/>), and changes nothing of what the node gives.</summary>
+    public static bool SameButRemembered(Node now, Node then) =>
+        ReferenceEquals(now, then) ||
+        (Equals(now with { Arguments = then.Arguments, Blocks = then.Blocks, Taken = then.Taken }, then) && SameButRemembered(now.Taken, then.Taken) &&
+         now.Arguments.Count == then.Arguments.Count && now.Arguments.All(a => then.Arguments.TryGetValue(a.Key, out var was) && SameButRemembered(a.Value, was)) &&
+         now.Blocks.Count == then.Blocks.Count && now.Blocks.Zip(then.Blocks).All(b => b.First.Name == b.Second.Name && SameButRemembered(b.First.Nodes, b.Second.Nodes)));
+
+    /// <summary>The same of two lists of nodes, one by one.</summary>
+    public static bool SameButRemembered(IReadOnlyCollection<Node> now, IReadOnlyCollection<Node> then) =>
+        ReferenceEquals(now, then) || (now.Count == then.Count && now.Zip(then).All(n => SameButRemembered(n.First, n.Second)));
 
     // The argument with every selector in it remembering nothing.
     private static Argument Unremembered(Argument argument)
@@ -483,6 +495,8 @@ public static class Selectors
                 }
 
                 return call with { Arguments = arguments };
+            case ArgumentList list:
+                return list with { Items = list.Items.Select(Unremembered).ToSchematiqList() };
             default:
                 return argument;
         }
@@ -861,14 +875,15 @@ public static class Selectors
 
     /// <summary>Every node a node's result is made from: those it uses, at any depth, the nodes in its blocks, and the
     /// bodies of the functions called on the way (C14: a check reads only what its parts are made from).</summary>
-    public static IReadOnlySet<NodeId> MadeFrom(Graph graph, NodeId node)
+    /// <param name="into">Which nodes to go on from to what they use; null for every one.</param>
+    public static IReadOnlySet<NodeId> MadeFrom(Graph graph, NodeId node, Func<NodeId, bool>? into = null)
     {
         var seen = new HashSet<NodeId>();
         var functions = new HashSet<string>(StringComparer.Ordinal);
         var stack = new Stack<NodeId>([node]);
         while (stack.TryPop(out var id))
         {
-            if (!seen.Add(id) || graph.Find(id) is not { Node: var n })
+            if (!seen.Add(id) || graph.Find(id) is not { Node: var n } || into?.Invoke(id) == false)
             {
                 continue;
             }
@@ -952,7 +967,7 @@ public static class Selectors
         ParallelStep p => $"parallel to {AxisName(p.To)}",
         OfStep o => (o.Loop switch { EdgeLoop.Outer => "round the outside of ", EdgeLoop.Holes => "round the holes of ", _ => "round " }) +
                     (o.Faces is Selector { Steps: { } faces } ? $"the {Describe(faces, Selects.Faces)}" : "some faces"),
-        ChainStep => "carried on along smooth edges",
+        ChainStep => "with their whole smooth runs",
         NearStep n => SelectorStep.PlaceOf(n.Count) is { } count and not 1 ? $"the {count} nearest a point" : "the nearest a point",
         GroupStep { Along: { } along } g => $"{Ordinal(g)} along {AxisName(along)}",
         GroupStep g => (g.By, g.Index) switch

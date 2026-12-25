@@ -59,6 +59,10 @@ public static class Losses
     public static Part Chamfer(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, double length) =>
         Cut(solid, edges, (of, picked) => Warned.Kept(global::Kerf.Modeling.Operations.Chamfer(of, picked, length)).Value);
 
+    /// <summary>Kerf's chamfer of a solid's edges by a ball's radius, as <see cref="Fillet"/>.</summary>
+    public static Part BallChamfer(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, double radius) =>
+        Cut(solid, edges, (of, picked) => Warned.Kept(global::Kerf.Modeling.Operations.Chamfer(of, picked, radius, new global::Kerf.Fillets.ChamferOptions { Mode = global::Kerf.Fillets.ChamferMode.RollingBall })).Value);
+
     /// <summary>A solid with its edges rounded or cut by <paramref name="made"/>, and a warning kept of what else went (<see cref="Gone"/>).
     /// It is given the solid and the edges, so that each is worked out once, and warned of once.</summary>
     public static Part Cut(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, System.Func<Part, System.Collections.Generic.IReadOnlyList<Edge>, Part> made)

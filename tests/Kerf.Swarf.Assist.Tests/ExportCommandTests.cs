@@ -126,7 +126,7 @@ public sealed class ExportCommandTests : IDisposable
         Assert.Equal(4, dxf.Split('\n').Count(l => l.TrimEnd('\r') == "LINE"));
 
         var usage = await Assert.ThrowsAsync<UsageException>(() => Program.Run(["export", graph, "obj", "--out", File("x.obj")], Data));
-        Assert.Contains("svg or dxf", usage.Message);
+        Assert.Contains("svg, dxf or csv", usage.Message);
     }
 
     [Fact]

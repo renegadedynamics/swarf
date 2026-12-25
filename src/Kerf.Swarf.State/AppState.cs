@@ -223,6 +223,10 @@ public sealed record AppState
     /// <see cref="VolumesLanded"/> counts volumes: what shows one draws it again. Never part of the document.</summary>
     public long LoftsLanded { get; init; }
 
+    /// <summary>How many close checks of a shape have landed or been stopped (Core.Operations.CloseChecks.Landed) since the app began, as
+    /// <see cref="VolumesLanded"/> counts volumes: what says how sure a figure is says it again. Never part of the document.</summary>
+    public long ChecksLanded { get; init; }
+
     /// <summary>The results of the last evaluation that finished, and the graph they are of: kept while the next is worked
     /// out, so that what a later edit leaves unchanged (a sketch's model edges, while nothing above the sketch has changed) is
     /// still known (<see cref="SketchCommands.Known"/>). Never shown as a node's result: <see cref="ResultOf"/> is only ever

@@ -434,17 +434,17 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.Equal(FitKind.TooClose, near.Kind);
         Assert.Equal(0.1, near.Distance!.Value, 5);
 
-        // Moved 5 along X, 3 across and 2.1 up, its faces cross the first's: an overlap, with no volume made up.
+        // Moved 5 along X, 3 across and 2.1 up, its faces cross the first's: an overlap, with what the two share.
         var crossing = Assert.Single((await Check(Meshes(5, up: 3))).Pairs);
         Assert.Equal(FitKind.Overlap, crossing.Kind);
-        Assert.Null(crossing.Volume); // a mesh is no solid: never a volume made up
-        Assert.Contains("their surfaces cross", crossing.Message);
+        Assert.Equal(5 * 7 * 7.9, crossing.Volume!.Value, 3);
+        Assert.Contains("Pair, left and pair, right overlap: they share 276.5 mm³ (on their meshes:", crossing.Message);
 
         // Moved 5 along X alone, no face crosses another strictly (they share their side planes), yet half of each is in
         // the other: an overlap, never "touching".
         var sharing = Assert.Single((await Check(Meshes(5))).Pairs);
         Assert.Equal(FitKind.Overlap, sharing.Kind);
-        Assert.Contains("lies inside", sharing.Message);
+        Assert.Equal(500, sharing.Volume!.Value, 2);
 
         var inside = Assert.Single((await Check(Meshes(0, 4))).Pairs);
         Assert.Equal(FitKind.Overlap, inside.Kind);
@@ -471,6 +471,8 @@ public sealed class FitCheckTests(ITestOutputHelper output)
             var read = GraphFile.Read(await File.ReadAllBytesAsync(path, Token));
             var report = FitChecks.Run(await Worked(read), Printer.DefaultGap, cancellationToken: Token, gapChosen: false);
             var expected = FitChecks.Text(report, id => $"{Addresses.Of(read, id)}{(read.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+            // And after it, how sure the solids are that it measured on.
+            expected = $"{expected.TrimEnd()}{Environment.NewLine}How sure the solids are that this was measured on: Exact: nothing in the shape was fitted or measured.";
             Assert.Equal(expected.TrimEnd(), said.TrimEnd());
             Assert.Equal(expected, replied);
             Assert.Contains("WARNING A and b_moved are 0.1 mm apart at the nearest: closer than the 0.2 mm you want between parts", said);

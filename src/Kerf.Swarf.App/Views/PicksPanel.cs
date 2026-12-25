@@ -362,7 +362,21 @@ public sealed class PicksPanel : UserControl
     // The rules for the picks, simplest first: what the node's own operation made first, where they are exactly that
     // (F14), then the search's.
     private static IReadOnlyList<SelectorSteps> Suggested(AppState s, Picks picks, int count) =>
-        Selectors.MadeByFirst(s, picks.Source, picks.Part, picks.Of, picks.Numbers, SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: count));
+        SmoothRuns.First(s.Picked, picks.Part, picks.Of, picks.Numbers,
+            Selectors.MadeByFirst(s, picks.Source, picks.Part, picks.Of, picks.Numbers, SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: count)));
+
+    /// <summary>Takes the edges picked on to the whole of their smooth run (<see cref="SmoothRuns"/>), so what is made of them follows the run; and gives
+    /// what there is to say: where it stops short, or that nothing carries on.</summary>
+    public static string? TakeSmoothRun(AppStore store, Picks picks)
+    {
+        var found = SmoothRuns.Of(picks.Part, picks.Numbers, (store.State.Picked as PickList)?.Rule);
+        if (found.Edges.Length > picks.Numbers.Length)
+        {
+            store.Dispatch(s => Commands.Pick(s, new PickList(found.Edges.Select(n => new ElementRef(picks.Item, ElementKind.Edge, n))) { Rule = found.Rule }));
+        }
+
+        return found.Said;
+    }
 
     /// <summary>Picks everything like the picks (vision.md: select similar), so the suggestions cover them all.</summary>
     public static void SelectSimilar(AppStore store, Picks picks)

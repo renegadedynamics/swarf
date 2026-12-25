@@ -298,8 +298,8 @@ public static class NodeText
             // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
             if ((p.Name is "align" or "extent" || op.Id == "op.chamfer" && p.Name == "kind") && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
             {
-                // Up to a face reads with its face: "up to the slab's bottom face".
-                if (placed.Choice != (p.Default as ChoiceValue)?.Choice && !(op.Id == "op.extrude" && placed.Choice == BuiltIn.UpToFace))
+                // Up to a face reads with its face: "up to the slab's bottom face"; a chamfer by a ball, with its radius.
+                if (placed.Choice != (p.Default as ChoiceValue)?.Choice && !(op.Id == "op.extrude" && placed.Choice == BuiltIn.UpToFace) && placed.Choice != BuiltIn.ByBall)
                 {
                     after = placed.Choice == BuiltIn.Centre ? "centred" : (p.Option(placed.Choice)?.Name ?? placed.Choice).ToLowerInvariant();
                 }
@@ -337,6 +337,7 @@ public static class NodeText
                     : op.Id == "op.extrude" && p.Name == "face" ? $"up to {text}"
                     // A chamfer's second figure and its face read with their names, so neither is read as its Length.
                     : op.Id == "op.chamfer" && p.Name is "second" or "angle" or "face" ? $"{p.DisplayName.ToLowerInvariant()} {text}"
+                    : op.Id == "op.chamfer" && p.Name == "radius" ? $"by a ball of radius {text}"
                     : labelled && p.OnlyWhen is null && Tree.Joins(p) ? $"{p.DisplayName.ToLowerInvariant()} {text}"
                     : text);
             }

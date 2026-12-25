@@ -19,6 +19,19 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   inches, in the app, at the command line and to Claude; until now they were in millimetres. Change the unit and they change
   at once. A place says its unit too, "at (20, 0, 5) mm", in every document and in exported C#. Kerf's own words, quoted
   after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
+- **Move faces.** Pick faces of a solid and move them out or in: a block made taller, a hole wider, a pocket deeper. It is for a part with no step to go back
+  to, such as an imported STEP. The faces beside them follow, a round keeps its radius, and a handle in the view drags the distance. A move that goes too far, or that
+  runs into another face or takes in another body, is an error that says which. Bodies that already stand against each other don't stop it.
+- **The whole smooth run.** Pick one edge and press **T**, or **Smooth run**, to take every edge that carries on smoothly from it: a slot's rim, a rounded outline.
+  The rule follows the run after each edit. It says where the run stops at a fork, or at a corner too slight to notice.
+- **Chamfer by a ball's radius**, a new Kind: the bevel is cut where a ball of that radius touches both faces, so it reaches as far as a fillet would at any angle.
+- **How sure is that figure?** Under the figures in the inspector, Measure and Check fit is a quiet **How sure?** Open it and Swarf says
+  whether the shape is exact, proved, or only measured, or that Kerf doesn't say, and which step leaves it so. **Check closely** has Kerf look
+  again and prove what it can, while you go on working. **Export with proof…** does the same for a STEP, a 3MF or an STL, and can
+  refuse to write one that isn't proved. Anything made from a drawn sketch reads "not known" for now, as Kerf doesn't yet say how sure
+  it is of a sketch's faces; its edges can still be checked. Nothing with an imported mesh in it is called exact, and where a step has a
+  warning, that is what you are told to read first. Claude is told it too, and `swarf how-sure` says it at the command line, exiting with 2
+  where the check finds a fault and 3 where it gives no answer.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
@@ -32,6 +45,14 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   refused by name for now. A **Joint frame** is where a joint holds a part, and warns if it may have gone to another hole or face.
 - **An assembly explodes along its joints.** The **Explode** slider takes each part out along the joint that holds it, with whatever is joined
   to it, so you can see how it goes together. Only the view moves.
+- **An assembly warns of parts that overlap,** naming both and the volume they share. For a press fit, or a plain rod standing in for a
+  thread, write the other part's name in **Meant to overlap**. If that name stops excusing anything, it says so. Where it can't tell whether two parts
+  overlap, it says that too, and why. Shapes in an assembly inside it count too, by the way to them (`left hinge.pin`).
+  A big assembly shows at once when you change it, and its **Overlaps** line says "still looking for any" until they are worked out.
+- **Check fit gives the volume shared with a mesh.** A solid's curved face too near a mesh to tell is said to be, with how near that is: 0.01 mm
+  for most faces, more for a few that are harder to follow.
+- **Bill of materials.** Lists an assembly's parts: each kind, how many, its volume, its size and its colour. Export it as CSV for a spreadsheet, from
+  the app, `swarf export` or an assistant. An assembly inside another is counted shape by shape.
 - **What you pick on a suppressed step's shape is kept.** With the last step suppressed, the view shows the shape it hands on. An edge or a
   face picked on that is now a new Fillet's or Shell's first pick, where before it was dropped.
 - **An assembly says what looks wrong:** two parts of one shape in the same place, and a part whose shape a later step has changed.
@@ -135,6 +156,12 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Curve on faces** lays a curve on faces, straight along a direction or square to them. **Curve where faces meet** follows the line
   where one face passes through another. **Curve from two views** makes one curve in space from a plan and an elevation. Each says how
   near it lies to where it should, and stops at its **Try for**.
+- **A sweep along a curve through many points is right.** Kerf 0.13.0 by itself makes one that is a little out, whose mesh and cuts are far out;
+  Swarf now asks for what measured best. Where Kerf still can't keep to the path, as on a very large one, the Sweep warns that it is likely wrong.
+- **Springs of a square wire that keep facing their axis are made.** Kerf 0.13.0 refuses some of many turns as folding, though they don't. Swarf asks
+  again, and then sweeps them a turn at a time, which leaves an edge across each side at each turn.
+- **A Patch that is refused can be given a Tolerance,** under More options: how far off its edges it may be. The message says when it would help,
+  and what to give. Left out, it is as near as it always was.
 - **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
   List, and Enclose makes a solid of them, or joins it to a target or cuts it from one. A gap is an error that says where it is and how wide.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges
@@ -166,6 +193,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Changed
 
+- **A shell that doesn't really close is an error.** A wall too thick for the curve of a bowl or a vase stopped short of the opening,
+  and the solid was made with only a warning. Swarf now measures whether the wall reaches each open face and refuses if it doesn't, with how far short it
+  stops. A shell that closes to within its tolerance still builds.
+- **A Sweep with a Rail, or through several sections, is held to the path as a plain one is.** A profile left where it is but
+  off the path is an error, and one leaning more than 10° from square is warned of.
 - **An edit elsewhere no longer starts a slow step again.** A long loft or Boolean the edit doesn't touch carries on, where
   each quick edit stopped it and began another, and several copies could run at once and slow each other.
 - **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, an
@@ -182,6 +214,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Fixed
 
+- **Check fit no longer misses an overlap where a part is a mesh,** 0.12.0's known fault: two thin plates that overlap at a corner, two meshes that
+  share a plane, or a part where two pieces of a mesh overlap. Meshes that only touch are no longer said to overlap when they are turned. If you
+  relied on its answer for a mesh, check again.
 - **Round corners keeps a hole made of two curves.** A drop-shaped hole with one corner was filled in without a word. Kerf 0.13 rounds
   it rightly.
 - **A menu stays open.** One opened by a right-click on a node, or with Shift+F10, closed by itself when a volume or a result
@@ -236,6 +271,17 @@ means a development build or one of those candidates.
 - **Check fit can miss an overlap where a part is a mesh.** With an imported mesh (an STL or a 3MF), it can say two parts are
   apart, or only touch, when they overlap: two thin plates that overlap at a corner, for example. Don't rely on its
   answer for a mesh; look at the parts together as well. Solids aren't affected. To be fixed in 0.13.0.
+
+### Fixed since the third release candidate
+
+- **A shell opened through a face whose edges were rounded first is an error.** Kerf leaves it closed over and says nothing, so a
+  box rounded all over and then shelled with its top open would have printed with a lid on. Shell the solid, then round its rim.
+- **A sweep's sketch drawn above or below XY goes to the path's start.** With Profile **At the start** it was swept as far ahead of the
+  path as it was drawn above XY, skewed, with nothing said: a spring of 2 mm wire, its circle
+  drawn 5 mm up, held 534 mm³ for 635. Now its height makes no difference. A sketch that isn't level with XY is refused there, where a tilted one came out too thin; place it across the path and choose
+  **Where it is**.
+- **A sweep's sketch left Where it is, but off the path, is said.** Behind the path's start or past its end, it is refused; at more than
+  10° off square to the path part-way along it, the sweep is made and warns that it is thinner than the sketch.
 
 ### Kerf 0.12: changed since development builds on Kerf 0.11
 

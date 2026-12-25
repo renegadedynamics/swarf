@@ -70,7 +70,8 @@ public sealed class PatchTests
         Assert.True(ExportSweep.Same(value, built, out var why, ExportSweep.Warned(results)), why);
         if (value is ErrorValue error)
         {
-            Assert.False(string.IsNullOrEmpty(error.Try), $"{error.Code}: {error.Message} says nothing to try");
+            // An input out of its range says what it must be, and that is what to try.
+            Assert.False(string.IsNullOrEmpty(error.Try) && error.Code != "swarf.wrong-argument", $"{error.Code}: {error.Message} says nothing to try");
             return error;
         }
 
@@ -126,6 +127,49 @@ public sealed class PatchTests
         Assert.Equal(whole + cap, PartOf(await Last(can, Listed(Dome(25), PickFaces(can, Round), PickFaces(can, Lowest)), Enclose())).Volume, 0.01);
         Assert.Equal(whole + cap, PartOf(await Last(can, Listed(Dome(25), PickFaces(can, Highest)), Enclose(("result", Choice("join")), ("target", Ref(can))))).Volume, 0.01);
         Assert.Equal(whole - cap, PartOf(await Last(can, Listed(Dome(15), PickFaces(can, Highest)), Enclose(("result", Choice("cut")), ("target", Ref(can))))).Volume, 0.01);
+    }
+
+    // A square lid domed by 5 mm: its corners keep every patch about 0.0006 mm off, twice what Kerf allows by itself (24 December 2026).
+    [Fact]
+    public async Task A_patch_refused_as_not_near_enough_says_what_tolerance_lets_it_through_and_that_one_does()
+    {
+        var box = Block20();
+        Node Dome(params (string, Argument)[] given) => Patch(Edges(box, Highest), [Through((0, 0, 25)), .. given]);
+        var refused = ErrorOf(await Last(box, Dome()));
+        Assert.Contains("a hundred-thousandth of the loop's size", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("0.005 mm off is near enough, give that as its Tolerance", InWords.Plain(refused.Try), StringComparison.Ordinal);
+
+        var dome = await Last(box, Dome(("tolerance", Mm(0.005))));
+        Assert.Equal(["swarf.patch-off"], Said(dome));
+        Assert.Contains("within the Tolerance given", dome.Warnings.Single(w => w.Code == "swarf.patch-off").Try, StringComparison.Ordinal);
+        // As near as it says, measured apart from what Kerf says of it: every edge of the square, all along.
+        var face = (Kerf.Topology.Shape)SurfaceOf(dome).Shown.Faces()[0];
+        Assert.All(Enumerable.Range(0, 81), k => Assert.All(new[] { new Point3D((k / 4.0) - 10, 10, 20), new Point3D((k / 4.0) - 10, -10, 20), new Point3D(10, (k / 4.0) - 10, 20), new Point3D(-10, (k / 4.0) - 10, 20) },
+                                                                    p => Assert.InRange(face.DistanceTo(p), 0, 0.005)));
+        Assert.InRange(face.DistanceTo(new Point3D(0, 0, 25)), 0, 0.005);
+        // It still closes. By Kerf's own bound on a circle the same plate is exact (the test above); here a looser and a tighter agree to what they allow over the lid.
+        double Whole(Value v) => PartOf(v).Volume;
+        Node[] Closed(double tolerance) => [box, Listed(Dome(("tolerance", Mm(tolerance))), PickFaces(box, Lowest), PickFaces(box, ".GroupBy(Axis.Z)[1]")), Enclose()];
+        Assert.Equal(Whole(await Last(Closed(0.005))), Whole(await Last(Closed(0.02))), 400 * 0.02);
+    }
+
+    [Fact]
+    public async Task A_tolerance_given_too_tight_is_the_one_said_and_one_too_loose_or_of_nothing_is_refused_at_its_input()
+    {
+        var can = Can();
+        Node Dome(double tolerance) => Patch(Edges(can, Highest), Through((0, 0, 25)), ("tolerance", Mm(tolerance)));
+        var tight = ErrorOf(await Last(can, Dome(1e-7)));
+        Assert.Contains("the Tolerance given", tight.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("hundred-thousandth", tight.Message, StringComparison.Ordinal);
+        var loose = ErrorOf(await Last(can, Dome(5)));
+        Assert.Equal("swarf.patch-tolerance-loose", loose.Code);
+        Assert.Contains("loop's size (28.28 mm)", InWords.Plain(loose.Message), StringComparison.Ordinal); // the circle's box, corner to corner
+        Assert.IsType<ErrorValue>(await Last(can, Dome(0)));
+        Assert.IsType<ErrorValue>(await Last(can, Dome(-0.01)));
+        // One looser than is needed changes nothing where the patch is exact: a flat one.
+        var flat = await Last(can, Patch(Edges(can, Highest), ("tolerance", Mm(0.01))));
+        Assert.Equal(Math.PI * 100, SurfaceOf(flat).Area, 6);
+        Assert.Empty(Said(flat));
     }
 
     [Fact]
@@ -921,5 +965,14 @@ public sealed class PatchTests
         await Refuses("swarf.wrong-argument", "item 1 of the list is none of them", box, Listed(PickEdges(box, "")), Enclose());
         await Refuses("swarf.wrong-argument", "not the solid itself", box, Listed(), Push(box), Enclose());
         await Refuses("swarf.empty-cut", "leaves nothing", box, Node("op.enclose", ("faces", Faces(box, "")), ("result", Choice("cut")), ("target", Ref(box))));
+    }
+
+    [Fact]
+    public void A_cut_of_something_loose_names_the_tolerance_as_what_may_have_made_it_so()
+    {
+        var said = Assert.Single(Explain.Notices("op.cut", "Cut", null,
+            [Notice.From(Kerf.Diagnostic.Warning(new Kerf.DiagnosticCode("boolean.loose-input"), "Kerf's words.").WithValue("tolerance", 0.05).WithValue("size", 20))]));
+        Assert.Equal("A shape this cut was given is loosely held together for its size, its edges only to 0.05 mm, so the cut may be wrong within 0.5 mm of the shapes' surfaces, and Kerf's check of it can't see that near.", said.Message);
+        Assert.StartsWith("If one of them is made from a Patch with a Tolerance (under More options), give a smaller one", said.Try, StringComparison.Ordinal);
     }
 }

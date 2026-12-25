@@ -127,6 +127,20 @@ over itself beside how far the profile reaches towards its inside (with several 
   the profile there. **At the start** turns them for you.
 - **"The Rail doesn't run beside the whole path":** the rail stops short, runs past, or drifts ahead of the path. Make it a copy of the
   path moved square to it.
+- **"The Sketch is drawn on a plane 90° from level":** At the start takes a sketch drawn on XY, or level with it at any
+  height, and puts it on the path's start for you. Draw it on XY, or, if you've placed it across the path yourself,
+  choose **Where it is**.
+- **"The Sketch isn't on the path"** or **"isn't square to the path":** with Profile set to **Where it is**, the sketch
+  is behind the path's start, past its end, or at a slant to the path where they meet, so the solid would run beside
+  the path or come out too thin. Place it square across the path, at an end or anywhere along it, or choose
+  **At the start** for a sketch drawn on XY.
+- **"This sweep is likely wrong":** Kerf couldn't keep to the path, which mostly happens on a large loop through many points. What you see may
+  look right, but don't print it or measure it. Make the path in two or more curves, with a Sweep along each, and join them.
+- **A spring of a square wire has an edge across its sides at each turn:** Kerf wouldn't make it whole, so Swarf swept it a turn at a time. It is one solid,
+  and its sides are where they should be.
+- **"Kerf refused this sweep as one that folds back through itself, and it doesn't":** a fault in Kerf that Swarf found no way round.
+  For a spring, give the Helix half the height, **Move** a copy of the Sweep up by that height, and **Join** the two. Or choose *Not given*
+  for **Keep facing**, if the wire needn't stay flat to the axis.
 
 The [Sweep](/swarf/reference/operations/features/op-sweep/) and [Helix](/swarf/reference/operations/curves/curve-helix/)
 reference pages list every parameter.

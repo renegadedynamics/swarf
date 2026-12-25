@@ -283,6 +283,19 @@ public static class GripsOf
         return per is > 1e-6 and < 1e6 ? [new Grip(GripKind.Across, middle, into) { Per = per }] : [];
     });
 
+    /// <summary>A Move faces' Distance: an arrow out of the first face picked, from the middle of a flat one (as an Extrude's is), or from a
+    /// place on a curved one, whose own middle isn't on it.</summary>
+    public static IReadOnlyList<Grip> FacesOut(GripInputs i) => Safely(() =>
+    {
+        if (i["faces"] is not FacesValue { Faces: [var face, ..] })
+        {
+            return [];
+        }
+
+        var flat = face.GeometryKind == GeometryKind.Plane;
+        return Unit(flat ? face.NormalAt() : face.NormalAt(0.5, 0.5)) is { } way ? [new Grip(GripKind.Along, flat ? face.Center() : face.PositionAt(0.5, 0.5), way)] : [];
+    });
+
     /// <summary>
     /// An Offset's Distance: across the outline at its first edge's middle, outwards in the sketch's plane (away from the
     /// sketch's middle), as a positive distance grows it.

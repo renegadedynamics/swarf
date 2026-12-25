@@ -37,9 +37,9 @@ public static class Patches
     public sealed record Patched(Shell Shell, PatchReport Report, double? Rise, bool Wraps, System.Collections.Generic.IReadOnlyList<(string Code, string Said, string Try)> Said);
 
     /// <summary>A patch as the exported code makes it, what Swarf warns of kept.</summary>
-    public static Assembly Patching(object edges, object? faces = null, System.Collections.IEnumerable? points = null, double seconds = 120, bool curvature = false)
+    public static Assembly Patching(object edges, object? faces = null, System.Collections.IEnumerable? points = null, double seconds = 120, double? tolerance = null, bool curvature = false)
     {
-        var made = Filled(edges, faces, points, seconds, curvature);
+        var made = Filled(edges, faces, points, seconds, tolerance, curvature);
         foreach (var (code, said, _) in made.Said)
         {
             Warned.Add(code, said);
@@ -54,7 +54,8 @@ public static class Patches
     /// The surface across a loop of edges: tangent to faces beside it, or bending as they bend too, and through points, where asked. The seconds are for all of it,
     /// Kerf's making and Swarf's looking it over; past them it is refused, so the time never chooses what is made or said.
     /// </summary>
-    public static Patched Filled(object edges, object? faces, System.Collections.IEnumerable? points, double seconds, bool curvature = false)
+    /// <param name="tolerance">How far off its edges and points it may be; null for Kerf's own, a hundred-thousandth of the loop's size.</param>
+    public static Patched Filled(object edges, object? faces, System.Collections.IEnumerable? points, double seconds, double? tolerance = null, bool curvature = false)
     {
         var outer = global::Kerf.Cancellation.Current;
         try
@@ -63,7 +64,7 @@ public static class Patches
             // is done; and takes none of nought.
             using (global::Kerf.Cancellation.Within(System.TimeSpan.FromSeconds(System.Math.Max(1e-3, seconds))))
             {
-                return Filled(edges, faces, points, curvature, global::Kerf.Cancellation.ThrowIfRequested);
+                return Filled(edges, faces, points, tolerance, curvature, global::Kerf.Cancellation.ThrowIfRequested);
             }
         }
         catch (System.OperationCanceledException) when (!outer.IsCancellationRequested)
@@ -73,7 +74,7 @@ public static class Patches
         }
     }
 
-    private static Patched Filled(object edges, object? faces, System.Collections.IEnumerable? points, bool curvature, System.Action check)
+    private static Patched Filled(object edges, object? faces, System.Collections.IEnumerable? points, double? tolerance, bool curvature, System.Action check)
     {
         var loop = new System.Collections.Generic.List<Edge>();
         foreach (var edge in EdgesOf(edges, null))
@@ -115,7 +116,20 @@ public static class Patches
         }
 
         var tangent = beside.Where((f, n) => !beside.Take(n).Any(g => g.IsSame(f))).ToList();
-        var result = curvature ? Bending(loop, tangent, check) : Near(loop, tangent, through, 0, check);
+        if (tolerance is not (null or > 0 and < double.PositiveInfinity))
+        {
+            // The node's input refuses these itself; the exported code is given them by whoever runs it.
+            throw new Refused("swarf.wrong-argument", "A patch's Tolerance must be more than nothing.", "Give a length above 0, or leave it out.");
+        }
+
+        if (tolerance is { } loose && loose > SizeOf(loop) / 100)
+        {
+            // Off by more than that it isn't a patch of this loop at all: a slip of the decimal point, not a choice.
+            throw new Refused("swarf.patch-tolerance-loose", $"A Tolerance of {F(loose)} mm is more than a hundredth of the loop's size ({F(System.Math.Round(SizeOf(loop), 2))} mm), so the patch could miss its edges altogether.",
+                $"Give a smaller one: {F(0.01)} mm is finer than a printer shows; or leave it out.");
+        }
+
+        var result = curvature ? Bending(loop, tangent, tolerance, check) : Near(loop, tangent, through, tolerance, 0, check);
         if (!result.TryGetValue(out var patch))
         {
             if (result.Error is { Code.Value: "modeling.patch-not-closed" } open && Loose(loop) is var (gap, at, to))
@@ -138,7 +152,8 @@ public static class Patches
         if (System.Math.Max(off.Value, inside) > Noticed)
         {
             said.Add(("swarf.patch-off", $"The patch is up to {F(off.Value)} mm off its edges{(off.IsBound ? "" : ", as measured")}{(inside > off.Value ? $", and may be {F(inside)} mm from its true shape inside them" : "")}: as near as Kerf could make it.",
-                "If that matters, fill the loop in smaller parts, each with four sides or fewer."));
+                tolerance is null ? "If that matters, fill the loop in smaller parts, each with four sides or fewer."
+                    : "That is within the Tolerance given (under More options). If it matters, give a smaller one, or fill the loop in smaller parts, each with four sides or fewer."));
         }
 
         // Nobody asked for a patch that only nearly bends as the faces do, so past what Kerf holds by itself it is said, and how far.
@@ -274,7 +289,7 @@ public static class Patches
 
     // The coarsest patch that is near enough. The finest Kerf can make comes nearest, but Kerf takes 15 s to enclose one that it takes
     // 0.3 s for where it is coarser, so each finer one is made only where the one before was refused for how near it came.
-    private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, int step, System.Action check)
+    private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, double? tolerance, int step, System.Action check)
     {
         check();
         (int Degree, int Segments)[] fineness = [(8, 30), (12, 60), (16, 60), (25, 60)];
@@ -283,9 +298,16 @@ public static class Patches
         var made = Patch.Make(loop.Cast<IShape>(), new PatchOptions
         {
             TangentTo = [.. tangent], Points = [.. through], AngularTolerance = Angle.FromDegrees(0.1),
-            MaxDegree = fineness[step].Degree, MaxSegments = fineness[step].Segments,
+            MaxDegree = fineness[step].Degree, MaxSegments = fineness[step].Segments, Tolerance = tolerance,
         });
-        return step < fineness.Length - 1 && made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" } ? Near(loop, tangent, through, step + 1, check) : made;
+        return step < fineness.Length - 1 && made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" } ? Near(loop, tangent, through, tolerance, step + 1, check) : made;
+    }
+
+    // Across the box round the loop, corner to corner, by places along each edge.
+    private static double SizeOf(System.Collections.Generic.List<Edge> loop)
+    {
+        var at = loop.SelectMany(e => Enumerable.Range(0, 9).Select(k => e.PositionAt(k / 8.0))).ToList();
+        return new Point3D(at.Min(p => p.X), at.Min(p => p.Y), at.Min(p => p.Z)).DistanceTo(new Point3D(at.Max(p => p.X), at.Max(p => p.Y), at.Max(p => p.Z)));
     }
 
     // How differently a patch may bend from the faces it carries on, as a share, before it is said: what Kerf holds one to unless told.
@@ -294,7 +316,7 @@ public static class Patches
     // One that bends as the faces beside it do. Kerf refuses most at its own limits, which one coming twice as near as an eye could tell apart may miss
     // by a hair, so where that alone is what it was refused for, it is tried with room for 5% in how it bends, which is then said; and last with ten
     // times the distance from its loop, said too where that comes to more than a thousandth of a millimetre. Never without the bending asked for.
-    private static global::Kerf.Result<Patch> Bending(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> beside, System.Action check)
+    private static global::Kerf.Result<Patch> Bending(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> beside, double? tolerance, System.Action check)
     {
         global::Kerf.Result<Patch> Made(double bends, double? within) => Patch.Make(loop.Cast<IShape>(), new PatchOptions
         {
@@ -302,14 +324,15 @@ public static class Patches
         });
         static bool Missed(global::Kerf.Result<Patch> made) => made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" or "modeling.patch-not-curvature-continuous" };
         check();
-        var made = Made(Bends, null);
+        var made = Made(Bends, tolerance);
         if (Missed(made))
         {
             check();
-            made = Made(0.05, null) is var looser && !Missed(looser) ? looser : made;
+            made = Made(0.05, tolerance) is var looser && !Missed(looser) ? looser : made;
         }
 
-        if (Missed(made))
+        // How far off its loop it may be is the maker's to say, where they have.
+        if (tolerance is null && Missed(made))
         {
             check();
             var ends = loop.SelectMany(e => new[] { e.PositionAt(0), e.PositionAt(0.25), e.PositionAt(0.5), e.PositionAt(0.75) }).ToList();

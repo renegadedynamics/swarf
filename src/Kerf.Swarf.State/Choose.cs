@@ -487,6 +487,10 @@ public static class Choose
         return Found(s with { Picked = picked, Choosing = shown with { Said = null, Fault = null, FaultWhose = Core.FaultOf.Swarf } }, picked, search);
     }
 
+    /// <summary>Picks taken all at once by a command (<see cref="SmoothRuns"/>), their rule found as for a click, with what the command has to say.</summary>
+    internal static AppState Taken(AppState s, IReadOnlySet<ElementRef> picked, string? said, Search? search) => s.Choosing is not { } c ? s
+        : Found(s with { Picked = picked, Choosing = c with { Said = said, Fault = null, FaultWhose = Core.FaultOf.Swarf } }, picked, search);
+
     /// <summary>The search for the rule a set of picks makes: every rule that selects exactly them on the shape, simplest
     /// first (<see cref="SelectorSearch.Suggest"/>).</summary>
     public delegate IReadOnlyList<SelectorSteps> Search(ModelShape part, Selects selects, int[] picks);
@@ -549,6 +553,7 @@ public static class Choose
             rules = Selectors.MadeByFirst(s, of.Node, part, c.Selects, numbers, rules);
         }
 
+        rules = SmoothRuns.First(picked, part, c.Selects, numbers, rules);
         IReadOnlyList<SelectorSteps> offered = rules.Count > 0 ? rules : [SelectorSteps.Numbered(numbers)];
         return Rule(s, picked, offered[0], Selectors.Picked(part, c.Selects, offered[0]), offered);
     }

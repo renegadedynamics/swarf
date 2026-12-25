@@ -130,7 +130,11 @@ public static class Sweeping
         double[] at = [0];
         if (sections.Count > 1 && !placed)
         {
-            at = Found(ref route, sections, doubts);
+            at = Found(ref route, sections, up, doubts);
+        }
+        else if (!placed && Checks.SweepOffPath(sections[0], path, up) is { } doubt)
+        {
+            doubts.Add(new Doubt("swarf.sweep-section-off-path", doubt.Said, doubt.Try));
         }
 
         var beside = rail is null ? null : Beside(route, rail);
@@ -147,8 +151,8 @@ public static class Sweeping
             Unturned(sections, route, at, frames, beside is not null ? "the Rail" : "the axis", doubts);
         }
 
-        var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1 };
-        var (part, report, apart) = sections.Count == 1 ? One(sections[0], route, options) : Several(sections, route, options, at, frames, beside, doubts);
+        var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1, Tolerance = NearSweep.Nearness };
+        var (part, report, apart) = sections.Count == 1 ? One(sections[0], route, options, up) : Several(sections, route, options, at, frames, beside, doubts);
         (double, double, double)? near = null;
         if (beside is not null)
         {
@@ -217,6 +221,13 @@ public static class Sweeping
         {
             foreach (var face in sections[k].Faces())
             {
+                // Only a lone profile may have several faces (SectionsOf), and all of them are to be at the path's start.
+                if (System.Math.Abs(face.Center().Z - heights[k]) > Join && Off(Unit(face.NormalAt()), new Vector3D(0, 0, 1)) <= 0.01)
+                {
+                    throw new Refused("swarf.sweep-section-plane", $"{Which(k)} has faces at different heights, {F(heights[k])} mm and {F(face.Center().Z)} mm, and At the start puts them all at the path's start.",
+                        $"Draw them all on XY, about the origin; {leave}.");
+                }
+
                 if (sections.Count > 1 && Unit(face.NormalAt()).Dot(Unit(sections[0].Faces()[0].NormalAt())) < 0)
                 {
                     throw new Refused("swarf.sweep-section-plane", $"{Which(k)} faces the other way from section 1: one of them is drawn on the underside of XY.",
@@ -243,7 +254,7 @@ public static class Sweeping
 
     // Where along the path each section lies, left where it is: refused where the path doesn't cross it, or not in this order.
     // Round a loop the first is where the sweep starts, so the path is started there.
-    private static double[] Found(ref Route route, System.Collections.Generic.List<Sketch> sections, System.Collections.Generic.List<Doubt> doubts)
+    private static double[] Found(ref Route route, System.Collections.Generic.List<Sketch> sections, Vector3D? up, System.Collections.Generic.List<Doubt> doubts)
     {
         var at = new double[sections.Count];
         var off = new double[sections.Count];
@@ -263,6 +274,13 @@ public static class Sweeping
             {
                 throw new Refused("swarf.sweep-section-off-path", $"Section {k + 1} lies along the path at {P(point)}, not across it: it leans {F(Off(normal, along), 1)}° from square to it.",
                     "Turn it to face along the path; or choose At the start for Profile, which turns every section to.");
+            }
+
+            // At an open path's end it was plainly placed so; between them, a lean leaves the solid thinner across the path than was drawn.
+            if ((route.Closed || (crossed > AtEnd && crossed < route.Length - AtEnd)) && Checks.SweepHeading(along, normal, up) is var lean && lean > Checks.LeanUnsaid)
+            {
+                doubts.Add(new Doubt("swarf.sweep-section-off-path", $"Section {k + 1} isn't square to the path at {P(point)}: it leans {F(lean, 1)}° from square, so the solid is thinner across the path there than the section drawn.",
+                    "Turn it to lie square across the path; or choose At the start for Profile, which turns every section to."));
             }
 
             off[k] = Outside(face, point);
@@ -416,9 +434,9 @@ public static class Sweeping
 
     // ----- The sweep
 
-    private static (Part, SweepReport, bool) One(Sketch profile, Route route, ModelSweepOptions options)
+    private static (Part, SweepReport, bool) One(Sketch profile, Route route, ModelSweepOptions options, Vector3D? up)
     {
-        var swept = Warned.Value(global::Kerf.Modeling.Operations.Sweep(profile, route.Path, options));
+        var swept = Warned.Value(NearSweep.Made(profile, route.Path, options, up));
         return (swept.Shape, swept.Report, false);
     }
 
@@ -437,7 +455,7 @@ public static class Sweeping
         var warned = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
         foreach (var chain in drawn)
         {
-            if (Tried(chain, route, options) is not { } one)
+            if (Tried(chain, route, options, again: true) is not { } one)
             {
                 break;
             }
@@ -579,9 +597,14 @@ public static class Sweeping
 
     // The same, or nothing where Kerf can't make it; a bug of Kerf's is said as one. What Kerf warns is given with it, for
     // whoever keeps it to say.
-    private static (Part Part, SweepReport Report, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Kerfs)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options)
+    private static (Part Part, SweepReport Report, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Kerfs)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options, bool again = false)
     {
-        var swept = global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options);
+        // All of it at once, asked again where Kerf says it folds; a stretch of it only as it is, as many are tried.
+        var swept = again ? NearSweep.Through(sections, route.Path, options)
+            : global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options);
+        // <not-exported>
+        Values.Explain.IsSweeps(swept.Diagnostics);
+        // </not-exported>
         if (!swept.TryGetValue(out var made))
         {
             return swept.Diagnostics.Any(d => d.Code.Value == "kerf.engine-fault") ? throw new KerfRefused(swept.Diagnostics) : null;

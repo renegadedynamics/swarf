@@ -33,6 +33,8 @@ For a lid put on a box the answer is "1 pair touches; nothing overlaps": the lid
 
 - **Overlap:** the volume the two share, and the box it lies in. As separate parts they can't both be where they are.
   One wholly inside another is said so.
+  The least that counts is a millionth of a cubic millimetre
+  ([more on that](/swarf/how-to/put-parts-together/#parts-that-overlap)).
 - **Touching:** they meet with nothing shared, face to face (with the area in contact) or along an edge or at a point.
   Printed together, touching parts fuse there. That is right for a lid sitting on a box you will print apart, and wrong
   for two parts you mean to print side by side.
@@ -49,6 +51,8 @@ For a lid put on a box the answer is "1 pair touches; nothing overlaps": the lid
 The least gap you want between parts printed together is a preference of your own, kept on this machine beside your
 printer's figures: 0.2 mm to start. Change it in the panel (**Least gap between parts**), and the check runs again with
 it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
+
+The panel also has **How sure?**, which says [how sure Kerf is](/swarf/start/the-window/#how-sure-is-a-figure) of the solids it measured.
 
 ## From the command line and an assistant
 
@@ -67,9 +71,12 @@ it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
   bolt and the hole are on one axis and the bolt hasn't been moved along it by other than whole pitches.
 - **"… weren't checked: the check stops after 100 exact intersections …":** a large model has more pairs that meet
   than the check will measure in one go. Pick faces on the parts that matter and check again.
-- **An imported mesh (STL, 3MF or glTF)** is checked on its triangles, and said so: an overlap with a mesh has no volume,
-  as a mesh is no solid. **Mesh to solid** makes it one, for exact figures. A mesh with holes in it has no inside, so
-  whether another part lies within it is said as not checked. A mesh in a List beside solids isn't checked yet (nor shown
+- **An imported mesh (STL, 3MF or glTF)** is checked on its triangles, and said so. A solid's curved faces are only
+  followed to 0.01 mm there, or less closely for a few that are harder to follow, which the message says; so a volume shared with one is "about" so much, and one that comes nearer to the mesh than that is said as
+  not checked. **Mesh to solid** makes the mesh a solid, for exact figures. A mesh with holes in it has no inside, so
+  whether another part lies within it is said as not checked too. A mesh in a List beside solids isn't checked yet (nor shown
   among them), and that is said: check the mesh's own node, or make it a solid in the List.
 
-Check fit never runs on its own, and an export never waits on it.
+Check fit never runs on its own, and an export never waits on it. An
+[Assembly](/swarf/how-to/put-parts-together/#parts-that-overlap) does check its own parts as you work, for overlaps alone, and
+gives the same answer. Check fit lists a pair that is **Meant to overlap** as well: it says what is there.
