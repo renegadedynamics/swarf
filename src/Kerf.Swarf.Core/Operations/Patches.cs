@@ -327,22 +327,29 @@ public static class Patches
         static bool Missed(global::Kerf.Result<Patch> made) => made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" or "modeling.patch-not-curvature-continuous" };
         check();
         var made = Made(Bends, tolerance);
-        if (Missed(made))
+        if (!Missed(made))
         {
-            check();
-            made = Made(0.05, tolerance) is var looser && !Missed(looser) ? looser : made;
+            return made;
+        }
+
+        check();
+        var looser = Made(0.05, tolerance);
+        if (!Missed(looser))
+        {
+            return looser;
         }
 
         // How far off its loop it may be is the maker's to say, where they have.
-        if (tolerance is null && Missed(made))
+        if (tolerance is not null)
         {
-            check();
-            var ends = loop.SelectMany(e => new[] { e.PositionAt(0), e.PositionAt(0.25), e.PositionAt(0.5), e.PositionAt(0.75) }).ToList();
-            var size = new Vector3D(ends.Max(p => p.X) - ends.Min(p => p.X), ends.Max(p => p.Y) - ends.Min(p => p.Y), ends.Max(p => p.Z) - ends.Min(p => p.Z)).Magnitude;
-            made = Made(0.05, 1e-4 * size) is var last && !Missed(last) ? last : made;
+            return made;
         }
 
-        return made;
+        check();
+        var ends = loop.SelectMany(e => new[] { e.PositionAt(0), e.PositionAt(0.25), e.PositionAt(0.5), e.PositionAt(0.75) }).ToList();
+        var size = new Vector3D(ends.Max(p => p.X) - ends.Min(p => p.X), ends.Max(p => p.Y) - ends.Min(p => p.Y), ends.Max(p => p.Z) - ends.Min(p => p.Z)).Magnitude;
+        var last = Made(0.05, 1e-4 * size);
+        return Missed(last) ? made : last;
     }
 
     private static bool Up(Vector3D n) => System.Math.Abs(n.Z) > 1e-6 ? n.Z > 0 : System.Math.Abs(n.X) > 1e-6 ? n.X > 0 : n.Y >= 0;

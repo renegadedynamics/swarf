@@ -329,7 +329,7 @@ public static class FaceCurves
         var whole = Whole(curve, took is null ? null : (kind, places, chosen, others, course, _) => start = new Start(kind, places, chosen, others, course));
         global::Kerf.Result<ProjectedCurve> Lay(Point3D? at, double? within) => ProjectedCurve.Make(whole, onto, new ProjectionOptions { Direction = along, Near = at, Tolerance = within });
         var (one, all, taken) = Several(Lay, "The curve falls on the faces in", near, null, whole);
-        var laid = Run(one, within => Lay(near is { } n ? Point(n) : null, within),
+        var laid = Run(one, Lay, near,
             c => (c.Report.Deviation.Value, c.Report.AppliedTolerance.Value, c.Report.Branches));
         var report = laid.Made.Report;
         var said = new System.Collections.Generic.List<(string, string, string)>();
@@ -360,7 +360,7 @@ public static class FaceCurves
         var (a, b) = (Only(one, "First face"), Only(other, "Second face"));
         global::Kerf.Result<SectionCurve> Trace(Point3D? at, double? within) => SectionCurve.Make(a, b, new SectionCurveOptions { Near = at, Tolerance = within });
         var (first, all, taken) = Several(Trace, "The faces meet in", near, null);
-        var laid = Run(first, within => Trace(near is { } n ? Point(n) : null, within),
+        var laid = Run(first, Trace, near,
             c => (c.Report.Deviation.Value, c.Report.AppliedTolerance.Value, c.Report.Branches));
         var report = laid.Made.Report;
         var said = new System.Collections.Generic.List<(string, string, string)>();
@@ -408,7 +408,7 @@ public static class FaceCurves
         var swap = TurnsBack(SpaceCurves.CourseOf(second), across) && !TurnsBack(SpaceCurves.CourseOf(first), across);
         const string swapped = "The second view turns back on itself, and the first doesn't: swap them, with the direction each is seen along, and the curve follows the one that turns back all the way.";
         var (one, all, taken) = Several(Trace, "The views agree in", near, swap ? swapped : null, plan, side);
-        var laid = Run(one, within => Trace(near is { } n ? Point(n) : null, within),
+        var laid = Run(one, Trace, near,
             c => (c.Report.Deviation.Value, c.Report.AppliedTolerance.Value, c.Report.Branches));
         var report = laid.Made.Report;
         var said = new System.Collections.Generic.List<(string, string, string)>();
@@ -708,14 +708,20 @@ public static class FaceCurves
 
     // Kerf's curve as Smooth gives it. Where Kerf left a turn in it, it is asked once more to keep ten times closer, which makes the turn a tenth as
     // large or less: so the curve that is given is no further off than the one Kerf made at first.
-    private static Laid<T> Run<T>(T made, System.Func<double, global::Kerf.Result<T>> again, System.Func<T, (double Off, double Applied, int Branches)> report) where T : Curve
+    private static Laid<T> Run<T>(T made, System.Func<Point3D?, double?, global::Kerf.Result<T>> make, Vector3D? near, System.Func<T, (double Off, double Applied, int Branches)> report) where T : Curve
     {
         var (off, applied, branches) = report(made);
         var (edges, moved, kinked) = Smooth(made, applied - off);
-        if (kinked && again(applied / 10) is { IsSuccess: true, Value: var closer } && report(closer) is var (nearer, _, there) && there == branches)
+        if (kinked)
         {
-            (made, off) = (closer, nearer);
-            (edges, moved, _) = Smooth(closer, applied - nearer);
+            var again = make(near is { } n ? Point(n) : null, applied / 10);
+            if (again.TryGetValue(out var closer) && report(closer) is var (nearer, _, there) && there == branches)
+            {
+                // What Kerf warns of the one that is given, but what was said of the first already; and not that it is a fit, as how far off it is is said.
+                Warned.KeepOnce(again.Diagnostics.Where(d => d.Code.Value is not "modeling.curve-approximate"));
+                (made, off) = (closer, nearer);
+                (edges, moved, _) = Smooth(closer, applied - nearer);
+            }
         }
 
         return new Laid<T>(made, edges, off + moved);
