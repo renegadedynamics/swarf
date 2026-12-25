@@ -35,7 +35,7 @@ public sealed class KerfOffline8WordsTests
         Assert.NotNull(said.Try);
     }
 
-    // As NearSweep marks what Kerf said of the sweep itself.
+    // As the node marks what Kerf said of the sweep itself.
     private static Diagnostic OfTheSweep(Diagnostic warning)
     {
         Explain.IsSweeps([warning]);

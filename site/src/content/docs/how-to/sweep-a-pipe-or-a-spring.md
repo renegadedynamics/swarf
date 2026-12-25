@@ -136,11 +136,8 @@ over itself beside how far the profile reaches towards its inside (with several 
   **At the start** for a sketch drawn on XY.
 - **"This sweep is likely wrong":** Kerf couldn't keep to the path, which mostly happens on a large loop through many points. What you see may
   look right, but don't print it or measure it. Make the path in two or more curves, with a Sweep along each, and join them.
-- **A spring of a square wire has an edge across its sides at each turn:** Kerf wouldn't make it whole, so Swarf swept it a turn at a time. It is one solid,
-  and its sides are where they should be.
-- **"Kerf refused this sweep as one that folds back through itself, and it doesn't":** a fault in Kerf that Swarf found no way round.
-  For a spring, give the Helix half the height, **Move** a copy of the Sweep up by that height, and **Join** the two. Or choose *Not given*
-  for **Keep facing**, if the wire needn't stay flat to the axis.
+- **"The sweep folds back through itself", of a long spring that plainly doesn't:** Kerf can't show some of more than about 13 turns to be clear of
+  themselves, and refuses them. Give the Helix half the height, **Move** a copy of the Sweep up by that height, and **Join** the two.
 
 The [Sweep](/swarf/reference/operations/features/op-sweep/) and [Helix](/swarf/reference/operations/curves/curve-helix/)
 reference pages list every parameter.
