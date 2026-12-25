@@ -17,6 +17,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// a function's body) or at the end of the graph, it leaves the graph's result, its STL and the built C# what they were.
 /// The ordinary run takes the top-level files and every eighth of the rest; <c>SWARF_EXPORT_ALL=1</c> takes them all.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(168, "One case puts a picture last in every block of every kept file: 168 s for the longest, the three slowest classes run together (25 December 2026).")]
 public sealed class PictureHandsNothingOnTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

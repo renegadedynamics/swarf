@@ -229,6 +229,13 @@ public sealed class FromTests
         foreach (var operation in Registry.Default.All)
         {
             var from = operation.Parameter(Flow.From);
+            // A Bridge runs from one curve to another: an ordinary input of that name, which stops an error as any does.
+            if (operation.Id == "curve.bridge")
+            {
+                Assert.True(from is { AcceptsErrors: false, Kind: not ValueKind.Any }, operation.Id);
+                continue;
+            }
+
             Assert.Equal(Flow.TakesFrom(operation.Id), from is not null);
             if (from is not null)
             {

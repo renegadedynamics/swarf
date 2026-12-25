@@ -32,7 +32,7 @@ public static partial class BuiltIn
     {
         Id = OpeningId, DisplayName = "Opening in faces", Category = CurvesCategory, Icon = "circle-dot", NameStem = "opening",
         Documentation = "The edge round a hole left between faces that join, as one closed curve that follows them: ready for a Patch to fill, or to sweep a bead round. " +
-                        "Where there are several openings the node lists them until you choose which. The outer edge of a sheet is an opening too. Faces that close all " +
+                        "Where there are several openings the node lists them until you choose which. The outer edge of a surface is an opening too. Faces that close all " +
                         "round have none, and neither has a solid.",
         Parameters =
         [

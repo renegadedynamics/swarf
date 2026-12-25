@@ -329,6 +329,7 @@ public sealed partial class ModelView
         {
             _pointerSaid = words;
             PointerSaid?.Invoke(words);
+            ShowStatus(); // from one of the toolbar's buttons to the next nothing of the model changes, so nothing else would redraw it
         }
     }
 

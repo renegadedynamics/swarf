@@ -243,6 +243,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   before it in error, say), it asks you to check it. An axis taken from a hole or an edge says when its part was turned over under it, so
   that it now runs the other way along the part.
 - **A half turn or a mirror that puts an outline back exactly** says nothing of a curve given no start, as the curve is where it was.
+- **The status line names the button under the keyboard pointer.** Moved from one button beside the picks to the next, it went on naming the
+  first. What a screen reader says was right.
 
 ### Kerf 0.13
 

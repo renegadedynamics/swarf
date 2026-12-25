@@ -21,6 +21,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// every tenth string beyond; <c>SWARF_EXPORT_ALL=1</c> takes every one. (The third review: one in ten alone had no
 /// particular chance of reaching the two places the second review found.)
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(176, "One case tries a hostile tail on every string of every kept file: 176 s for the longest, the three slowest classes run together (25 December 2026).")]
 public sealed class ExportTextSweepTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

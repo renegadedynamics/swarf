@@ -15,6 +15,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// the table in C9); or it is a known fault (<see cref="KnownFaults"/>), listed with its date, on which this test fails
 /// once it is mended, so that list can only shrink.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(164, "Each case goes through every kept file, its exported program built: 164 s for the longest, the three slowest classes run together (25 December 2026).")]
 public sealed class ExportSweepTests(ITestOutputHelper output)
 {
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
