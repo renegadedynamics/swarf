@@ -11001,6 +11001,17 @@ the inside, and three more places along each edge, is measured to the solid's fa
 under 99.9%, warns (`swarf.shell-corner-unsure`). On some 200 random solids that Kerf shelled, less notches, holes and what lies outside a cylinder or a cone, no right one was
 refused or warned of. It tells a wall too thin, and nothing else that could be wrong.
 
+*Proposed* (25 December 2026; a check for Kerf #215, to go once that is mended, C37): **an inside shell that holds more than its walls could is refused** (`Shells.Overfull`, C9;
+`swarf.shell-too-full`). A round bar cut by slanted planes, shelled inside with one face open, can come out with up to twice what it should hold, valid and with nothing said. The most a shell can
+hold is worked out for a solid of flat, round, conical, ball and ring faces, and one over it by more than a thousandth is refused, by the node and the exported C# alike:
+  - **Any such solid:** no more than the solid itself.
+  - **One that bulges everywhere, its openings flat:** no more than the wall by the area of the faces left shut, a round one's less as its layers shrink inwards. To that is added what can lie under
+    an opening beside a face that leans in towards it: no more than the wall by the opening's own area, and less where those faces say so.
+  - **It refuses only what is surely wrong.** The bar the fault was found on is refused at each of four walls from 0.5 to 2 mm. Among 1,200 random solids (blocks, bars and balls cut by planes) the 557 right shells
+    held at most 99.98% of their limit, and 381 everyday ones (boxes, rounded, chamfered and drafted blocks, cylinders, cones, tubes) no more than it, and none was refused (an open cylinder holds just what the limit says). Kerf made 29 wrong: the one that held
+    too much was refused, and the other 28 hold too little (mostly balls cut by planes with rounded corners, 0.2 to 3% short, and one by nearly three quarters), which this doesn't see: a fault of its own, still to be filed. Solids with lofted, turned or
+    other free-curved faces aren't looked at.
+
 *Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 23): **a Chamfer By a ball's radius**, a fourth Kind. The flat is cut where
 a ball of the **Ball radius** rolled along the edge touches both faces, so it reaches as far as a Fillet of that radius would, whatever the angle: r ÷ tan(half the
 angle between the faces) along each. Where they meet square it is Equal lengths of the same figure. Its one input is its own, hidden for the other kinds, and Length is hidden

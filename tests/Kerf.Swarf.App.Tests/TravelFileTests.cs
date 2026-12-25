@@ -110,11 +110,13 @@ public sealed class TravelFileTests
     // The enclosure's corners are rounded, so nothing of it is measured. Text only.
     // The five with selectors moved on 25 December 2026: Expectation, written with them, also holds which of several curves a node took (Among), which
     // none of these has. Text only.
+    // The enclosure's moved again that day: Shells also refuses a shell that holds more than its walls could (Kerf #215). Its own doesn't, and what it
+    // builds is as it was. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
         ["bracket"] = ("B7506A0D170BB86F", "0A2A7EA0C114032E"),
         ["constrained-link"] = ("349CDE5F37A861C8", "AC16148C53AEB587"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "576853DDE7735777"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "14AA1A26D5CF64F1"),
         ["flange, the bolt holes suppressed"] = ("", "3D28CF9D22ACAFD9"),
         ["hole-plate"] = ("928EB280015DE444", "DD305904207FA90B"),
         ["sketched-link"] = ("FEAC927F2285AFC1", "8D5F1D1060EBC117"),

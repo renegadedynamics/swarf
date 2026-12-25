@@ -12,11 +12,12 @@ namespace Kerf.Swarf.Core.Operations;
 /// Whether a shell's walls really reach its openings. Where a side leans and the wall is thick, Kerf may stop the new wall
 /// short of the opening's plane and close the gap by calling its edges the same to within that gap: a solid it calls valid,
 /// a few parts in a hundred short of its volume, with only a warning (offset.tolerance-grown). That warning alone doesn't
-/// say so, as it comes with right shells too, so the wall itself is looked at. And where the edges round the opening were rounded first, Kerf
-/// (0.12.1 and 0.13.0) doesn't open it at all, with no warning: its face stays, whole, with a face of the inside lying on it, and the volume comes out right.
+/// say so, as it comes with right shells too, so the wall itself is looked at (Kerf #156). And where the edges round the opening were rounded first, Kerf
+/// (0.12.1 and 0.13.0) doesn't open it at all, with no warning (Kerf #179): its face stays, whole, with a face of the inside lying on it, and the volume comes out right.
 /// Nor does it say when sharp corners inside a solid come out wrong (Kerf #180): a wall that should be cut off by two beside it, close to a corner of the
 /// solid, runs on past them, and leaves less wall there than asked. So a solid whose edges all stand out is shelled the other way, which gives the same solid
-/// there, and the inside of any other is measured.
+/// there, and the inside of any other is measured. And a round bar cut by slanted planes comes out with up to twice what it should hold (Kerf #215), so a shell is
+/// held to the most its walls could. Each of these covers for a fault of Kerf's, and goes when it is mended: KerfStillTests says when (C37).
 /// </summary>
 public static class Shells
 {
@@ -25,6 +26,9 @@ public static class Shells
 
     /// <summary>A shell refused because its walls are thinner than asked at an inside corner.</summary>
     public const string Thin = "swarf.shell-too-thin";
+
+    /// <summary>A shell refused because it holds more than walls so thick could.</summary>
+    public const string Full = "swarf.shell-too-full";
 
     /// <summary>The warning of a shell whose walls may be thinner than asked at an inside corner.</summary>
     public const string MaybeThin = "swarf.shell-corner-unsure";
@@ -43,6 +47,10 @@ public static class Shells
     // How much thinner than asked a wall may measure at a corner before it is refused, and before it is said, as shares of the wall. Right corners
     // measure the wall to within a hundred-thousandth, on curved faces, which Kerf's offset meets by approximation; wrong ones, most of it short.
     private const double MayThin = 0.01, MayWander = 1e-3;
+
+    // How much more than its walls could a shell must hold before it is refused, as a share: far more than Kerf's measure of either is out by, and
+    // far less than the wrong ones it is for are over by.
+    private const double MayHold = 1e-3;
 
     /// <summary>A solid shelled, the options' openings left open, its warnings kept: refused where a wall stops short of an opening, or is too thin.</summary>
     public static Part Hollowed(Part solid, double thickness, ModelOffsetOptions options)
@@ -98,11 +106,17 @@ public static class Shells
             return (refused, null);
         }
 
+        if (thickness < 0 && Overfull(made, solid, open, -thickness) is { } full)
+        {
+            return (full, null);
+        }
+
         if (thickness > 0 || join != JoinKind.Intersection)
         {
             return (null, null);
         }
 
+        // For Kerf #180, as Made is.
         var (wall, thinner) = (-thickness, "Use thinner walls, or choose Rounded for the Corners.");
         var (found, least) = Thinnest(made, solid, open, wall);
         return found < (1 - MayThin) * wall
@@ -113,6 +127,155 @@ public static class Shells
                     ? (null, ("swarf.shell-corner-unsure", "The shell is built, but whether its walls are as thick as asked at the inside corners couldn't be measured: sharp ones can come out thin.",
                         "Look the corners over in the view, with a section through them. " + thinner))
                     : (null, null);
+    }
+
+    /// <summary>The refusal of an inward shell that holds more than its walls could: a cylinder cut by slanted planes comes out so (Kerf #215), up to twice
+    /// what it should hold, valid and with nothing said. Null where it doesn't, or where no such limit is sure.</summary>
+    public static Refused? Overfull(Part made, Part solid, System.Collections.Generic.IReadOnlyList<Face> openings, double wall)
+    {
+        if (AtMost(solid, openings, wall) is not { } most || Holds(made) is not { } holds || holds <= most * (1 + MayHold))
+        {
+            return null;
+        }
+
+        return new Refused("swarf.shell-too-full", $"The shell came out wrong: it holds {V(holds)} mm³, and walls {F(wall)} mm thick can hold no more than {V(most)} mm³ there.",
+            "Shell the solid before the cuts that slant across its round side, not after them. Or make it as one solid less another: Cut a smaller copy from it, running past the opening.");
+    }
+
+    /// <summary>
+    /// The most the walls of an inward shell can hold, whatever the corners, or null where no limit is sure. Never more than the solid does. In one that bulges
+    /// everywhere, each place in a wall is less than the wall's thickness straight in from the shut face nearest it, and the layers of a face that
+    /// is flat or bulges only shrink on the way in, so the walls hold no more than the thickness times the area of the faces shut; but for what
+    /// lies under an opening, straight in from where a face would have carried on past it (as where a side leans in towards it). Every way in to that
+    /// goes through the opening, so it is no more than the thickness times the opening's own area, nor than what the faces beside it can reach there.
+    /// </summary>
+    public static double? AtMost(Part solid, System.Collections.Generic.IReadOnlyList<Face> openings, double wall)
+    {
+        var faces = System.Linq.Enumerable.ToList(solid.Faces());
+        // Of any other kind the volume alone can take seconds, and which way it bulges isn't known without searching it.
+        if (System.Linq.Enumerable.Any(faces, f => f.GeometryKind is not (GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone or GeometryKind.Sphere or GeometryKind.Torus)) ||
+            Holds(solid) is not { } whole)
+        {
+            return null;
+        }
+
+        if (!System.Linq.Enumerable.All(faces, Bulges) || System.Linq.Enumerable.Any(solid.Edges(), e => solid.ConvexityOf(e) is not (Convexity.Convex or Convexity.Smooth)) ||
+            System.Linq.Enumerable.Any(openings, o => o.GeometryKind != GeometryKind.Plane))
+        {
+            return whole;
+        }
+
+        var shut = faces.FindAll(f => !System.Linq.Enumerable.Any(openings, o => ((Shape)o).IsSame((Shape)f)))
+            .ConvertAll(f => (Face: f, Corners: System.Linq.Enumerable.ToList(f.Vertices())));
+        var most = System.Linq.Enumerable.Sum(shut, f => Layer(f.Face, wall));
+        foreach (var opening in openings)
+        {
+            var under = 0.0;
+            var across = Boxes.Loose((Shape)opening) is { IsKnown: true } box ? box.Holding.Diagonal : double.PositiveInfinity;
+            foreach (var (face, corners) in shut)
+            {
+                if (System.Linq.Enumerable.Any(opening.Vertices(), v => System.Linq.Enumerable.Any(corners, c => ((Shape)c).IsSame((Shape)v))))
+                {
+                    under += Beyond(face, opening, wall, across);
+                }
+            }
+
+            most += System.Math.Min(wall * opening.Area, under);
+        }
+
+        return System.Math.Min(whole, most);
+    }
+
+    // A solid's volume, or null where Kerf doesn't measure it, or has any doubt of the figure: nothing is refused by one that may be out. What Kerf says of it
+    // isn't said again here, as it is of this check and not of the shell.
+    private static double? Holds(Part part) => Warned.Trying(() =>
+    {
+        var measured = global::Kerf.Measurement.MeasureOperations.IntegrateVolume(part.Shape, new global::Kerf.Measurement.MassOptions { Tolerance = 1e-6 });
+        return measured.TryGetValue(out var holds) && System.Linq.Enumerable.All(measured.Diagnostics, d => d.Severity != global::Kerf.Severity.Warning) ? holds : (double?)null;
+    });
+
+    // What lies within the wall of a face, straight in from it, were nothing else in the way: a round one's layers shrink towards its axis or its middle.
+    private static double Layer(Face face, double wall)
+    {
+        if (face.Radius is not { } round || face.GeometryKind is not (GeometryKind.Cylinder or GeometryKind.Sphere))
+        {
+            return wall * face.Area;
+        }
+
+        var deep = System.Math.Min(wall, round);
+        return face.Area * (face.GeometryKind == GeometryKind.Cylinder ? deep - (deep * deep / (2 * round)) : deep - (deep * deep / round) + (deep * deep * deep / (3 * round * round)));
+    }
+
+    // The most that can lie under an opening, so far across, within the wall of the face beside it, were that carried on past the opening; without limit where
+    // that isn't known.
+    private static double Beyond(Face face, Face opening, double wall, double across)
+    {
+        var (way, on, out_) = (opening.NormalAt(), opening.Center(), face.NormalAt());
+        // A wedge, as deep as the wall and as wide as the face runs on past the opening before it is that far from it, for each millimetre along the opening.
+        double Wedge(double lean, double along) => lean <= 1e-9 ? 0 : lean >= 1 ? double.PositiveInfinity : 0.5 * wall * wall * lean / System.Math.Sqrt(System.Math.Max(0, 1 - (lean * lean))) * along;
+        if (face.GeometryKind == GeometryKind.Plane)
+        {
+            return Wedge(out_.Dot(way), across);
+        }
+
+        if (face.GeometryKind == GeometryKind.Sphere && face.Radius is { } ball)
+        {
+            // Opened at its middle or below it, nothing faces the opening's way.
+            var middle = face.PositionAt(0.5, 0.5) - (face.NormalAt(0.5, 0.5) * ball);
+            return (on - middle).Dot(way) <= 1e-6 ? 0 : double.PositiveInfinity;
+        }
+
+        if (face.AxisOfRotation is not { } axis)
+        {
+            return double.PositiveInfinity;
+        }
+
+        var along = System.Math.Abs(new Vector3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z).Dot(way));
+        return face.GeometryKind switch
+        {
+            // Wedges all round, wide on the side that leans towards the opening and none on the other.
+            GeometryKind.Cylinder when along > 1e-6 && face.Radius is { } round => wall * wall * round * System.Math.Sqrt(System.Math.Max(0, 1 - (along * along))) / along,
+            GeometryKind.Cylinder => (on - axis.Origin).Dot(way) <= 1e-6 ? 0 : double.PositiveInfinity,
+            GeometryKind.Cone when along > 1 - 1e-9 => Wedge(out_.Dot(way), System.Math.PI * across),
+            _ => double.PositiveInfinity,
+        };
+    }
+
+    // Whether a face is flat, or bulges out of the solid whichever way it is followed.
+    private static bool Bulges(Face face)
+    {
+        if (face.GeometryKind == GeometryKind.Plane)
+        {
+            return true;
+        }
+
+        if (face.GeometryKind == GeometryKind.Sphere)
+        {
+            // Two places on it, and the ways it faces there: apart the same way, or it is a hollow.
+            var (a, b) = (face.PositionAt(0.25, 0.4), face.PositionAt(0.75, 0.6));
+            return (b - a).Dot(face.NormalAt(0.75, 0.6) - face.NormalAt(0.25, 0.4)) > 0;
+        }
+
+        if (face.AxisOfRotation is not { } axis)
+        {
+            return false;
+        }
+
+        // Round an axis, it bulges where it faces away from it: all over, as a ring's outer half does and its inner doesn't.
+        var way = new Vector3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
+        for (var u = 0; u <= 4; u++)
+        {
+            for (var v = 0; v <= 4; v++)
+            {
+                var from = face.PositionAt(u / 4.0, v / 4.0) - axis.Origin;
+                if ((from - (way * from.Dot(way))).Dot(face.NormalAt(u / 4.0, v / 4.0)) < -1e-9)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     // The least from the inside of a shell, at its corners and along its edges, to the faces of the solid kept shut: as measured, and as little as it may
@@ -201,7 +364,7 @@ public static class Shells
         return System.Math.Sqrt((x * x) + (y * y) + (z * z));
     }
 
-    /// <summary>The refusal of a shell whose wall stops short of an opening; null where every wall reaches, or it wasn't made.</summary>
+    /// <summary>The refusal of a shell whose wall stops short of an opening (Kerf #156), or that is left closed (Kerf #179); null where every wall reaches, or it wasn't made.</summary>
     public static Refused? StopsShort(global::Kerf.Result<Part> shelled, Part solid, System.Collections.Generic.IEnumerable<Face> openings, double thickness)
     {
         if (!shelled.TryGetValue(out var made))
@@ -287,5 +450,8 @@ public static class Shells
 
     // A figure as a maker reads it: three places are plenty for a wall and a gap of a hundredth of one or more.
     private static string F(double x) => /*<*/Values.InWords.Figure(x, /*>*/x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
+
+    // A volume as a maker reads it.
+    private static string V(double x) => /*<*/Values.InWords.Figure(x, /*>*/x.ToString(x < 100 ? "0.##" : "0", System.Globalization.CultureInfo.InvariantCulture)/*<*/, x < 100 ? 2 : 0)/*>*/;
     // </exported>
 }
