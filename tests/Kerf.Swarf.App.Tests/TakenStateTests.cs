@@ -116,6 +116,43 @@ public sealed class TakenStateTests
         Assert.NotEqual(was, Remembers(store, point));
     }
 
+    // Four walls made taller: the mouth the point is nearest is the other one, which is said until it is accepted, or the point is put on the one meant.
+    [Fact]
+    public async Task Another_opening_taken_is_said_until_it_is_remembered_or_the_point_is_moved()
+    {
+        static Argument At(double z) => Literals.Vector(10, 0, z);
+        var box = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(20))).WithName("box");
+        var mouth = N("curve.opening", ("faces", Selectors.Make(Selects.Faces, SelectorSteps.Parse(".GroupBy(Axis.Z)[1]"), Ref(box))), ("which", new Literal(new ChoiceValue("near"))), ("near", At(20))).WithName("mouth");
+        var filled = N("op.patch", ("edges", Ref(mouth))).WithName("filled");
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(box, mouth, filled), "taken.swarf"));
+        await store.Settle();
+        string? Said(Node of) => store.State.ResultOf(of.Id)!.Warnings.SingleOrDefault(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.MadeFromChangedSelection)?.Message;
+        var was = Remembers(store, mouth)!;
+        Assert.Equal("number " + (was.AmongChosen + 1) + " of 2, about (0, 0, 20) mm", Selectors.Took(was, NumberUnit.Millimetre));
+        Assert.Null(Said(mouth));
+
+        store.Dispatch(s => Commands.SetArgument(s, box.Id, "height", Mm(45), Registry));
+        await store.Settle();
+        Assert.StartsWith("Another one is taken than when this was made", Said(mouth), StringComparison.Ordinal);
+        Assert.NotNull(Said(filled));
+        Assert.Equal(was, Remembers(store, mouth));
+
+        store.Dispatch(s => Commands.Remember(s, mouth.Id, SelectorPlace.Taken));
+        await store.Settle();
+        Assert.Null(Said(mouth));
+        Assert.Null(Said(filled));
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+        Assert.NotNull(Said(mouth));
+
+        store.Dispatch(s => Commands.SetArgument(s, mouth.Id, "near", At(45), Registry));
+        await store.Settle();
+        Assert.Null(Said(mouth));
+        Assert.Empty(store.State.ResultOf(mouth.Id)!.Warnings);
+        Assert.Equal([0, 0, 45], Remembers(store, mouth)!.Among![Remembers(store, mouth)!.AmongChosen][..3].Zip([10, 10, 0], (a, b) => a + b));
+    }
+
     [Fact]
     public async Task Another_curve_chosen_out_of_a_group_is_remembered_afresh_and_a_rename_is_not()
     {
