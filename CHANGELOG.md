@@ -21,7 +21,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
 - **Move faces.** Pick faces of a solid and move them out or in: a block made taller, a hole wider, a pocket deeper. It is for a part with no step to go back
   to, such as an imported STEP. The faces beside them follow, a round keeps its radius, and a handle in the view drags the distance. A move that goes too far, or that
-  runs into another face or takes in another body, is an error that says which. Bodies that already stand against each other don't stop it.
+  runs into another face or takes in another body, is an error that says which, and how far there is room for where that is known. Bodies that already stand against each
+  other don't stop it. Where two holes cut partly into each other, moving anything else is an error, as Kerf would get their crossing wrong; and a ball-shaped dish beside a moved face
+  warns that it is carried on straight.
 - **The whole smooth run.** Pick one edge and press **T**, or **Smooth run**, to take every edge that carries on smoothly from it: a slot's rim, a rounded outline.
   The rule follows the run after each edit. It says where the run stops at a fork, or at a corner too slight to notice.
 - **Chamfer by a ball's radius**, a new Kind: the bevel is cut where a ball of that radius touches both faces, so it reaches as far as a fillet would at any angle.
@@ -159,10 +161,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   where one face passes through another. **Curve from two views** makes one curve in space from a plan and an elevation. Each says how
   near it lies to where it should, and stops at its **Try for**. A smooth closed one closes smoothly, so a Sweep follows it all
   the way round, and every corner of a path is kept.
-- **A sweep along a curve through many points is right.** Kerf 0.13.0 by itself makes one that is a little out, whose mesh and cuts are far out;
-  Swarf now asks for what measured best. Where Kerf still can't keep to the path, as on a very large one, the Sweep warns that it is likely wrong.
-- **Springs of a square wire that keep facing their axis are made.** Kerf 0.13.0 refuses some of many turns as folding, though they don't. Swarf asks
-  again, and then sweeps them a turn at a time, which leaves an edge across each side at each turn.
+- **A Sweep along a curve through many points is right,** in itself, its mesh and what is cut from it, up to a very large one. Where Kerf can't keep to the path, the Sweep warns that it is likely
+  wrong.
+- **Springs of a square wire that keep facing their axis are made.** A few of many turns are refused, as Kerf can't show them to be clear of themselves; the message says to
+  make a shorter one and join copies.
 - **A Patch that is refused can be given a Tolerance,** under More options: how far off its edges it may be. The message says when it would help,
   and what to give. Left out, it is as near as it always was.
 - **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
@@ -250,7 +252,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Kerf 0.13
 
-Swarf is built on Kerf 0.13.0. What that changes in a model:
+Swarf is built on Kerf 0.13.1. What that changes in a model:
 
 - **A loft to a point follows a rail from anywhere on the shape,** where it was refused unless the rail started at a corner.
 - **A curve through points that starts or ends along a direction may change shape,** usually by a percent or two of its length and
@@ -262,7 +264,7 @@ Swarf is built on Kerf 0.13.0. What that changes in a model:
 - **A pin or a boss lost to a round is said.** A Fillet or Chamfer that takes away faces its edges don't touch warns, and marks
   where they were. So does an Offset that shrinks a sketch until a hole closes round part of it, as the mouth of a C does, and that part is lost.
 - **More shells build outside a turned free-form shape:** a bowl leaning out took walls up to about 5 mm, and takes them up to about 30. Past that
-  its wall can stop short of the rim, and the shell now says it is likely the wrong shape.
+  its wall can't reach the rim, and the shell is an error.
 - **An outside shell of a turned spline no longer warns of its rim.** Kerf 0.13 makes the rim exactly. Over a lofted side it is still a little
   out of round, and still said.
 - **More tapered letters are checked.** Kerf can now offset letters such as A, so a taper of them no longer says it couldn't be checked.

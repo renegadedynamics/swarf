@@ -701,6 +701,13 @@ doesn't see it), and the mesh of a solid with a very narrow step is left open an
 post lofted from two circles once a branch or a bore meets it, which 0.12.1 did #226; joining two round bars sunk a little into each other #228; blends that run into each other #230. Slow: the
 gap between a pin and a bore that a small hole crosses #229.
 
+**Mended in Kerf 0.13.1** (25 December 2026), and seen to be before what Swarf did about each went: #148, #150, #155, #158, #181, #183, #189, #191, #192, #199, #208, #215, #218 and #222. Of #179, the inside
+walls: Kerf refuses such a shell now. **Left of it, wrong and silent:** an outside wall with rounded corners, thin beside the one rounded edge of its opening, runs on over the opening (`Shells.Covered` refuses it).
+#156 is mended for an opening that is flat, and stands for a dished one (`Shells.Amiss`).
+
+Found while taking 0.13.1, wrong and silent, to be raised: `OffsetFaces` of any face of a solid in which two bores cut partly across each other loses the edge where they meet, and counts the room they share twice
+(Swarf refuses it, `FaceMoves.Judged`).
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
