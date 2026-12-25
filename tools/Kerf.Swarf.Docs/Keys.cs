@@ -149,6 +149,7 @@ public static class Keys
                 P("Show the pass before", "Inside a loop, or on it: show the loop's pass before the one shown, with its results, selections and warnings."),
                 P("Show the pass after", "Inside a loop, or on it: show the loop's next pass, as if it were the last."),
                 P("Focus on the selected shape", "Focus on the shape under the pointer (or the selected one) among several; again to show them all."),
+                P("The whole smooth run", "Take the picked edges on to every edge that carries on smoothly from them, as round a slot's rim, up to a corner or a fork."),
                 P("List everything under the cursor", "List everything under the pointer, to pick one that's hidden; the wheel with Alt steps through it."),
                 P("Pin the measurement", "Pin what the picks measure, or with nothing picked the shape's size, so it stays while you pick other things (up to five). It was **M**, which now adds a Move."),
                 P("Clear the pinned measurements", "Unpin every measurement."),
