@@ -79,7 +79,7 @@ public sealed record BodyMesh(string? Name, float[] Positions, int[] Triangles, 
 /// millimetres, the most a facet may stand off the true surface anywhere on the model, whatever the model's size, and the
 /// angle the most two facets may turn from one to the next along a curve, which keeps a small hole round where the
 /// tolerance alone would let it be a few flats. Each body is meshed by Kerf (<see cref="SolidMesh"/>), as drawn and placed
-/// last, its faces sharing their edges' points, and checked here; Kerf's writers then write the meshes as they are
+/// last, its faces sharing their edges' points, and checked here, as Kerf may leave a face out (Kerf #150) or stand off one (Kerf #149, #178); Kerf's writers then write the meshes as they are
 /// (<see cref="ShapeExport"/>), so what is checked is what is written. The 0.001 mm floor, the triangle bound and the
 /// checks' words are Swarf's.
 /// </summary>

@@ -6,7 +6,7 @@ namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
 /// Whether a surface passes through itself: proved either way from its control points, never looked for with a grid, between whose places a
-/// narrow crossing falls unseen (the second review of Patch, 23 December 2026). One piece of code, which the node runs and the C# export
+/// narrow crossing falls unseen (the second review of Patch, 23 December 2026), as Kerf calls one that does valid (Kerf #135). One piece of code, which the node runs and the C# export
 /// writes into the class it exports (C9). Between the markers only Kerf, System and LINQ are used, and every type is written as the exported
 /// file's usings find it.
 /// <para>

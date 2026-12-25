@@ -19,6 +19,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// sketch's solve was worked out again at every run, and so was everything after it). Counted, never timed. And the
 /// reverse, for safety: every edit gives exactly what an evaluator with an empty cache gives.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(48, "Every kept file with a sketch, worked out again after each edit: up to 48 s a file, 2 min 6 s in all on a loaded machine (25 December 2026).")]
 public sealed class CacheReuseTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

@@ -20,6 +20,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// from the solid's own edges, never from Kerf's report; a name lost on the way refused in a maker's words; and the exported
 /// C# compiled and compared.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(11, "Many lofts, each built in the graph and in compiled C#: up to 11 s a case, 94 s in all on a loaded machine (25 December 2026).")]
 public sealed class LoftJoinTests
 {
     private static async Task<(Graph Graph, IReadOnlyDictionary<NodeId, Value> Results)> Run(params Node[] nodes)

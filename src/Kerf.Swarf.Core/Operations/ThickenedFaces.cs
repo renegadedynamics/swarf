@@ -12,7 +12,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// <summary>
 /// What Thicken's faces make where they meet at a corner. Kerf thickens each face square to itself and joins them, so on the
 /// outside of a corner the thicknesses part and leave a gap, and on the inside of one sharper than a right angle each runs on
-/// past the other face. Kerf calls either valid, and from 0.13.0 warns that the corner isn't joined; Swarf says which it is, where, and
+/// past the other face. Kerf calls either valid, and from 0.13.0 warns that the corner isn't joined (Kerf #113); Swarf says which it is, where, and
 /// what is left there once it is joined to a target or cut from one, and its words stand for Kerf's (Warned.Instead). The faces' normals say only where to look:
 /// whether to warn is judged by the solid that was built, so faces a hair off tangent are caught and exact ones are not.
 /// </summary>
@@ -24,7 +24,7 @@ public static class ThickenedFaces
     /// <summary>The warning of a thickness whose end comes out through the face beside it, at a sharp corner.</summary>
     public const string CornerPast = "swarf.thicken-corner-past";
 
-    /// <summary>The warning of a surface thickened so far that two of its walls run into each other.</summary>
+    /// <summary>The warning of a surface thickened so far that two of its walls run into each other, which Kerf calls valid (Kerf #130).</summary>
     public const string WallsMeet = "swarf.thicken-walls-meet";
 
     // <exported>

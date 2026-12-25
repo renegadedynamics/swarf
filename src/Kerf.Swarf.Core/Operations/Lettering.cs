@@ -45,7 +45,7 @@ public static class Lettering
     /// <summary>A font whose letters are single lines, not shapes.</summary>
     public const string Strokes = "swarf.font-strokes";
 
-    /// <summary>Text of a script read from right to left, which Kerf sets from left to right.</summary>
+    /// <summary>Text of a script read from right to left, which Kerf sets from left to right (Kerf #124).</summary>
     public const string RightToLeft = "swarf.text-right-to-left";
 
     /// <summary>What <see cref="RightToLeft"/> says, and what to try.</summary>

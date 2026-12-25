@@ -16,6 +16,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// turns, both ways round, a joint walked from either end, shapes turned and mirrored as they are drawn, several fixed parts, two assemblies of
 /// the same shapes, the nodes in any order, and joints, frames and parts suppressed. A tree that can't be placed must be refused, and nothing else may be.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(54, "Random trees of joints, each placed again by the test's own sums, and as compiled C#: 54 s a case, 2 min 9 s in all on a loaded machine (25 December 2026).")]
 public sealed class JointSweepTests(ITestOutputHelper output)
 {
     // A shape and where each of its picks is, worked out by hand: a block off its own middle, so nothing about it is where another of its places is.

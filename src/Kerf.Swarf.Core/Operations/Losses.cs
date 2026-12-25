@@ -8,7 +8,7 @@ namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
 /// What an operation of Kerf's took away that wasn't asked for, and that it says nothing of (its known faults, 0.13.0): a small boss
-/// in the way of a round, and the piece of a sketch a hole closes round as it grows. Each is told from Kerf's own record of what it
+/// in the way of a round (Kerf #219), and the piece of a sketch a hole closes round as it grows (Kerf #119). Each is told from Kerf's own record of what it
 /// did, never by measuring the shapes, so it costs next to nothing and never doubts a right one.
 /// </summary>
 public static class Losses

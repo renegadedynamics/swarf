@@ -694,7 +694,7 @@ public static class Covering
         return new Sketch(faces);
     }
 
-    // A face with holes that touch its outline or one another at a point, which Kerf won't make of their wires, but makes, sound, by
+    // A face with holes that touch its outline or one another at a point, which Kerf won't make of their wires (Kerf #124), but makes, sound, by
     // cutting the holes out of the whole; none, where it has any doubt of that.
     private static System.Collections.Generic.IReadOnlyList<Face> CutOut(Wire outline, System.Collections.Generic.IReadOnlyList<Wire> holes)
     {

@@ -18,11 +18,11 @@ public static class NearSweep
     /// How near Kerf is asked to keep a sweep, in millimetres. Kerf 0.13.0's own is a share of the profile's size, finer than 0.12.1's
     /// 0.0001, and a profile it then follows along a curve through many points comes out wrong: a disc 2.4 mm across round one through 48
     /// points, its side a fiftieth of its radius out, its mesh 7% short, and a cut from it half of what it should be. This is a little looser
-    /// than 0.12.1's: measured, it is right at two and three times that size too, where 0.0001 isn't, and looser still changes nothing.
+    /// than 0.12.1's (Kerf #181): measured, it is right at two and three times that size too, where 0.0001 isn't, and looser still changes nothing.
     /// </summary>
     public const double Nearness = 3e-4;
 
-    // What is asked for where Kerf says at that one that the sweep folds: 0.13.0 says so of square springs that don't, and which it says it of
+    // What is asked for where Kerf says at that one that the sweep folds: 0.13.0 says so of square springs that don't (Kerf #158), and which it says it of
     // changes with the tolerance. None between the two was the only one to make a spring, and none looser made any.
     private const double Finer = 1e-6;
 

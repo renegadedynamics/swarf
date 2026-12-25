@@ -13,7 +13,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// Faces of a solid moved square to themselves, the faces beside them carried on to meet them (Move faces; Kerf's OffsetFaces, step 22 of
 /// docs/kerf-features.md), and whether what came of it is sound. Kerf checks that each face went as far as it was asked and that the volume
 /// fits, and refuses most moves that run into something; but a face can go right through another it doesn't touch (a pocket's floor out through
-/// the bottom of the block), or a body can take in another whole, and Kerf calls either a valid solid. So each result is looked at here for faces
+/// the bottom of the block), or a body can take in another whole, and Kerf calls either a valid solid (Kerf #192). So each result is looked at here for faces
 /// that cross and bodies that share room, against how the solid was before.
 /// </summary>
 public static class FaceMoves
@@ -76,7 +76,7 @@ public static class FaceMoves
     }
 
     /// <summary>Kerf's refusal of a move in a maker's words, with Kerf's own under it; null where it was made, or failed by a fault rather than a
-    /// refusal. A solid with a hollow closed inside it Kerf never moves a face of. One with free-curved faces it moves some of, and refuses others by
+    /// refusal. A solid with a hollow closed inside it Kerf never moves a face of (Kerf #194). One with free-curved faces (Kerf #193) it moves some of, and refuses others by
     /// whatever its own sums come to, a fault among them; on a thread each try takes it a minute or more, so it is asked once. Otherwise a hundredth
     /// of the way tells a face moved too far from one that can't be moved at all, for what is beside it.</summary>
     public static Refused? Couldnt(global::Kerf.Result<Part> made, Part solid, System.Collections.Generic.IReadOnlyList<Face> faces, double distance)

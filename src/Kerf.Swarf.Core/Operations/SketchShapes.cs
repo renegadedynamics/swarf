@@ -70,7 +70,7 @@ public static class SketchShapes
 
     /// <summary>
     /// A sketch with every corner rounded. Kerf (0.13.0) refuses the corner of an outline that is one curve, as a drop drawn as one
-    /// closed spline, where that curve meets itself: so it is asked again with such an outline in two halves of the same curve.
+    /// closed spline, where that curve meets itself (Kerf #157): so it is asked again with such an outline in two halves of the same curve.
     /// </summary>
     public static global::Kerf.Result<Sketch> Rounded(Sketch sketch, double radius)
     {

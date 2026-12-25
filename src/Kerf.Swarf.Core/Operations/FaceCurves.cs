@@ -625,7 +625,7 @@ public static class FaceCurves
     /// <remarks>
     /// Kerf fits each edge of what it lays with a curve of its own, that knows nothing of the next: where two run on smoothly, and where a closed one comes
     /// back to its start, they meet at a turn of some hundredths of a degree, which a sweep refuses as a corner (Kerf #216: "ProjectedCurve
-    /// leaves a kink where a smooth closed curve closes"; FaceCurveTests has the test that fails once it is mended, and this can go then). The poles either side
+    /// leaves a kink where a smooth closed curve closes"; KerfStillTests has the test that fails once it is mended, and this can go then). The poles either side
     /// are put on one line through the joint. No place of a spline moves further than the pole that moved most, so how far that is is a sure bound: it is done
     /// only where it keeps the curve within <paramref name="room"/>, and is told, to be added to how far off the curve is said to be.
     /// </remarks>

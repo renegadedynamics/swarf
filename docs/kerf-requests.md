@@ -247,7 +247,8 @@ Swarf:*
 - *Request 60 (a) is answered: Kerf's usual volume of a solid with faces offset from a turned spline is right to its
   tolerance (the leaning bowl shelled outside 0.5 mm, 7126.212768 against 7126.212692 to 1e-10, where it read 7115.37).
   Swarf still measures such a volume to 1e-10 itself (`Volumes`), which could now go; left to a lane of its own. (b), the
-  outward wall's rim, is untested here and still warned (`swarf.shell-rim-approximate`).*
+  outward wall's rim, is untested here and still warned (`swarf.shell-rim-approximate`). On Kerf 0.13.0 (25 December 2026) (a) is right to 1.3e-7 on over 30 shapes, and (b) is
+  answered for a turned spline, whose rim is exact, and no longer warned; over a lofted side it is still 0.0006 mm out of round (Kerf #162).*
 - *Kerf's new refusals are said in Swarf's words (`Explain`): an edge a fillet or chamfer would leave as it is
   (`fillet.not-rounded`), a shell whose walls leave a gap (`offset.shell-open`), a thickening whose sharp corner can't be
   carried on straight exactly (`offset.mitre-not-straight`: Kerf.Modeling thickens with mitred corners, so Kerf's remedy,
@@ -686,9 +687,14 @@ From the fifth (a desk fan, a bottle and its mould, a sheet-metal lantern). Sile
 other parts hold them together), and a mirrored sketch's `Center()` is the origin #208 (Swarf asks for none). A closed spline bends unevenly by where it begins #209; a fillet refused "on 0 of 1 edges" #210;
 the foot of a square boss can't be rounded #211; `BendPosition` is public and unused #212. Asked for: reading DXF #213.
 
-Found while mending Shell: a cylinder cut by four slanted planes, shelled with sharp corners and one face open, holds up to twice what it should, valid and with nothing said #215. Swarf doesn't see it yet.
+Found while mending Shell: a cylinder cut by four slanted planes, shelled with sharp corners and one face open, holds up to twice what it should, valid and with nothing said #215 (Swarf refuses one
+that holds more than its walls could, `Shells.Overfull`).
 
 Found while mending curves on faces (25 December 2026): a smooth closed curve laid on faces, or made from two views, closes with a turn of 0.04 to 0.22 degrees, so a sweep refuses it #216 (`FaceCurves.Smooth` mends the turn, for as long as it lasts); and a line whose middle falls on an edge of a face is refused as inexact #217 (Swarf's message says how to go round it).
+
+Found while sorting Swarf's checks (25 December 2026): a fillet or a chamfer takes a pin beside it away and says nothing #219; a sweep through sections along a trimmed line begins where the whole line did, and fails #220;
+`ProjectLines` of faces one by one fails where their lines lie on each other #221; `Offset` inside a ball cut by planes, with its default round corners, leaves walls far too thin and says nothing #218 (Swarf doesn't see it); and `Offset`
+of some solids cut by many planes throws where it should refuse #222.
 
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).

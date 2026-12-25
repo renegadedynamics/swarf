@@ -438,7 +438,7 @@ public static class Explain
         new(["curve.where-faces-meet"], ["modeling.intersection-tangent"], _ =>
             ("The faces only touch, or lie on each other, so there is no one curve where they meet.", "Move one so that it passes through the other.")),
         // Kerf loses a curve whose middle falls just on an edge of one of the faces (Kerf #217: "ProjectedCurve is inexact where a line's middle falls on
-        // an edge of a face"; FaceCurveTests has the test that fails once it is mended, and these words of the middle can go then).
+        // an edge of a face"; KerfStillTests has the test that fails once it is mended, and these words of the middle can go then).
         new(["curve.on-faces"], ["modeling.curve-inexact"], _ =>
             ("Kerf couldn't trace the curve on the faces closely enough, so it was refused rather than shown as right. That can be only because the curve's middle falls just on the edge of one of the faces.",
              "Make the curve a little longer or shorter at one end, so that its middle is off the edge. If that doesn't help, use fewer faces, or a shorter curve.")),

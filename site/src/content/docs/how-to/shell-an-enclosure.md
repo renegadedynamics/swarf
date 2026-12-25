@@ -49,6 +49,8 @@ inside corners follow.
   open instead, or cut a smaller copy of the shape from a larger one.
 - **"The shell came out wrong: its walls … are only … at an inside corner":** with Corners set to Sharp, Kerf can leave a wall too thin where several slanted faces meet. Use thinner
   walls, or set Corners to **Rounded**. Where Swarf can't measure the corners it says so in a warning: look them over with a section.
+- **"The shell came out wrong: it holds … mm³, and walls … mm thick can hold no more than … mm³ there":** Kerf can fill in too much of a round bar cut by slanted faces. Shell the
+  solid before those cuts. Or cut a smaller copy from it, running past the opening.
 - **Nodes below say "Not run"** when the Shell node fails. Fix the Shell node and they work again.
 - **A selector warning** ("picked by number") means no selector picks exactly those faces, so the faces are stored by
   number. After a change above, the numbers can mean other faces; check the openings after changing the box.

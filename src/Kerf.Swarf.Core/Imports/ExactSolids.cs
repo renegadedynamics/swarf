@@ -55,7 +55,7 @@ public static class ExactSolids
         var mirrored = Mirrored(solid) == true;
         if (mirrored)
         {
-            // Kerf makes a mirror part of a shape's geometry as it moves it, from 0.13.0, but only the shape's own, not its shells': so
+            // Kerf makes a mirror part of a shape's geometry as it moves it, from 0.13.0, but only the shape's own, not its shells' (Kerf #155): so
             // each shell is moved by a mirror and back, and the solid made of them again.
             var mirror = global::Kerf.Topology.Placement.FromTransform(global::Kerf.Geometry.Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
             taken = global::Kerf.Topology.Solid.Create(solid.Shells().Select(shell => (Shell)((global::Kerf.Topology.Shape)shell).Moved(mirror).Moved(mirror)));

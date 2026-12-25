@@ -11,9 +11,9 @@ namespace Kerf.Swarf.Core.Operations;
 /// is written as the exported file's usings find it. A sweep of one profile with no rail needs none of this: it is Kerf's alone.
 /// <para>
 /// The sweep is Kerf's. What is Swarf's is what a maker didn't ask for: Kerf puts sections in order itself, runs on past the first
-/// and the last of them to the path's ends, swells or pinches between them, and leans the profile off the path where the rail isn't
-/// beside it. Each is made right here, or refused, or said. Kerf 0.13.0 warns of most of it; Swarf refuses the first two, and makes a
-/// sweep that strays again a stretch at a time. Holes are swept by themselves and cut out: Kerf 0.13.0 carries them too, but along an
+/// and the last of them to the path's ends (Kerf #116), swells or pinches between them (Kerf #115), leans the profile off the path where
+/// the rail isn't beside it (Kerf #117), and leaves a crease where a loop closes (Kerf #121). Each is made right here, or refused, or said. Kerf 0.13.0 warns of most of it; Swarf refuses the first two, and makes a
+/// sweep that strays again a stretch at a time. Holes are swept by themselves and cut out: Kerf 0.13.0 carries them too (Kerf #114), but along an
 /// uneven path takes minutes over it or refuses.
 /// </para>
 /// </summary>
@@ -1925,7 +1925,7 @@ public static class Sweeping
                     var whole = a < Join && b > edge.Length - Join;
                     (a, b) = whole ? (0, edge.Length) : (a, b);
                     // A straight one is drawn afresh: Kerf 0.13.0, as 0.12.1, runs a cone between two circles back to where a trimmed line's own line
-                    // starts, and fails where it would have come to a point before that. (A solid's edge is such a line, whole or not.)
+                    // starts, and fails where it would have come to a point before that (Kerf #220). (A solid's edge is such a line, whole or not.)
                     run.Add(edge.GeometryKind == GeometryKind.Line ? new Line(edge.PositionAt(a / edge.Length), edge.PositionAt(b / edge.Length)).Edges()[0]
                         : whole ? edge : new SpaceCurves.Stretch(edge, false).Piece(a, b));
                 }

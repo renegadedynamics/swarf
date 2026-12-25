@@ -199,6 +199,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **A shell that doesn't really close is an error.** A wall too thick for the curve of a bowl or a vase stopped short of the opening,
   and the solid was made with only a warning. Swarf now measures whether the wall reaches each open face and refuses if it doesn't, with how far short it
   stops. A shell that closes to within its tolerance still builds.
+- **A shell that holds more than its walls could is an error.** Kerf can shell a round bar cut by slanted planes with up to twice the
+  material it should have, and say nothing. Swarf works out the most walls that thick can hold, and refuses a shell over it. A solid
+  with lofted or other free-curved faces isn't looked at.
 - **A Sweep with a Rail, or through several sections, is held to the path as a plain one is.** A profile left where it is but
   off the path is an error, and one leaning more than 10° from square is warned of.
 - **An edit elsewhere no longer starts a slow step again.** A long loft or Boolean the edit doesn't touch carries on, where
@@ -256,6 +259,8 @@ Swarf is built on Kerf 0.13.0. What that changes in a model:
   where they were. So does an Offset that shrinks a sketch until a hole closes round part of it, as the mouth of a C does, and that part is lost.
 - **More shells build outside a turned free-form shape:** a bowl leaning out took walls up to about 5 mm, and takes them up to about 30. Past that
   its wall can stop short of the rim, and the shell now says it is likely the wrong shape.
+- **An outside shell of a turned spline no longer warns of its rim.** Kerf 0.13 makes the rim exactly. Over a lofted side it is still a little
+  out of round, and still said.
 - **More tapered letters are checked.** Kerf can now offset letters such as A, so a taper of them no longer says it couldn't be checked.
 - **A STEP file says where it is less exact than it claims:** edges further from their faces than it states, and a solid that isn't closed.
 - **A figure says how it is known.** How far a patch is off its edges, or a loft off its rails, says "as measured" where Kerf
