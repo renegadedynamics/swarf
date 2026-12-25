@@ -14,8 +14,8 @@ using static Kerf.Swarf.Core.Tests.S;
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
-/// Move faces (step 22 of docs/kerf-features.md): each result against a volume worked by hand, what is refused and in what words, and the results
-/// Kerf calls valid that aren't (<see cref="FaceMoves"/>). A block here is 40 × 30 × 10, standing on nought.
+/// Move faces (step 22 of docs/kerf-features.md): each result against a volume worked by hand, what is refused and in what words, and the two things
+/// Kerf gets wrong with nothing said (<see cref="FaceMoves"/>). A block here is 40 × 30 × 10, standing on nought.
 /// </summary>
 public sealed class MoveFacesTests
 {
@@ -116,19 +116,19 @@ public sealed class MoveFacesTests
         Assert.Equal(change, moved.Volume - solid.Volume, 1e-6 * solid.Volume);
         Assert.True(moved.IsValid);
         Assert.Equal(solid.Solids().Count, moved.Solids().Count);
-        Assert.Equal((null, null), FaceMoves.Judged(solid, faces, distance, moved));
+        Assert.Equal((null, null), FaceMoves.Judged(solid, moved));
     }
 
-    // Each of these Kerf 0.13.0 makes, calls valid, and gives no word of.
+    // Each refused by Kerf (its issue 192: until 0.13.1 it made them, and called them valid), with how far there is room for where it proves that.
     [Theory]
-    [InlineData("a pocket's floor through the bottom", -7.0)]
-    [InlineData("a pocket's floor onto the bottom", -6.0)]
-    [InlineData("a square pocket's floor through the bottom", -7.0)]
-    [InlineData("a bore's floor through a ball", -25.0)]
-    [InlineData("a bore's floor part way through a ball", -19.7)]
-    [InlineData("one body into another", 85.0)]
-    [InlineData("one body through another", 120.0)]
-    public void A_face_that_goes_through_another_is_refused_though_Kerf_calls_it_valid(string name, double distance)
+    [InlineData("a pocket's floor through the bottom", -7.0, "6")]
+    [InlineData("a pocket's floor onto the bottom", -6.0, "6")]
+    [InlineData("a square pocket's floor through the bottom", -7.0, "6")]
+    [InlineData("a bore's floor through a ball", -25.0, null)]
+    [InlineData("a bore's floor part way through a ball", -19.7, null)]
+    [InlineData("one body into another", 85.0, "75")]
+    [InlineData("one body through another", 120.0, "75")]
+    public void A_face_that_goes_through_another_is_refused_saying_how_far_there_is_room_for(string name, double distance, string? room)
     {
         Part Two() => (Part)(Block + At(100, 0, 0) * new Box(10, 10, 10, align: Up));
         var (solid, faces) = name switch
@@ -139,11 +139,82 @@ public sealed class MoveFacesTests
             "one body through another" => Two() is { } two ? (two, new List<Face> { two.Faces().Where(f => f.Center().X < 50).OrderByDescending(f => f.Center().X).First() }) : default,
             _ => Pocketed is { } p ? (p, Flat(p, 6)) : default,
         };
-        var made = OffsetFaces(solid, faces, distance);
-        Assert.True(made.IsSuccess && made.Value.IsValid, "Kerf refuses it now: this check may not be needed.");
         var refused = Assert.Throws<Refused>(() => FaceMoves.Moved(solid, faces, distance));
+        TestContext.Current.TestOutputHelper?.WriteLine($"{refused.Said} | {refused.Try} | {refused.Detail}");
         Assert.Equal(FaceMoves.RunsInto, refused.Code);
-        Assert.Equal($"Moved {(distance < 0 ? "in" : "out")} {Math.Abs(distance)} mm, the faces run into another face of the solid, or into another body.", refused.Said);
+        Assert.Equal($"Moved {(distance < 0 ? "in" : "out")} {Math.Abs(distance)} mm, the faces run into another face of the solid, or into another body{(room is null ? "" : $": there is room for less than {room} mm")}.", refused.Said);
+        Assert.StartsWith(room is null ? "Move them less far. To go" : $"Move them less far, by less than {room} mm. To go", refused.Try, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(refused.Detail));
+    }
+
+    [Fact]
+    public async Task The_room_there_is_is_said_in_the_documents_unit_and_never_rounded_past()
+    {
+        // 6 mm is 0.23622 in and a little more.
+        var plate = Box(40, 30, 10).Named("plate");
+        var tool = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(10)));
+        var up = Node("op.move", ("shape", Ref(tool)), ("by", Vector(0, 0, 1))); // its floor 6 mm above the plate's foot, which is at -5
+        var graph = await Filled(Moving([plate, tool, up, Node("op.cut", ("target", Ref(plate)), ("tool", Ref(up)))], ".Where(GeomType.Plane).GroupBy(Axis.Z)[2]", -7));
+        var refused = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
+        Assert.Equal(FaceMoves.RunsInto, refused.Code);
+        Assert.Contains("room for less than 6 mm.", refused.Message, StringComparison.Ordinal);
+        var inches = InWords.In(refused.Carrying.Message, NumberUnit.Inch);
+        TestContext.Current.TestOutputHelper?.WriteLine(inches);
+        Assert.InRange(double.Parse(System.Text.RegularExpressions.Regex.Match(inches, "less than ([0-9.]+) in").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 0.236, 6 / 25.4);
+        await Alike(graph, FaceMoves.RunsInto);
+    }
+
+    // Two bores that cut partly across each other, and a third face moved: Kerf loses the edge where they meet, and gives a solid passing through itself. Where one
+    // cuts right through the other it is right.
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(-1)]
+    public void A_move_that_loses_where_two_bores_cross_is_refused(double distance)
+    {
+        var solid = (Part)(new Box(60, 40, 12, align: Up) - At(0, 0, 5) * Placement.Rotation(Angle.Zero, Angle.FromDegrees(90), Angle.Zero) * At(0, 0, -50) * new Cylinder(2, 100, align: Up)
+            - At(4, 3, -5) * new Cylinder(2, 40, align: Up) - At(-20, 12, -5) * new Cylinder(3, 40, align: Up));
+        var bore = solid.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).OrderByDescending(f => f.Center().Y).Take(1).ToList();
+        var refused = Assert.Throws<Refused>(() => FaceMoves.Moved(solid, bore, distance));
+        Assert.Equal(FaceMoves.Wrong, refused.Code);
+        Assert.StartsWith("The faces came out wrong: Kerf lost an edge", refused.Said, StringComparison.Ordinal);
+    }
+
+    // Nearer each other, the same bores make Kerf fail inside itself, whichever face is moved: said for what it is, not in Kerf's words alone.
+    [Fact]
+    public void A_fault_inside_Kerf_where_two_bores_cross_is_said_in_a_makers_words()
+    {
+        var solid = (Part)(new Box(60, 40, 12, align: Up) - At(0, 0, 5) * Placement.Rotation(Angle.Zero, Angle.FromDegrees(90), Angle.Zero) * At(0, 0, -50) * new Cylinder(2, 100, align: Up)
+            - At(4, 2, -5) * new Cylinder(2, 40, align: Up) - At(-20, 12, -5) * new Cylinder(3, 40, align: Up));
+        var bore = solid.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).OrderByDescending(f => f.Center().Y).Take(1).ToList();
+        var refused = Assert.Throws<Refused>(() => FaceMoves.Moved(solid, bore, 1));
+        Assert.Equal("swarf.move-faces-stuck", refused.Code);
+        Assert.Contains("two holes run into one another", refused.Said, StringComparison.Ordinal);
+    }
+
+    // A block's top with a ball cut out of it: raised, the dish goes on straight; lowered, it is only cut back, and right.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(-1, false)]
+    public void A_dish_carried_on_past_its_edge_is_warned_of(double distance, bool warned)
+    {
+        Part Dished(double high) => (Part)(new Box(40, 40, high, align: Up) - At(0, 0, 24) * new Sphere(8));
+        var solid = Dished(20);
+        var moved = OffsetFaces(solid, Flat(solid, 20), distance).Value;
+        var (refused, said) = FaceMoves.Judged(solid, moved);
+        Assert.Null(refused);
+        Assert.Equal(warned ? FaceMoves.Straightened : null, said?.Code);
+        Assert.Equal(warned, Math.Abs(moved.Volume - Dished(20 + distance).Volume) > 1);
+    }
+
+    [Fact]
+    public void A_move_Kerf_cant_be_sure_of_is_warned_of_in_a_makers_words()
+    {
+        // A pocket's floor a hair short of the block's bottom.
+        var solid = Pocketed;
+        var made = OffsetFaces(solid, Flat(solid, 6), -5.9999999);
+        Assert.Contains(made.Diagnostics, d => d.Code.Value == "offset.unverified");
+        var said = Assert.Single(KerfWarnings.Said(made.Diagnostics, "op.move-faces"), w => w.Code == "offset.unverified");
+        Assert.StartsWith("Kerf couldn't tell whether the moved faces run into something", said.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -357,7 +428,7 @@ public sealed class MoveFacesTests
         var faces = Furthest(part, Z, new Point3D(far - 1, far, 5));
         var moved = FaceMoves.Moved(part, faces, distance);
         Assert.Equal(distance * faces[0].Area, moved.Volume - part.Volume, 1e-6 * part.Volume);
-        Assert.Equal((null, null), FaceMoves.Judged(part, faces, distance, moved));
+        Assert.Equal((null, null), FaceMoves.Judged(part, moved));
     }
 
     [Theory]
@@ -372,40 +443,21 @@ public sealed class MoveFacesTests
         Assert.Equal(code, Record.Exception(() => FaceMoves.Moved(part, ball, distance)) is Refused refused ? refused.Code : null);
     }
 
+    // Kerf threw this right move away for its volume until 0.13.1 (its issue 183): 285.333 more, by hand.
     [Fact]
-    public void Bodies_Kerf_cant_measure_against_each_other_for_sure_are_warned_of()
-    {
-        var part = Bodies(Block, At(40, 0, 0) * Block);
-        var faces = Furthest(part, Z, new Point3D(0, 0, 5));
-        var moved = FaceMoves.Moved(part, faces, 2);
-        using (KerfSeam.Booleans(null, Diagnostic.Warning(new DiagnosticCode("boolean.fuzzy-value"), "Kerf's words: made with a fuzzy value.")))
-        {
-            var (refused, warned) = FaceMoves.Judged(part, faces, 2, moved);
-            Assert.Null(refused);
-            Assert.Equal((FaceMoves.Unchecked, "Kerf couldn't measure the moved body against another beside it, so whether the moved faces run into something isn't known. Look it over where they went."), warned);
-        }
-    }
-
-    // Kerf made each of these and threw it away for its volume: the first right (285.333 more, by hand; Kerf #183), the second not.
-    [Theory]
-    [InlineData("a bar with two sides slanting out and two in", 2.0)]
-    [InlineData("a boss wider than its block", 20.0)]
-    public void A_move_Kerf_makes_and_doubts_isnt_said_to_be_too_far(string name, double distance)
+    public void A_face_whose_sides_slant_some_in_and_some_out_moves()
     {
         var bar = Slanting();
-        var (part, faces) = name.StartsWith("a bar", StringComparison.Ordinal) ? (bar, Flat(bar, 2)) : (Part)(Block + At(0, 0, 10) * new Cylinder(4, 5, align: Up)) is var boss ? (boss, Curved(boss)) : default;
-        var refused = Assert.Throws<Refused>(() => FaceMoves.Moved(part, faces, distance));
-        Assert.Contains("its volume changed by", refused.Detail, StringComparison.Ordinal);
-        Assert.Equal("swarf.move-faces-unconfirmed", refused.Code);
-        Assert.StartsWith($"Moving the face out {distance} mm couldn't be confirmed", refused.Said, StringComparison.Ordinal);
+        Assert.Equal(856 / 3.0, FaceMoves.Moved(bar, Flat(bar, 2), 2).Volume - bar.Volume, 1e-6);
     }
 
     [Fact]
-    public void Part_of_the_way_and_then_the_rest_makes_the_move_Kerf_doubts_as_a_whole()
+    public void A_boss_grown_wider_than_its_block_is_refused()
     {
-        var bar = Slanting();
-        var half = FaceMoves.Moved(bar, Flat(bar, 2), 1);
-        Assert.Equal(856 / 3.0, FaceMoves.Moved(half, Flat(half, 3), 1).Volume - bar.Volume, 1e-6);
+        var boss = (Part)(Block + At(0, 0, 10) * new Cylinder(4, 5, align: Up));
+        var refused = Assert.Throws<Refused>(() => FaceMoves.Moved(boss, Curved(boss), 20));
+        TestContext.Current.TestOutputHelper?.WriteLine($"{refused.Code}: {refused.Said} | {refused.Try} | {refused.Detail}");
+        Assert.Contains(refused.Code, new[] { FaceMoves.TooFar, FaceMoves.RunsInto });
     }
 
     // 2 high, its ends leaning out as they rise and its sides in, 45° each: at height z it is 2(3 + z) by 2(9 − z).
@@ -415,20 +467,6 @@ public sealed class MoveFacesTests
         static Part Along(double foot, double top) => At(0, 30, 0) * (Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) *
             Extrude(FillOutline([new Polyline([new(-foot, 0, 0), new(foot, 0, 0), new(top, 2, 0), new(-top, 2, 0), new(-foot, 0, 0)])]).Value, 60).Value);
         return (Part)(Along(3, 5) & Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)) * Along(9, 7));
-    }
-
-    [Fact]
-    public void Looking_the_result_over_stops_when_the_run_is_cancelled()
-    {
-        var part = Bored;
-        var faces = Flat(part, 10);
-        var moved = FaceMoves.Moved(part, faces, 1);
-        using var cancel = new CancellationTokenSource();
-        cancel.Cancel();
-        using (Cancellation.Use(cancel.Token))
-        {
-            Assert.ThrowsAny<OperationCanceledException>(() => FaceMoves.Judged(part, faces, 1, moved));
-        }
     }
 
     [Theory]

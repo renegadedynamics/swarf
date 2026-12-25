@@ -291,6 +291,22 @@ public sealed class MeshExportTests
                      Said(("largest", 0.0106101), ("measured", 0.0103699), ("tolerance", 0.01), ("proven", 1)));
     }
 
+    // A step narrower than its facets, which Kerf leaves open in its mesh and in the file it writes, saying nothing (Kerf #225).
+    [Theory]
+    [InlineData(ShapeFormat.Stl)]
+    [InlineData(ShapeFormat.ThreeMf)]
+    public void A_mesh_left_open_at_a_narrow_step_is_said(ShapeFormat format)
+    {
+        static Kerf.Topology.Placement At(double x, double y, double z) => Kerf.Topology.Placement.Translation(x, y, z);
+        static Sketch Ring(double r, double z) => At(0, 0, z) * new Ellipse(r, r);
+        var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
+        var post = (Part)(Kerf.Modeling.Operations.Loft([Ring(16.5, 38), Ring(15.5, 74)]).Value.Part + At(0, 0, 74) * new Cylinder(15.4919, 6, align: up) +
+            At(-4, 0, 60) * Kerf.Topology.Placement.Rotation(Kerf.Geometry.Angle.Zero, Kerf.Geometry.Angle.FromDegrees(-62), Kerf.Geometry.Angle.Zero) * new Cylinder(8, 25, align: up));
+        var written = ShapeExport.Write(post, new("n"), "The post", format, new ExportSettings(Mm(0.05), Deg(0.25 * 180 / Math.PI)), Token);
+        var said = Assert.Single(written.Warnings, w => w.Code == "swarf.mesh-open");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{said.Message} | {said.Try}");
+    }
+
     [Fact]
     public void A_mesh_Kerf_cant_confirm_within_its_tolerance_may_be_off_and_one_it_proves_past_is_off()
     {

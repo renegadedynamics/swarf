@@ -178,7 +178,8 @@ public sealed class BrepImportTests
     private static Shape Handed => Core.Operations.Booleans.Join(new Part(Box(30, 4, 4)), new Part(Box(4, 20, 9))).Shape;
 
     // A mirror anywhere in a solid's placements, in its shell's, or in both, where one undoes the other: read as the file means
-    // it, its volume and its mesh agreeing, and nothing said of a solid that was never inside out.
+    // it, its volume and its mesh agreeing, and nothing said of a solid that was never inside out. One reversed is told of where the mirror is over the whole solid; one with a mirror within
+    // Kerf 0.13.1 reads facing out, whether or not its writer had allowed for the mirror, and says nothing of it.
     [Theory]
     [InlineData(true, false, false)]
     [InlineData(false, true, false)]
@@ -196,7 +197,7 @@ public sealed class BrepImportTests
         var part = Assert.IsType<PartValue>(value).Part;
         Assert.Equal(Handed.Volume, part.Volume, 6);
         Assert.Equal(Handed.Volume, built!.Volume, 6);
-        Assert.Equal(reversed, value.Warnings.Any(w => w.Code == "swarf.import-brep-inside-out"));
+        Assert.Equal(reversed && !inner, value.Warnings.Any(w => w.Code == "swarf.import-brep-inside-out"));
         var mesh = SolidMesh.Of(part.Shape, new Kerf.Meshing.MeshOptions(), cancellationToken: Token).Result.Value;
         Assert.Equal(Handed.Volume, BodyMeshes.Volume(mesh.Positions, mesh.Triangles), 2);
         Assert.Equal(outer != inner ? (-30, 0) : (0, 30), (Math.Round(part.Bounds().Value.Minimum.X, 6), Math.Round(part.Bounds().Value.Maximum.X, 6)));

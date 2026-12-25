@@ -41,16 +41,13 @@ inside corners follow.
 ## If it goes wrong
 
 - **"The shell couldn't be made with walls 21 mm thick"** means the walls are too thick for the shape: in this 40 mm wide
-  box, walls over 20 mm leave no room for a cavity. Make the walls thinner.
-- **"The shell doesn't close: its wall stops … short of an open face"** can happen where a side leans out, or curves, up to the opening and the wall is thick. Make the wall
-  thinner; or cut a smaller copy of the shape from a larger one, both running past the opening.
-- **"The shell doesn't open: the solid curves smoothly into an open face":** the edges round the opening were rounded first. Shell the solid, then round its rim.
+  box, walls over 20 mm leave no room for a cavity. Make the walls thinner. A solid with slanted cuts across a round side can fail at any thickness: shell it before those cuts.
+- **"The solid curves smoothly into an open face"** or **"one of them runs on over an open face":** the edges round the opening were rounded first. Shell the solid, then round its
+  rim.
 - **"The shell doesn't close: Kerf couldn't bring its walls … and an open face together"** can happen where the open face is curved, such as a dish in a lid. Leave a flat face
   open instead, or cut a smaller copy of the shape from a larger one.
 - **"The shell came out wrong: its walls … are only … at an inside corner":** with Corners set to Sharp, Kerf can leave a wall too thin where several slanted faces meet. Use thinner
   walls, or set Corners to **Rounded**. Where Swarf can't measure the corners it says so in a warning: look them over with a section.
-- **"The shell came out wrong: it holds … mm³, and walls … mm thick can hold no more than … mm³ there":** Kerf can fill in too much of a round bar cut by slanted faces. Shell the
-  solid before those cuts. Or cut a smaller copy from it, running past the opening.
 - **Nodes below say "Not run"** when the Shell node fails. Fix the Shell node and they work again.
 - **A selector warning** ("picked by number") means no selector picks exactly those faces, so the faces are stored by
   number. After a change above, the numbers can mean other faces; check the openings after changing the box.

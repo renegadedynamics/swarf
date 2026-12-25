@@ -45,22 +45,23 @@ public class KerfStillTests
     // ----- Shells
 
     [Fact]
-    public void A_bowls_outside_wall_stops_short_of_its_opening()
+    public void A_shell_opened_through_a_dish_is_held_only_loosely_and_turned_out()
     {
-        var bowl = Turned(new Bezier(P(20, 0), P(35, 10), P(30, 40), P(40, 60)), new Polyline(P(40, 60), P(0, 60), P(0, 0), P(20, 0)));
-        var made = Offset(bowl, 40, new ModelOffsetOptions { Openings = [Facing(bowl, new(0, 1, 0))] });
+        var lid = (Part)(new Cylinder(20, 30, align: Up) - Placement.Translation(0, 0, 50) * new Sphere(25));
+        var made = Offset(lid, -2, new ModelOffsetOptions { Openings = [lid.Faces().Single(f => f.GeometryKind == GeometryKind.Sphere)] });
         var loosest = made.TryGetValue(out var shell) ? shell.Edges().Max(e => e.Tolerance) : 0;
-        Still(loosest > 10, $"Kerf #156: a wall 40 mm thick is held to {loosest:G3} mm, or refused: {made.Error}", "Take the gap out of Shells.StopsShort.");
+        Still(loosest > 2, $"Kerf #156: walls 2 mm thick are held to {loosest:G3} mm, or refused: {made.Error}", "Take the openings that aren't flat, with MayGrow, out of Shells.Amiss.");
     }
 
+    // What is left of #179 in 0.13.1: the inside walls it leaves shut are refused now, and an outside one, thin beside the round, still runs over.
     [Fact]
-    public void A_shell_opened_through_a_face_with_rounded_edges_is_left_closed()
+    public void An_outside_wall_runs_on_over_its_opening_from_a_rounded_edge()
     {
         Part box = new Box(40, 30, 20, align: Up);
-        var solid = Fillet(box, box.Edges(), 3).Value;
-        var made = Offset(solid, -2, new ModelOffsetOptions { Openings = [Facing(solid, new(0, 0, 1))] });
-        var across = made.TryGetValue(out var shell) ? shell.Faces().Count(f => ((Shape)f).DistanceTo(P(0, 0, 20)) < 1e-6) : 0;
-        Still(across > 0, $"Kerf #179: {across} faces across the opening, or refused: {made.Error}", "Take the shell that doesn't open out of Shells.StopsShort.");
+        var solid = Fillet(box, box.Edges().Where(e => e.Center().X > 19 && e.Center().Z > 19).ToList(), 5).Value;
+        var made = Offset(solid, 0.5, new ModelOffsetOptions { Openings = [Facing(solid, new(0, 0, 1))] });
+        var over = made.TryGetValue(out var shell) ? shell.Faces().Count(f => f.GeometryKind == GeometryKind.Plane && f.NormalAt().Z < -0.99 && Math.Abs(f.Center().Z - 20) < 1e-6) : 0;
+        Still(over > 0 && !Warns(made), $"Kerf #232: {over} faces over the opening, or refused: {made.Error}", "Take Shells.Covered out, and Shells.Amiss's refusal by it.");
     }
 
     [Fact]
@@ -70,15 +71,6 @@ public class KerfStillTests
         double By(JoinKind join) => Offset(solid, -2.6, new ModelOffsetOptions { Openings = [Facing(solid, new(0, -3, 1))], Join = join }).Value.Volume;
         var (sharp, right) = (By(JoinKind.Intersection), By(JoinKind.Arc));
         Still(right - sharp > 1, $"Kerf #180: {sharp} mm³ with sharp corners, {right} mm³ right", "Take out Shells.Made's shelling as rounded, and Shells.Thinnest with what Judged says of it.");
-    }
-
-    [Fact]
-    public void A_bar_cut_by_slanted_planes_shells_too_full()
-    {
-        var solid = (Part)(Within((new(2, 1, -3), 11.22810014347923), (new(-1, 2, 0), 13.142783324300677), (new(3, 0, 3), 13.795658670736318), (new(2, -2, 1), 14.484291479217024)) &
-            Towards(new(-1, -1, 1), 0) * new Cylinder(9.871780601270395, 300));
-        var made = Offset(solid, -1.2626536003605713, new ModelOffsetOptions { Openings = [Facing(solid, new(2, 1, -3))], Join = JoinKind.Intersection });
-        Still(made.TryGetValue(out var shell) && shell.Volume > 9000, $"Kerf #215: {shell?.Volume} mm³, where 7934 is right, or refused: {made.Error}", "Take out Shells.Overfull, AtMost, Holds, Layer, Beyond and Bulges.");
     }
 
     [Fact]
@@ -97,20 +89,25 @@ public class KerfStillTests
     private static bool Flat(Face f, double z) => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - z) < 1e-6;
 
     [Fact]
-    public void A_face_moves_out_through_another()
+    public void A_move_loses_the_edge_where_two_bores_cross()
     {
-        var pocketed = (Part)(new Box(40, 30, 10, align: Up) - Placement.Translation(0, 0, 6) * new Cylinder(5, 10, align: Up));
-        var made = OffsetFaces(pocketed, pocketed.Faces().Where(f => Flat(f, 6)).ToList(), -7);
-        Still(made.TryGetValue(out var moved) && moved.IsValid && !Warns(made), $"Kerf #192: {made.Error}", "Take FaceMoves.Judged and what it asks out, but for the words of a face moved too far.");
+        // A bore of 4 along X and one of 4 up through it, their axes 3 apart; then another bore, clear of both, made wider.
+        var solid = (Part)(new Box(60, 40, 12, align: Up) - Placement.Translation(0, 0, 5) * Placement.Rotation(Angle.Zero, Angle.FromDegrees(90), Angle.Zero) * Placement.Translation(0, 0, -50) * new Cylinder(2, 100, align: Up)
+            - Placement.Translation(4, 3, -5) * new Cylinder(2, 40, align: Up) - Placement.Translation(-20, 12, -5) * new Cylinder(3, 40, align: Up));
+        var made = OffsetFaces(solid, [solid.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).MaxBy(f => f.Center().Y)!], -1);
+        var off = made.TryGetValue(out var moved) ? moved.Volume - (solid.Volume - (Math.PI * 7 * 12)) : 0;
+        Still(Math.Abs(off) > 1 && !Warns(made), $"Kerf #231: {off} mm³ off, or refused: {made.Error}", "Take the edge lost, swarf.move-faces-wrong, out of FaceMoves.Judged.");
     }
 
+    // In the changelog of Kerf 0.13.1, among what it doesn't mend.
     [Fact]
-    public void A_right_move_of_a_face_is_thrown_away_for_its_volume()
+    public void A_dish_beside_a_moved_face_is_carried_on_straight()
     {
-        static Sketch At(double h) => Placement.Translation(0, 0, h) * new Rectangle(6 + (2 * h), 18 - (2 * h));
-        var block = Loft([At(0), At(2)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
-        var made = OffsetFaces(block, [Facing(block, new(0, 0, 1))], 2);
-        Still(made.Error?.Message.Contains("its volume changed by", StringComparison.Ordinal) == true, $"Kerf #183: {(made.IsSuccess ? $"made, {made.Value.Volume} mm³ where 538.667 is right" : made.Error)}", "Take swarf.move-faces-unconfirmed out of FaceMoves.Couldnt.");
+        static Part Dished(double high) => (Part)(new Box(40, 40, high, align: Up) - Placement.Translation(0, 0, 24) * new Sphere(8));
+        var solid = Dished(20);
+        var made = OffsetFaces(solid, [Facing(solid, new(0, 0, 1))], 1);
+        var off = made.TryGetValue(out var moved) ? moved.Volume - Dished(21).Volume : 0;
+        Still(Math.Abs(off) > 1 && !Warns(made), $"Kerf 0.13.1's changelog: {off} mm³ off, or refused: {made.Error}", "Take swarf.move-faces-straightened out of FaceMoves.Judged.");
     }
 
     [Fact]
@@ -223,34 +220,6 @@ public class KerfStillTests
         Still(reach > 10, $"Kerf #134: {reach} mm at the first bend, where the solid reaches 3.8 to 6.3: {made.Error}", "SweepFigures can say the tightest bend as what the solid does there.");
     }
 
-    [Fact]
-    public void A_square_spring_that_doesnt_fold_is_refused_as_one_that_does()
-    {
-        var path = ConnectEdges([new Helix(3, 24, 6).Edge]).Value[0];
-        var made = Sweep((Sketch)(path.PlacementAt(0, frameMode: CurveFrameMode.Frenet) * new Rectangle(1.2, 1.2)), path,
-            new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)), Corners = SweepCorners.Round, Tolerance = 3e-4 });
-        Still(made.Error?.Code.Value == "construction.sweep-folds", $"Kerf #158: {(made.IsSuccess ? "made" : made.Error)}", "Take NearSweep's second tries, Clears and Unmade out.");
-    }
-
-    [Fact]
-    public void A_rail_swept_at_Kerfs_own_tolerance_comes_out_wrong()
-    {
-        // A closed path through 48 places, beside one through 12.
-        static Point3D On(double t) => P((80 + (14 * Math.Cos(2 * t))) * Math.Cos(t), (55 + (10 * Math.Cos(3 * t))) * Math.Sin(t), 34 + (16 * Math.Cos(t + 0.4)) + (7 * Math.Sin(2 * t)));
-        var middle = new Spline(Enumerable.Range(0, 12).Select(i => On(i * Math.PI / 6)), true).Edges()[0];
-        Point3D Inner(double t)
-        {
-            var (p, d) = (middle.PositionAt(t), middle.TangentAt(t));
-            var s = 6 / Math.Sqrt((d.X * d.X) + (d.Y * d.Y));
-            return P(p.X - (d.Y * s), p.Y + (d.X * s), p.Z);
-        }
-
-        var path = new Spline(Enumerable.Range(0, 48).Select(i => Inner(i / 48.0)), true).Edges()[0];
-        var made = Sweep([new Curve(ShapeFactory.FromEdges([path]).Value).PlacementAt(0) * new Circle(1.2)], [path]);
-        var off = made.TryGetValue(out var rail) ? Math.Abs(rail.Shape.Volume / (Math.PI * 1.44 * path.Length) - 1) : 0;
-        Still(off > 1e-4, $"Kerf #181: right to {off:E1} of its volume", "NearSweep.Nearness can go, and Kerf's own tolerance be taken; see that its springs (Kerf #158) are still made.");
-    }
-
     // ----- Lofts and patches
 
     private static Sketch Stood(double degrees, double twist) => (Sketch)(Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(degrees)) *
@@ -347,20 +316,6 @@ public class KerfStillTests
         }
     }
 
-    [Fact]
-    public void A_solid_read_from_BREP_with_its_shell_mirrored_twice_has_a_volume_less_than_nought()
-    {
-        var stand = Placement.Translation(new Vector3D(1234.5, 0, 0));
-        var solid = ((Shape)Solid.Create([(Shell)((Shape)Primitives.Box(10, 20, 30).Value.Shape.Shells()[0]).Moved(stand)])).Moved(stand);
-        using var file = new MemoryStream();
-        Kerf.Exchange.Brep.Write(solid, file, new Kerf.Exchange.BrepWriteOptions());
-        // Kerf writes no mirror, so the placement written is made one.
-        var text = System.Text.RegularExpressions.Regex.Replace(System.Text.Encoding.ASCII.GetString(file.ToArray()), @"(?m)^(\s*)1\s+0\s+0\s+1234\.5\s*$", "$1-1 0 0 0");
-        var read = Kerf.Exchange.Brep.Read(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(text)), cancellationToken: TestContext.Current.CancellationToken);
-        var volume = ((Shape)read.Value.Solids().First()).Volume;
-        Still(volume < 0, $"Kerf #155: {volume} mm³ of 6000", "Take the mirror and back out of ExactSolids.FacingOut.");
-    }
-
     private static double Meshed(Shape shape, double within, out Kerf.Result<ShapeMesh> made)
     {
         made = shape.Mesh(new MeshOptions { LinearDeflection = within, AngularDeflection = Angle.FromRadians(0.25) }, cancellationToken: TestContext.Current.CancellationToken);
@@ -379,12 +334,23 @@ public class KerfStillTests
     }
 
     [Fact]
-    public void A_block_flush_with_a_boss_leaves_a_face_that_cant_be_meshed()
+    public void The_mesh_of_a_step_narrower_than_its_facets_is_open_with_nothing_said()
     {
-        var tube = (Part)new Cylinder(21, 20, align: Up) - new Cylinder(19, 40);
-        var boss = Placement.Translation(0, 0, 11) * Placement.Rotation(Angle.FromDegrees(90), Angle.Zero, Angle.Zero) * Placement.Translation(0, 0, 14) * new Cylinder(6, 11, align: Up);
-        var part = (Part)(tube + boss + Placement.Translation(0, -6, 12) * new Box(12, 26, 11));
-        var off = Meshed(part.Shape, 0.05, out var made) - part.Volume;
-        Still(part.IsValid && Said(made, "mesh.faces-not-meshed"), $"Kerf #150: the mesh is {off} mm³ off", "Swarf's words for a mesh that is open or off its solid (SolidMesh, BodyMeshes.Check) may have no known cause left: see C37's table.");
+        // A lofted post with a cap a hair smaller on it, and a pin through the step between them.
+        static Sketch Ring(double r, double z) => Placement.Translation(0, 0, z) * new Ellipse(r, r);
+        var part = (Part)(Loft([Ring(16.5, 38), Ring(15.5, 74)]).Value.Part + Placement.Translation(0, 0, 74) * new Cylinder(15.4919, 6, align: Up) +
+            Placement.Translation(-4, 0, 60) * Placement.Rotation(Angle.Zero, Angle.FromDegrees(-62), Angle.Zero) * new Cylinder(8, 25, align: Up));
+        Meshed(part.Shape, 0.05, out var made);
+        var edges = new Dictionary<(int, int), int>();
+        foreach (var t in made.Value.ToPointTriangleArray())
+        {
+            foreach (var (from, to) in new[] { (t.A, t.B), (t.B, t.C), (t.C, t.A) })
+            {
+                edges[(Math.Min(from, to), Math.Max(from, to))] = edges.GetValueOrDefault((Math.Min(from, to), Math.Max(from, to))) + (from < to ? 1 : -1);
+            }
+        }
+
+        var open = edges.Values.Count(n => n != 0);
+        Still(part.IsValid && open > 0 && !Warns(made), $"Kerf #225: {open} edges with a triangle on one side alone", "Swarf's words for a mesh that is open or off its solid (SolidMesh, BodyMeshes.Check) may have no known cause left but #149: see C37's table.");
     }
 }

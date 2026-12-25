@@ -129,9 +129,9 @@ public static partial class BuiltIn
                 return Results.From(made);
             }
 
-            var (refused, warned) = FaceMoves.Judged(solid, faces, distance, moved.Part);
+            var (refused, warned) = FaceMoves.Judged(solid, moved.Part);
             return refused is not null ? Refusal(refused)
-                : warned is { } said ? moved with { Warnings = [.. moved.Warnings, new Notice(said.Code, said.Said)] }
+                : warned is { } said ? moved with { Warnings = [.. moved.Warnings, new Notice(said.Code, said.Said) { Try = said.Try }] }
                 : moved;
         }),
         Export = e => $"FaceMoves.Moved({e.Of("faces")}, {e["faces"]}, {e["distance"]})",

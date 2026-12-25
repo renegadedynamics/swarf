@@ -429,7 +429,7 @@ public static class Guides
                 var tube = path.PlacementAt(0, frameMode: CurveFrameMode.MinimalTwist) * (Sketch)new Circle(thin);
                 // An arrow at the run's start, along the way the copies go: where a sketch's line was drawn from, or where a
                 // closed path or a run of picked edges starts by its rule (AlongAPath.Started).
-                return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.ModelSweepOptions { Corners = SweepCorners.Round, Tolerance = NearSweep.Nearness }).TryGetValue(out var swept)
+                return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.ModelSweepOptions { Corners = SweepCorners.Round }).TryGetValue(out var swept)
                     ? WithArrow(swept.Shape, run.PointAt(0), run.WayAt(0), thin, head: false)
                     : null;
             }

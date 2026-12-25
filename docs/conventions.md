@@ -489,19 +489,18 @@ is Kerf #214).
 - **When a new Kerf is taken, run `--filter FullyQualifiedName~KerfStillTests` first.** `KerfStillTests` (Core's tests) holds them all, each running Kerf alone. One that
   fails names the check that can go. Then take that check out with its row here. A new temporary check adds its test there and its row here.
 
-The checks there are (sorted 25 December 2026, on Kerf 0.13.0; a code is `swarf.` and what is given).
+The checks there are (sorted 25 December 2026, on Kerf 0.13.0, and again that day on 0.13.1, which mended nine; a code is `swarf.` and what is given).
 
 **Temporary: each covers for a fault of Kerf's.**
 
 | Check | What it catches | Kerf issue | Its test in `KerfStillTests` |
 | --- | --- | --- | --- |
-| `Shells.StopsShort`, the gap (`shell-stops-short`) | An outward wall short of its opening, the gap closed by a tolerance | #156 | `A_bowls_outside_wall_stops_short_of_its_opening` |
-| `Shells.StopsShort`, left closed (the same code) | A shell opened through a face with rounded edges, still closed over | #179 | `A_shell_opened_through_a_face_with_rounded_edges_is_left_closed` |
+| `Shells.Amiss`, an opening that isn't flat (`shell-stops-short`) | A shell opened through a dish, its edges held only loosely, turned inside out | #156 | `A_shell_opened_through_a_dish_is_held_only_loosely_and_turned_out` |
+| `Shells.Covered` (the same code); `Shells.Couldnt`, its words (`shell-opening-rounded`) | An outside wall that runs on over its opening from a rounded edge beside it; an opening whose edges are rounded, which Kerf refuses with no cause | #232, what is left of #179 | `An_outside_wall_runs_on_over_its_opening_from_a_rounded_edge` |
 | `Shells.Made`'s shelling as Rounded; `Shells.Thinnest` (`shell-too-thin`, `shell-corner-unsure`) | Sharp corners inside that leave a wall too thin | #180 | `Sharp_corners_inside_a_solid_leave_a_wall_too_thin` |
-| `Shells.Overfull` (`shell-too-full`) | A cut round bar's shell that holds more than its walls could | #215 | `A_bar_cut_by_slanted_planes_shells_too_full` |
 | `OffsetChecks.Rim` (`shell-rim-approximate`) | An outward wall over a lofted side, not quite true at the rim | #162 | `An_outward_wall_over_a_lofted_side_isnt_true_at_its_rim` |
-| `FaceMoves.Judged` and `Meets` (`move-faces-crosses`, `-wrong`, `-unchecked`) | A face moved through another, or a body through a body | #192 | `A_face_moves_out_through_another` |
-| `FaceMoves.Couldnt`, its words (`move-faces-unconfirmed`) | A right move refused for its volume | #183 | `A_right_move_of_a_face_is_thrown_away_for_its_volume` |
+| `FaceMoves.Judged` (`move-faces-wrong`) | A move that loses the edge where two other faces cut partly across each other, as two bores do | #231 | `A_move_loses_the_edge_where_two_bores_cross` |
+| `FaceMoves.Judged` (`move-faces-straightened`) | A ball's or a ring's face beside the moved one, carried on straight | in Kerf 0.13.1's own list | `A_dish_beside_a_moved_face_is_carried_on_straight` |
 | `FaceMoves.Couldnt`, its words (`move-faces-stuck`) | A solid with a cavity, or free-curved faces, that can't be moved | #194, #193 | `No_face_of_a_solid_with_a_cavity_can_be_moved` |
 | `ThickenedFaces.Corners` (`thicken-corner-open`, `-past`) | Thicknesses that part, or run past each other, at a corner | #113 | `Faces_that_meet_at_a_corner_are_thickened_apart` |
 | `ThickenedFaces` (`thicken-walls-meet`) | A surface thickened until its walls run into each other | #130 | `A_wall_thickened_through_itself_is_called_valid` |
@@ -515,8 +514,6 @@ The checks there are (sorted 25 December 2026, on Kerf 0.13.0; a code is `swarf.
 | `Sweeping` (`sweep-crease`) | A crease where a loop closes | #121 | `A_ring_swept_through_sections_creases_where_it_begins` |
 | `Sweeping`'s `Route.Piece`, straight pieces drawn afresh | A cone along a trimmed line, begun where the whole line did | #220 | `A_cone_along_a_trimmed_line_begins_where_the_whole_line_did` |
 | `SweepFigures`, its words for the tightest bend | Every bend judged by the largest section | #134 | `A_sweep_judges_every_bend_by_its_largest_section` |
-| `NearSweep`'s second tries and `Clears` (`sweep-not-folded`) | A square spring refused as one that folds | #158 | `A_square_spring_that_doesnt_fold_is_refused_as_one_that_does` |
-| `NearSweep.Nearness`, 0.0003 mm asked for | A sweep along many points wrong at Kerf's own tolerance | #181 | `A_rail_swept_at_Kerfs_own_tolerance_comes_out_wrong` |
 | `Lofts.RoundByShape` (`loft-ring-turned`) | A ring joined by shape that twists back in one gap | #112 | `A_ring_joined_by_shape_twists_back_in_its_last_gap` |
 | `Lofts.Followed` (`loft-section-tilted`) | A section that leans from its centreline, left out of Kerf's figure | #122 | `A_section_that_leans_from_its_centreline_isnt_in_the_largest_tilt` |
 | `Patches.Look` and `SelfCrossing` (`patch-folds`, `-crosses`, `-not-checked`) | A patch that folds or passes through itself, called valid | #135 | `A_patch_that_folds_is_called_valid` |
@@ -524,10 +521,9 @@ The checks there are (sorted 25 December 2026, on Kerf 0.13.0; a code is `swarf.
 | `FaceCurves.Smooth`, the mending of turns | A smooth closed curve that closes at a turn | #216 | `A_smooth_closed_curve_laid_on_a_face_closes_at_a_turn` |
 | `Explain`, its words for `modeling.curve-inexact` | A line refused as its middle is on a face's edge | #217 | `A_line_whose_middle_falls_on_an_edge_of_a_face_is_refused_as_inexact` |
 | `Projections`, faces given as one shape | Faces given one by one that can't be drawn | #221 | `Faces_whose_lines_lie_on_one_another_cant_be_drawn_one_by_one` |
-| `ExactSolids.FacingOut`, the mirror and back | A mirrored BREP solid of a volume less than nought | #155 | `A_solid_read_from_BREP_with_its_shell_mirrored_twice_has_a_volume_less_than_nought` |
 | `AssemblyExport.Named`, a child for each solid | A part of several solids whose colour a STEP loses | #132 | `A_part_of_two_solids_loses_its_colour_in_a_STEP` |
 | `Clashes.Finer` | A mesh off its solid however fine | #149, #178 | `A_hollowed_lofts_mesh_stays_off_it_however_fine` |
-| `SolidMesh` and `BodyMeshes`, a mesh that isn't closed or is off its solid (`mesh-faces-left-out`, `mesh-open`, `mesh-off-tolerance`) | A face left out of a mesh | #150, #149 | `A_block_flush_with_a_boss_leaves_a_face_that_cant_be_meshed` |
+| `SolidMesh` and `BodyMeshes`, a mesh that isn't closed or is off its solid (`mesh-faces-left-out`, `mesh-open`, `mesh-off-tolerance`) | A mesh left open at a very narrow step, or off its solid | #225, #149 | `The_mesh_of_a_step_narrower_than_its_facets_is_open_with_nothing_said`; `A_hollowed_lofts_mesh_stays_off_it_however_fine` |
 
 **Temporary, with no fault known that they catch,** so no test can say when they go. They wait on Kerf checking its own results (#214).
 
@@ -10554,34 +10550,17 @@ rail.**
   result is its solid as made, in the document's unit; the assistants and the command line say the same.
 - **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
 
-*Proposed* (24 December 2026): **a sweep asks Kerf for 0.0003 mm, not for Kerf's own tolerance.**
+*Proposed* (25 December 2026, with Kerf 0.13.1, in place of the choice of the day before): **a sweep is made at Kerf's own tolerance, and asked for once.**
 
-- **Kerf 0.13.0's own is finer, and worse.** It is a share of the profile's size (0.000012 mm for a disc of 2.4 mm) where 0.12.1 worked to 0.0001. Along a curve through many
-  points the surface then leaves its profile, and Kerf calls it valid: for that disc round a loop through 48 points, the side is 0.02 mm out, the volume a two-thousandth, the
-  mesh 7% short, and a cut from it half of what it should be (Kerf's fault, and to be fixed there). At 0.0003 all of these are right (`SweepNearnessTests`).
-- **0.0003, and not 0.12.1's 0.0001,** by measuring a disc and a square round that loop at eight sizes from a twentieth to ten times, through 12 to 120 points, and pipes and round springs. At 0.0001 the
-  disc is wrong or warned of from one and a half times the size up; at 0.0003 it is right and silent to twice, and at three times through 48 points. Nothing was worse for it, and
-  looser still, to 0.01, changed nothing.
-- **Every sweep Swarf makes asks for it** (`NearSweep.Nearness`): of one section, of several, and the line drawn to show a pattern's path. The exported C# has it in
-  so many words. Threads aren't Kerf's sweep, and don't need it.
-- **A sweep of one section that Kerf says folds is asked for again,** at 0.000001 mm (`NearSweep`, in the node and the exported C# alike). Kerf 0.13.0 says it of square springs that
-  keep facing their axis and don't fold, and which it says it of changes with the tolerance (Kerf's issue 158: temporary, under C37). Of eleven such springs of eight turns (12 to 50 mm across, the square a third to two
-  thirds of the pitch) all are refused at 0.0003 and 0.000001 makes seven; at eleven tolerances from Kerf's own to 0.01 mm the other four are refused at every one. None between the two was the only
-  one to make a spring, and none looser made any. Two of six turns are made at 0.0003 and refused at 0.000001, so 0.0003 stays first.
-- **One still refused, that can be shown not to fold, is swept along the same path in pieces of a turn each,** all in one sweep. That makes the other four, and two springs of
-  16 turns and one of 12, each with its area by the path's length to a millionth. Its sides are then in pieces end to end, with an edge between them at each turn, where a spring
-  made whole has one face a side. Fewer pieces would do, but which number makes a spring can't be told beforehand, and they take far longer: for the one of 12 turns two take 32 s and
-  twelve 2 s. It is shown not to fold by the profile's reach being less than the path's tightest bend and half the way to any other part of the path, for one smooth
-  curve and a profile that stays square to it. Any other is said to fold, as Kerf says.
-- **None of these is taken with Kerf's warning that it couldn't keep to the path:** on the loop above, every sweep that came out wrong at any of seven tolerances had that warning.
-- **Where no way makes it, it is refused as Kerf's fault** (`swarf.sweep-not-folded`), with a way round it: half the turns and a copy moved along and joined, or not facing the axis.
-  No spring tried comes to that.
-- **It takes the longer for it:** a spring of eight turns made at once takes 2 to 4 s, one made at 0.000001 mm 4 to 7 s, and one in pieces 6 to 12 s. One of more than ten turns that can be shown not
-  to fold isn't asked for whole again, but in pieces at once, as that can take three times as long as the first and mostly comes to nothing (one of 12 turns: 60 s with it, 15 s without). A sweep of
-  several sections that Kerf says folds is asked for again at 0.000001 mm, and then made a stretch at a time, as it was.
-- **It isn't an input.** A maker has nothing to judge it by: no other value was found to be better, and a finer one is worse.
-- **One that Kerf still can't keep to its path is said to be likely wrong,** not to be an approximation to look over: its volume, its mesh and what is cut from it can be out by far more
-  than Kerf's figure. It is met where the model is large: the same rail at five times the size. Only what Kerf says of the sweep itself is said so: the same warning from a Join or a Cut in the node is an approximation of theirs. What it says to try, the path in pieces, was right at five and ten times the size.
+- **What it replaces.** On Kerf 0.13.0 Swarf asked for 0.0003 mm, as Kerf's own, finer, came out wrong along a curve through many points (its issue 181); and asked again, finer and then a turn at a
+  time, where a square spring was refused as folding that doesn't (its issue 158). Both are mended in 0.13.1, so `NearSweep` is gone, with `swarf.sweep-not-folded`.
+- **Seen, before it went:** a disc and a square along that curve through 12 to 120 points, at six sizes from a twentieth to ten times, open and closed: 80 of 80 right to 0.002% of their volume, with
+  nothing warned; and 108 of 108 springs, round
+  and square, 8 to 50 mm across, of 2 to 24 turns, the wire a third to two thirds of the pitch. A side is one face again, where a spring made in pieces had one to a turn.
+- **Kerf still refuses some long springs that are clear of themselves,** as it can't show that they are. What a refused sweep says to try has that: a shorter length, and copies joined end to end.
+- **It isn't an input,** as it wasn't.
+- **One that Kerf can't keep to its path is said to be likely wrong,** not to be an approximation to look over: its volume, its mesh and what is cut from it can be out by far more
+  than Kerf's figure. Only what Kerf says of the sweep itself is said so: the same warning from a Join or a Cut in the node is an approximation of theirs. What it says to try is the path in pieces.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026, step 12b of docs/kerf-features.md): **what a loft follows.**
 
@@ -11055,19 +11034,17 @@ nothing of it. A Fillet or Chamfer warns where a face its edges don't touch is g
 (`swarf.offset-lost-piece`). Neither measures the result, so neither doubts a right one. Kerf's other silent faults aren't
 tested for: no test of them is both cheap and sure.
 
-*Settled* that it is an error (owner, 24 December 2026), *proposed* where the line is: **a shell whose wall stops short of an opening is refused**
-(`Shells`, C9; `swarf.shell-stops-short`). Where a side leans and the wall is thick, Kerf may stop the wall below the opening's plane and close the
-gap by holding its edges to within that gap: valid, 0.15 to 37% short of its volume, with only `offset.tolerance-grown`. How loosely the edges are held
-doesn't tell the right from the wrong: a vase 3 mm inside is right (1.3 parts in 10,000 off) with a quarter of its wall, and a bowl leaning 7° is wrong with an eighth.
-Where the wall ends does. So the edges of the shell's faces in a flat opening's plane are measured off that plane, beyond what the solid's own stand
-off it: on some 160 bowls, vases and lofts, against volumes worked apart from Kerf, every right shell was within 10⁻¹⁴ of its wall and every wrong one an eighth
-of it or more, and the line is a hundredth. An opening that isn't flat has no plane to measure from, so a shell there is refused where its edges are held to more
-than a third of the wall (right ones reach a quarter, most wrong ones half), and warned of below that; what is said of it then is only that, nothing of how the
-solid meets the opening, which wasn't measured. Where every opening is flat and the walls reach it, how loosely isn't asked: a cone cut slantwise is right with an edge held to
-five times its wall. A shell that reaches keeps Kerf's warning, in
-words that no longer call it likely wrong. **The same measure finds one Kerf says nothing of:** a solid whose edges round the opening were rounded
-before it was shelled (a box rounded all over, its top left open). Kerf 0.12.1 and 0.13.0 leave the opening's face there, whole, with a face of the inside lying on
-it: valid, the right volume, and closed over. It was built until now; it is refused, saying to round those edges after the shell. The exported C# refuses by the same code.
+*Settled* that it is an error (owner, 24 December 2026), *proposed* what is looked for (changed 25 December 2026, with Kerf 0.13.1): **a shell that doesn't meet its opening, or runs over it, is refused**
+(`Shells`, C9; `swarf.shell-stops-short`). Kerf 0.13.1 itself refuses the ones this was first for: a wall that stops below a flat opening's plane, the gap closed by a tolerance (its issue 156), and an
+opening left closed over as the edges round it were rounded first (#179). So the wall is no longer measured from a flat opening: of 532 turned and
+lofted bowls, 434 were made, each within a hundred-thousandth of its volume by hand, and the rest refused.
+What is left is two checks:
+  - **Through an opening that isn't flat** (a dish in a lid), a shell is refused where its edges are held to more than a third of the wall (right ones reach a quarter, most wrong ones half), and warned of
+    below that. Kerf still gives these, one in three of them inside out, with only `offset.tolerance-grown`.
+  - **An outside wall with rounded corners can run on over the opening** from one rounded edge beside it, where it is thin beside the round (0.5 mm by a round of 5), with nothing said. It is told by a face over the
+    opening that faces in at it, further from the faces left shut than one and a half walls: nearer, walls may stand on an open floor, as a pocket's do.
+A shell opened through a face with rounded edges that Kerf refuses says to round them after the shell (`swarf.shell-opening-rounded`), in the node and the exported C# alike. A shell that Kerf warns is loosely held keeps the warning, in words that don't call it likely wrong.
+The exported C# refuses by the same code.
 
 *Settled* (owner, 24 December 2026, the limits below included; a check for Kerf #180, to go once that is mended, C37): **sharp corners inside a solid are proved or refused** (`Shells`, C9; `swarf.shell-too-thin`). With Corners Sharp and the walls Inside, Kerf
 can run a wall on past two that should have cut it off, near a corner where slanted faces meet (Kerf #180): valid, no warning, and 0.985 mm of a wall of 2.6. A
@@ -11076,16 +11053,9 @@ the inside, and three more places along each edge, is measured to the solid's fa
 under 99.9%, warns (`swarf.shell-corner-unsure`). On some 200 random solids that Kerf shelled, less notches, holes and what lies outside a cylinder or a cone, no right one was
 refused or warned of. It tells a wall too thin, and nothing else that could be wrong.
 
-*Proposed* (25 December 2026; a check for Kerf #215, to go once that is mended, C37): **an inside shell that holds more than its walls could is refused** (`Shells.Overfull`, C9;
-`swarf.shell-too-full`). A round bar cut by slanted planes, shelled inside with one face open, can come out with up to twice what it should hold, valid and with nothing said. The most a shell can
-hold is worked out for a solid of flat, round, conical, ball and ring faces, and one over it by more than a thousandth is refused, by the node and the exported C# alike:
-  - **Any such solid:** no more than the solid itself.
-  - **One that bulges everywhere, its openings flat:** no more than the wall by the area of the faces left shut, a round one's less as its layers shrink inwards. To that is added what can lie under
-    an opening beside a face that leans in towards it: no more than the wall by the opening's own area, and less where those faces say so.
-  - **It refuses only what is surely wrong.** The bar the fault was found on is refused at each of four walls from 0.5 to 2 mm. Among 1,200 random solids (blocks, bars and balls cut by planes) the 557 right shells
-    held at most 99.98% of their limit, and 381 everyday ones (boxes, rounded, chamfered and drafted blocks, cylinders, cones, tubes) no more than it, and none was refused (an open cylinder holds just what the limit says). Kerf made 29 wrong: the one that held
-    too much was refused, and the other 28 hold too little (mostly balls cut by planes with rounded corners, 0.2 to 3% short, and one by nearly three quarters), which this doesn't see: a fault of its own, Kerf #218. Solids with lofted, turned or
-    other free-curved faces aren't looked at.
+*Gone* (25 December 2026, with Kerf 0.13.1): **the most a shell's walls could hold** (`Shells.Overfull`, `swarf.shell-too-full`), a check of a day for a round bar cut by slanted planes that came out with up
+to twice what it should hold (Kerf #215). Kerf refuses it now. In 1,000 random solids (blocks, bars and balls cut by planes, 472 of whose shells Kerf made) none held too much. Five came out 0.2
+to 0.4% lighter than by hand, three solids in all; in the two looked at corner by corner, every corner of the inside is the wall's thickness or more from the shut faces, so nothing is thin.
 
 *Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 23): **a Chamfer By a ball's radius**, a fourth Kind. The flat is cut where
 a ball of the **Ball radius** rolled along the edge touches both faces, so it reaches as far as a Fillet of that radius would, whatever the angle: r ÷ tan(half the
@@ -11105,17 +11075,16 @@ programs call offset face or press-pull, and is for a solid with no step to go b
     (`swarf.move-faces-stuck`: a round picked alone, a corner where rounds run together, and the end of a D-shaped bar, which Kerf 0.13.0 should allow).
     A solid with a hollow closed inside it, which Kerf 0.13.0 moves no face of, and one with free-curved faces, of which it moves some, say that instead;
     with a modelled thread it moves none, and takes a minute or two to refuse. Kerf's own words are under each. Faces of two bodies are refused, one body to a node.
-    Where Kerf made the solid and threw it away for its volume, which it does to right ones whose sides slant some in and some out (Kerf #183), that is what is said
-    (`swarf.move-faces-unconfirmed`), and to go part of the way and then the rest. Kerf has one code for all its refusals here, so its words tell this one.
-  - **Every result is looked over** (`FaceMoves`, C9, the same code in the exported C#): valid; as many bodies as before; more solid when moved out and less when moved in; and, where the moved
-    faces are flat and all beside them stand square, exactly their area by the distance. Kerf checks the volume too, and that isn't enough: a pocket's floor moved
-    down through the bottom of its block, or one body's face through another body, is a valid solid to Kerf with the volume it asked for. So the moved body's triangles are looked at
-    for any that cross, made finer before a crossing is believed, and its flat and round faces that only touch are asked of Kerf: either is refused (`swarf.move-faces-crosses`).
-  - **Against another body, what counts is the room they share,** by Kerf's own intersection of the two, as a body taken in whole crosses nothing. More of it than before the move is refused, and so
-    are two bodies that touch and didn't. Bodies that touched already, or lie one in another's hollow, are no fault, so a part of several bodies, as many STEP files are,
-    can be changed. Two that a file holds a hair into each other may go on so, by no thicker a layer.
-  - **What can't be looked over warns** (`swarf.move-faces-unchecked`): a solid of more than 200,000 triangles, bodies Kerf can't intersect for sure, and a body whose own faces lay
-    against each other before.
+  - **Through another face, or into another body, is refused by Kerf** (0.13.1; its issue 192), and said as `swarf.move-faces-crosses`, with how far there is room for where Kerf proves it. A face moved
+    exactly onto another's plane is refused too where it would leave a wall of no height. Bodies that touched already, or lie one in another's hollow, are no fault, so a part of several bodies, as many STEP
+    files are, can be changed. Until 0.13.1 Swarf looked for these itself, by the moved body's triangles and the room bodies shared; and a right move Kerf threw away for its volume (#183) was said to be
+    unconfirmed. Both are gone.
+  - **Where Kerf can't tell whether faces meet, it warns** (`offset.unverified`), and the node says so in its own words.
+  - **Two things are still looked for** (`FaceMoves.Judged`, C9, the same code in the exported C#), by counting faces and edges, as a move remakes those beside it and never makes or loses one.
+    Where two other faces of the solid cut partly across each other, as a bore across a bore, Kerf loses the edge where they meet and gives a solid that passes through itself: fewer edges and as many
+    faces, refused (`swarf.move-faces-wrong`). And a ball's or a ring's face beside the moved one is carried on straight past where it ended: another kind of face, and larger, warned of
+    (`swarf.move-faces-straightened`). Of 1,188 moves made at random on blocks with bores, pockets and
+    bosses, 22 lost an edge, every one of them wrong, and none that kept its edges ran into itself.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.

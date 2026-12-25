@@ -23,44 +23,17 @@ public static class ExactSolids
     /// stored and as taken; and, where its faces don't close so it has no volume at all, Kerf's words on it.</summary>
     public sealed record Facing(global::Kerf.Topology.Shape Solid, double Volume, bool Turned, bool Unsure, bool Valid, string? Open);
 
-    /// <summary>Whether a solid's faces are placed mirrored, each counted by all the placements above it: <c>true</c> where
-    /// every one is, <c>false</c> where none is (a mirror within a mirror is none), null where only some are.</summary>
-    public static bool? Mirrored(global::Kerf.Topology.Shape solid)
-    {
-        var (mirrored, plain) = (false, false);
-        foreach (var face in solid.Faces())
-        {
-            var over = ((global::Kerf.Topology.Shape)face).Placement.Transform.IsNegative;
-            mirrored |= over;
-            plain |= !over;
-        }
-
-        return mirrored && plain ? null : mirrored;
-    }
-
     /// <summary>
     /// A solid facing out. One stored inside out (its faces all facing in, so its volume is negative) is never meant: it
     /// would be everything but the part. So it is turned round, as Kerf turns a STEP's as it reads it and a closed mesh is
-    /// (C28). One whose faces are all placed mirrored has the mirror made part of its geometry first, as Kerf's STEP reader
-    /// does, whichever way it then faces: left in the placement, Kerf's volume of it is negative while its mesh faces out,
-    /// so it could be neither used nor turned round. Where Kerf can't confirm the volume (NIST's CTC-02 in its AP203 file
-    /// with PMI), its sign is read by Kerf's fixed rule, which is said, whichever way it says; and where its faces don't
-    /// close, no rule gives one. Whether it is valid is asked as it is stored too: turned round, a solid of two shells that
-    /// don't agree can pass as valid.
+    /// (C28). Where Kerf can't confirm the volume (NIST's CTC-02 in its AP203 file with PMI), its sign is read by Kerf's
+    /// fixed rule, which is said, whichever way it says; and where its faces don't close, no rule gives one. Whether it is
+    /// valid is asked as it is stored too: turned round, a solid of two shells that don't agree can pass as valid.
     /// </summary>
     public static Facing FacingOut(global::Kerf.Topology.Shape solid)
     {
         var valid = solid.IsValid;
         var taken = solid;
-        var mirrored = Mirrored(solid) == true;
-        if (mirrored)
-        {
-            // Kerf makes a mirror part of a shape's geometry as it moves it, from 0.13.0, but only the shape's own, not its shells' (Kerf #155): so
-            // each shell is moved by a mirror and back, and the solid made of them again.
-            var mirror = global::Kerf.Topology.Placement.FromTransform(global::Kerf.Geometry.Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
-            taken = global::Kerf.Topology.Solid.Create(solid.Shells().Select(shell => (Shell)((global::Kerf.Topology.Shape)shell).Moved(mirror).Moved(mirror)));
-        }
-
         var (volume, unsure) = (0.0, false);
         try
         {
@@ -89,7 +62,7 @@ public static class ExactSolids
             taken = taken.Reversed();
         }
 
-        return new Facing(taken, System.Math.Abs(volume), turned, unsure, valid && (!(mirrored || turned) || taken.IsValid), null);
+        return new Facing(taken, System.Math.Abs(volume), turned, unsure, valid && (!turned || taken.IsValid), null);
     }
 
     /// <summary>A file's solids as they come in, in its order, each facing out (<see cref="FacingOut"/>), with what is said
@@ -105,10 +78,10 @@ public static class ExactSolids
         foreach (var given in stored)
         {
             var number = solids.Count + 1;
-            // A mirror kept inside a solid, on some of its faces alone or on each by itself, which no program is known to write: Kerf
-            // would measure it one way and mesh it the other.
-            var facing = Mirrored(given) is null ? null : FacingOut(given);
-            if (facing is null || Mirrored(facing.Solid) != false)
+            var facing = FacingOut(given);
+            // Kerf makes a mirror inside a solid part of its shape as it reads it, but for one whose outside it can't tell (its warning
+            // exchange.mirror-inside), as where one of two shells alone is mirrored: that it would measure one way and mesh the other.
+            if (facing.Open is null && System.Linq.Enumerable.Any(given.Faces(), f => ((global::Kerf.Topology.Shape)f).Placement.Transform.IsNegative))
             {
                 throw new Refused(code + "-mirrored", $"Body {number} of {file} has faces placed mirrored within it, which Swarf doesn't read, as it couldn't be shown as the file means it.",
                     "Make the mirror part of the shape in the program that made it (in FreeCAD, a simple copy), and export it again.");

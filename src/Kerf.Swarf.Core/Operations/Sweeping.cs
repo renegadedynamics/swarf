@@ -151,8 +151,8 @@ public static class Sweeping
             Unturned(sections, route, at, frames, beside is not null ? "the Rail" : "the axis", doubts);
         }
 
-        var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1, Tolerance = NearSweep.Nearness };
-        var (part, report, apart) = sections.Count == 1 ? One(sections[0], route, options, up) : Several(sections, route, options, at, frames, beside, doubts);
+        var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1 };
+        var (part, report, apart) = sections.Count == 1 ? One(sections[0], route, options) : Several(sections, route, options, at, frames, beside, doubts);
         (double, double, double)? near = null;
         if (beside is not null)
         {
@@ -434,9 +434,13 @@ public static class Sweeping
 
     // ----- The sweep
 
-    private static (Part, SweepReport, bool) One(Sketch profile, Route route, ModelSweepOptions options, Vector3D? up)
+    private static (Part, SweepReport, bool) One(Sketch profile, Route route, ModelSweepOptions options)
     {
-        var swept = Warned.Value(NearSweep.Made(profile, route.Path, options, up));
+        var made = global::Kerf.Modeling.Operations.Sweep(profile, route.Path, options);
+        // <not-exported>
+        Values.Explain.IsSweeps(made.Diagnostics);
+        // </not-exported>
+        var swept = Warned.Value(made);
         return (swept.Shape, swept.Report, false);
     }
 
@@ -455,7 +459,7 @@ public static class Sweeping
         var warned = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
         foreach (var chain in drawn)
         {
-            if (Tried(chain, route, options, again: true) is not { } one)
+            if (Tried(chain, route, options) is not { } one)
             {
                 break;
             }
@@ -597,11 +601,9 @@ public static class Sweeping
 
     // The same, or nothing where Kerf can't make it; a bug of Kerf's is said as one. What Kerf warns is given with it, for
     // whoever keeps it to say.
-    private static (Part Part, SweepReport Report, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Kerfs)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options, bool again = false)
+    private static (Part Part, SweepReport Report, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Kerfs)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options)
     {
-        // All of it at once, asked again where Kerf says it folds; a stretch of it only as it is, as many are tried.
-        var swept = again ? NearSweep.Through(sections, route.Path, options)
-            : global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options);
+        var swept = global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options);
         // <not-exported>
         Values.Explain.IsSweeps(swept.Diagnostics);
         // </not-exported>

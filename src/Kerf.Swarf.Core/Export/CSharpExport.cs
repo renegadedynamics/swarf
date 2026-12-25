@@ -526,7 +526,7 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
         }
 
-        // Faces moved, and what came of it judged as the node judges it: by a mesh's crossings, so written before what those need.
+        // Faces moved, refused and judged as the node does it.
         if (Calls("FaceMoves."))
         {
             Nested("Kerf.Swarf.Core.Operations.FaceMoves.cs", "FaceMoves", "Faces of a solid moved, and whether what came of it is sound (C9): Swarf's own code, as Swarf runs it.");
@@ -562,12 +562,6 @@ public static class CSharpExport
         if (Calls("Sweeping."))
         {
             Nested("Kerf.Swarf.Core.Operations.Sweeping.cs", "Sweeping", "Swarf's rules for a sweep through several sections, or turned to face a rail (C9): where each section goes, and what the sweep did.");
-        }
-
-        // How near Kerf is asked to keep a sweep, and what is done where it mistakes one for folding. After those rules, which ask it too.
-        if (Calls("NearSweep."))
-        {
-            Nested("Kerf.Swarf.Core.Operations.NearSweep.cs", "NearSweep", "A profile swept along a path, as near as Swarf asks Kerf to keep it (C9).");
         }
 
         // Loft's rules: Swarf's own code, as Swarf runs it. Before the curves', which its rails are read by.

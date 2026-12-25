@@ -169,7 +169,9 @@ public static partial class BuiltIn
             };
             try
             {
-                var made = Combined(i, "sweep", NearSweep.Made(sketch, path, options, up?.Direction.ToVector()).Map(swept => swept.Shape));
+                var swept = Kerf.Modeling.Operations.Sweep(sketch, path, options);
+                Explain.IsSweeps(swept.Diagnostics);
+                var made = Combined(i, "sweep", swept.Map(s => s.Shape));
                 return doubt is { } said && made is not ErrorValue
                     ? made with { Warnings = [new Notice(Checks.SectionOffPath, said.Said) { Try = said.Try }, .. made.Warnings] }
                     : made;
@@ -201,7 +203,7 @@ public static partial class BuiltIn
                 : $"Checks.SweepFromStart({e["sketch"]}, {path}, CurveFrameMode.{(up is null ? "MinimalTwist" : "Frenet")})";
             var frame = up is null ? "ModelSweepFrame.MinimalTwist" : $"ModelSweepFrame.Up(({up}).Direction)";
             var corners = CornersOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "round");
-            return Combined(e, "sweep", $"Warned.Kept(NearSweep.Made({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }}{(up is null ? "" : $", up: ({up}).Direction.ToVector()")})).Value.Shape");
+            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }})).Value.Shape");
         },
     };
 

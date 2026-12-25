@@ -14,7 +14,6 @@ namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>Shell (roadmap Later, owner's order, 16 November 2026): a solid hollowed to a wall, faces left open, checked
 /// against volumes worked by hand, exported as the same Offset call.</summary>
-[Kerf.Swarf.Tests.RunsLong(21, "Some hundreds of shells made by Kerf and worked out by hand, 21 s, and others in the graph and in compiled C#: 57 s in all on a loaded machine (25 December 2026).")]
 public sealed class ShellTests
 {
     private static async Task<Value> Last(params Node[] nodes)
@@ -49,14 +48,14 @@ public sealed class ShellTests
         Assert.True(part.IsValid);
     }
 
-    // 24 December 2026: Kerf 0.12.1 (its issue 179) leaves a shell closed where the edges round its opening were rounded first: valid, unwarned, with an open one's volume, and an
-    // STL of it has a lid. The node and the exported code refuse it alike; the same box rounded but for its top opens.
+    // Kerf refuses to open a face whose edges were rounded first (its issue 179: until 0.13.1 it left the shell closed over, with nothing said). The node says what to do
+    // about it, and the exported code fails alike; the same box rounded but for its top opens.
     [Theory]
     [InlineData("", "inside", true)] // every edge
     [InlineData(".GroupBy(Axis.Z).Last()", "inside", true)] // the top's alone
     [InlineData(".ParallelTo(Axis.Z)", "inside", false)] // the upright ones
     [InlineData(".GroupBy(Axis.Z).First()", "inside", false)] // the bottom's
-    public async Task A_shell_whose_openings_edges_were_rounded_first_is_refused_as_Kerf_leaves_it_closed_over(string edges, string side, bool closed)
+    public async Task A_shell_whose_openings_edges_were_rounded_first_is_refused_saying_so(string edges, string side, bool closed)
     {
         var box = S.Box(40, 30, 20);
         var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), edges)), ("radius", Mm(3)));
@@ -67,11 +66,11 @@ public sealed class ShellTests
         if (closed)
         {
             var refused = Assert.IsType<ErrorValue>(value);
-            Assert.Equal(Shells.Short, refused.Code);
-            Assert.StartsWith("The shell doesn't open", refused.Message, StringComparison.Ordinal);
+            Assert.Equal(Shells.Rounded, refused.Code);
+            Assert.StartsWith("The shell couldn't be made with walls 2 mm thick: the solid curves smoothly into an open face", refused.Message, StringComparison.Ordinal);
             Assert.StartsWith("Round those edges after the shell", refused.Try, StringComparison.Ordinal);
             var thrown = Assert.ThrowsAny<Exception>(() => ExportTests.Run(code));
-            Assert.Contains("swarf.shell-stops-short", thrown.ToString(), StringComparison.Ordinal);
+            Assert.Contains(refused.Message, thrown.ToString(), StringComparison.Ordinal);
         }
         else
         {
@@ -244,7 +243,7 @@ public sealed class ShellTests
         {
             var shelled = KerfSeam.WithQuestion(Kerf.Modeling.Operations.Offset(box, -2, options));
             Assert.Contains(shelled.Diagnostics, d => d.Code.Value == "offset.tolerance-grown");
-            Assert.Null(Shells.StopsShort(shelled, box, options.Openings, -2));
+            Assert.Equal((null, null), Shells.Judged(shelled, box, options.Openings, -2, JoinKind.Arc));
         }
     }
 
@@ -335,7 +334,7 @@ public sealed class ShellTests
         Assert.Contains(value.Warnings, w => w.Code == "swarf.shell-corner-unsure");
     }
 
-    // ----- More than the walls could hold (Kerf #215)
+    // ----- A round bar cut by planes that slant across it, which came out holding up to twice what it should (Kerf #215, mended in 0.13.1)
 
     // A bar cut by four planes that slant across it, the first the opening, as nodes: the block they leave, and what of it is in the bar.
     private static List<Node> CutBarNodes()
@@ -366,219 +365,69 @@ public sealed class ShellTests
         [(new(2, 1, -3), 11.22810014347923), (new(-1, 2, 0), 13.142783324300677), (new(3, 0, 3), 13.795658670736318), (new(2, -2, 1), 14.484291479217024)];
 
     [Fact]
-    public async Task A_shell_that_holds_more_than_its_walls_could_is_refused_by_the_node_and_its_code()
+    public async Task A_cut_bar_Kerf_cant_shell_is_refused_by_the_node_and_its_code()
     {
-        // The opening is the face that looks (2, 1, -3): the lowest. Right, it would hold 7934 mm³.
+        // The opening is the face that looks (2, 1, -3): the lowest.
         var bar = CutBarNodes();
-        var value = await Alike([.. bar, Sharp(Select("select.faces", Ref(bar[^1]), ".Where(GeomType.Plane).GroupBy(Axis.Z).First()"), 1.2626536003605713)]);
+        List<Node> nodes = [.. bar, Sharp(Select("select.faces", Ref(bar[^1]), ".Where(GeomType.Plane).GroupBy(Axis.Z).First()"), 1.2626536003605713)];
+        var value = await Last([.. nodes]);
+        Assert.Contains("modeling.offset-failed", Assert.ThrowsAny<Exception>(() => ExportTests.Run(CSharpExport.Export(Linked([.. nodes])))).ToString(), StringComparison.Ordinal);
         var refused = Assert.IsType<ErrorValue>(value);
-        Assert.Equal(Shells.Full, refused.Code);
-        Assert.Equal("The shell came out wrong: it holds 11219 mm³, and walls 1.263 mm thick can hold no more than 8422 mm³ there.", refused.Message);
+        Assert.Equal("modeling.offset-failed", refused.Code);
+        Assert.Contains("before the cuts that slant across it", refused.Try, StringComparison.Ordinal);
     }
 
-    // The bar as Kerf is given it, at walls it makes wrong. By hand, its inside is a bar less by the wall in radius, cut by each shut plane moved in by the wall.
+    // The bar as Kerf is given it, at walls it made wrong. By hand, its inside is a bar less by the wall in radius, cut by each shut plane moved in by the wall.
     [Theory]
     [InlineData(0.5, 3358.44)]
     [InlineData(1, 6430.71)]
     [InlineData(1.2626536003605713, 7934.07)]
     [InlineData(2, 11765.70)]
-    public void The_cut_bar_is_refused_at_every_wall_it_comes_out_wrong_at(double wall, double byHand)
+    public void The_cut_bar_is_right_or_refused(double wall, double byHand)
     {
         Part Bar(double moved) => (Part)(Within(CutBar.Select((c, i) => (c.Way, i == 0 ? c.Out : c.Out - moved))) & Towards(new(-1, -1, 1), 0) * new Kerf.Modeling.Cylinder(9.871780601270395 - moved, 300));
         var solid = Bar(0);
         var opening = Facing(solid, CutBar[0].Way);
         Assert.Equal(byHand, solid.Volume - Bar(wall).Volume, 0.02);
-        var made = Kerf.Modeling.Operations.Offset(solid, -wall, new ModelOffsetOptions { Openings = [opening], Join = JoinKind.Intersection }).Value;
-        Assert.True(made.IsValid);
-        var most = Assert.NotNull(Shells.AtMost(solid, [opening], wall));
-        TestContext.Current.TestOutputHelper?.WriteLine($"{wall}: {made.Volume:0.##} by Kerf, {byHand} by hand, at most {most:0.##}");
-        Assert.True(byHand <= most);
-        Assert.Equal(Shells.Full, Shells.Overfull(made, solid, [opening], wall)?.Code);
+        foreach (var join in new[] { JoinKind.Intersection, JoinKind.Arc })
+        {
+            var made = Kerf.Modeling.Operations.Offset(solid, -wall, new ModelOffsetOptions { Openings = [opening], Join = join });
+            TestContext.Current.TestOutputHelper?.WriteLine($"{wall}, {join}: {(made.IsSuccess ? made.Value.Volume : made.Error)}");
+            Assert.True(!made.TryGetValue(out var shell) || Math.Abs(shell.Volume - byHand) < 0.02, $"{join}: {shell?.Volume} by Kerf, {byHand} by hand");
+        }
     }
 
-    // Every right shell keeps within the limit: solids that bulge everywhere, cut at random from a block, a round bar and a ball, opened at one flat face or
-    // two, their insides worked out by themselves with each shut face moved in.
+    // An outside wall that runs on over the opening from the one rounded edge beside it (left of Kerf #179).
     [Theory]
-    [InlineData(1, 120)]
-    public void No_right_shell_holds_more_than_the_limit(int seed, int count)
+    [InlineData(0.5, true)]
+    [InlineData(2, false)] // thick beside the round, and right
+    public async Task A_wall_that_runs_on_over_its_opening_is_refused(double wall, bool over)
     {
-        count = int.TryParse(Environment.GetEnvironmentVariable("SWARF_SHELLS"), out var more) ? more : count;
-        var random = new Random(seed);
-        double Between(double a, double b) => a + ((b - a) * random.NextDouble());
-        Vector3D Way() => new(Between(-1, 1), Between(-1, 1), Between(-1, 1));
-        var (right, wrong, caught, refusedByKerf, bounded, nearest) = (0, 0, 0, 0, 0, 0.0);
-        for (var n = 0; n < count; n++)
+        var box = S.Box(40, 30, 20);
+        var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().ParallelTo(Axis.Y).GroupBy(Axis.X).Last()")), ("radius", Mm(5)));
+        var shell = Node("op.shell", ("openings", Select("select.faces", Ref(round), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(wall)), ("side", Choice("outside")));
+        var value = await Alike([box, round, shell]);
+        if (over)
         {
-            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
-            var kind = n % 4;
-            var planes = Enumerable.Range(0, random.Next(kind == 0 ? 4 : 1, 6)).Select(_ => (Way: Way(), Out: Between(6, 15))).ToList();
-            var (axis, radius, ball) = (random.Next(2) == 0 ? new Vector3D(0, 0, 1) : Way(), Between(8, 14), Between(13, 18));
-            var wall = Between(0.2, 2.5);
-            var opened = random.Next(4) == 0 && planes.Count > 1 ? 2 : 1;
-            Part? Solid(double moved)
-            {
-                var part = Within(planes.Select((p, i) => (p.Way, i < opened ? p.Out : p.Out - moved)).Concat(
-                    new Vector3D[] { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) }.Select(w => (w, 17 - moved))), 1);
-                part = kind is 1 or 3 ? (Part)(part & Towards(axis, 0) * new Kerf.Modeling.Cylinder(radius - moved, 300)) : part;
-                return kind is 2 or 3 ? (Part)(part & new Kerf.Modeling.Sphere(ball - moved)) : part;
-            }
-
-            var solid = Solid(0)!;
-            if (solid.Faces().All(f => f.GeometryKind != GeometryKind.Plane))
-            {
-                continue;
-            }
-
-            var openings = planes.Take(opened).Select(p => Facing(solid, p.Way)).DistinctBy(f => f.GetHashCode()).ToList();
-            if (openings.Count < opened || planes.Take(opened).Zip(openings).Any(o => o.Second.NormalAt().Dot(o.First.Way * (1 / o.First.Way.Magnitude)) < 1 - 1e-9))
-            {
-                continue; // a plane that cuts nothing off
-            }
-
-            var truth = solid.Volume - Solid(wall)!.Volume;
-            var most = Assert.NotNull(Shells.AtMost(solid, openings, wall));
-            Assert.True(truth <= most * (1 + 1e-6), $"{seed}/{n}: by hand {truth}, at most {most}, wall {wall}, kind {kind}");
-            bounded += most < 0.999 * solid.Volume ? 1 : 0;
-            nearest = Math.Max(nearest, truth / most);
-            foreach (var join in new[] { JoinKind.Intersection, JoinKind.Arc })
-            {
-                Part? made = null;
-                try
-                {
-                    Kerf.Modeling.Operations.Offset(solid, -wall, new ModelOffsetOptions { Openings = [.. openings], Join = join }).TryGetValue(out made);
-                }
-                catch (Exception e) when (e.StackTrace!.TrimStart().StartsWith("at Kerf.Engine", StringComparison.Ordinal) || e.StackTrace!.TrimStart().StartsWith("at Kerf.Offsets", StringComparison.Ordinal))
-                {
-                    // Kerf 0.13.0's own checks of some shells throw, rather than refusing them.
-                    TestContext.Current.TestOutputHelper?.WriteLine($"{seed}/{n} kind {kind} {join} wall {wall:0.###}: {e.GetType().Name}");
-                }
-
-                if (made is null)
-                {
-                    refusedByKerf++;
-                    continue;
-                }
-
-                var isRight = Math.Abs(made.Volume - truth) < 1e-3 * truth;
-                var full = Shells.Overfull(made, solid, openings, wall) is not null;
-                Assert.False(isRight && full, $"{seed}/{n}: {made.Volume} refused, right by hand {truth}");
-                (right, wrong, caught) = (right + (isRight ? 1 : 0), wrong + (isRight ? 0 : 1), caught + (full ? 1 : 0));
-                if (!isRight)
-                {
-                    TestContext.Current.TestOutputHelper?.WriteLine($"{seed}/{n} kind {kind} {join} wall {wall:0.###}: {made.Volume:0.##} by Kerf, {truth:0.##} by hand, at most {most:0.##}, valid {made.IsValid}, refused {full}");
-                }
-            }
+            var refused = Assert.IsType<ErrorValue>(value);
+            Assert.Equal((Shells.Short, "The shell doesn't open: with walls 0.5 mm thick, one of them runs on over an open face and covers some of it, as where an edge beside it is rounded."), (refused.Code, refused.Message));
+            Assert.StartsWith("Round the edges beside the opening after the shell", refused.Try, StringComparison.Ordinal);
+            return;
         }
 
-        TestContext.Current.TestOutputHelper?.WriteLine($"{right} right, none refused; {wrong} wrong, {caught} of them refused; {refusedByKerf} Kerf couldn't make; {bounded} solids with a limit under their own volume; the fullest right one holds {nearest:P2} of its limit");
-        Assert.True(right > count / 3, $"{right}");
+        var part = Assert.IsType<PartValue>(value).Part;
+        Assert.DoesNotContain(part.Faces(), f => f.GeometryKind == GeometryKind.Plane && f.NormalAt().Z < -0.99 && Math.Abs(f.Center().Z - 20) < 1e-6);
     }
 
-    // The hardest for the limit: sides that lean far in towards the opening, kept from it by slivers, so that what lies under the opening behind a side is
-    // allowed for only by the sliver's own share. By hand alone: Kerf shells few of them.
-    [Theory]
-    [InlineData(7, 60)]
-    public void What_lies_under_an_opening_behind_a_sliver_is_allowed_for(int seed, int count)
-    {
-        count = int.TryParse(Environment.GetEnvironmentVariable("SWARF_SHELLS"), out var more) ? more : count;
-        var random = new Random(seed);
-        double Between(double a, double b) => a + ((b - a) * random.NextDouble());
-        static Vector3D One(Vector3D v) => v * (1 / v.Magnitude);
-        var (looked, nearest) = (0, 0.0);
-        for (var n = 0; n < count; n++)
-        {
-            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
-            Vector3D up = new(0, 0, 1);
-            const double top = 5;
-            List<(Vector3D Way, double Out)> planes = [(up, top), (new(0, 0, -1), Between(0, 5))];
-            var sides = random.Next(3, 7);
-            var turned = Between(0, Math.PI);
-            for (var i = 0; i < sides; i++)
-            {
-                var (round, lean) = (turned + (2 * Math.PI * (i + Between(-0.2, 0.2)) / sides), Between(0.1, 1.4));
-                var side = new Vector3D(Math.Cos(round) * Math.Cos(lean), Math.Sin(round) * Math.Cos(lean), Math.Sin(lean));
-                var far = (side.Z * top) + (Math.Cos(lean) * Between(4, 15)); // so far from the middle where it would meet the opening
-                planes.Add((side, far));
-                foreach (var _ in Enumerable.Range(0, random.Next(0, 3)))
-                {
-                    // Between the two, and just under the edge where they meet.
-                    var (a, b) = (Between(0.1, 1), Between(0.05, 1));
-                    var between = (side * a) + (up * b);
-                    planes.Add((One(between), (((a * far) + (b * top)) / between.Magnitude) - Between(0.005, 0.3)));
-                }
-            }
-
-            var wall = Between(0.2, 3);
-            var solid = Within(planes);
-            var openings = solid.Faces().Where(f => f.NormalAt().Dot(up) > 1 - 1e-9 && Math.Abs(f.Center().Z - top) < 1e-6).ToList();
-            if (openings.Count != 1)
-            {
-                continue;
-            }
-
-            var truth = solid.Volume - Within(planes.Select((p, i) => (p.Way, i == 0 ? p.Out : p.Out - wall))).Volume;
-            var most = Assert.NotNull(Shells.AtMost(solid, openings, wall));
-            Assert.True(truth <= most * (1 + 1e-6), $"{seed}/{n}: by hand {truth}, at most {most}, wall {wall}");
-            (looked, nearest) = (looked + 1, Math.Max(nearest, most < 0.999 * solid.Volume ? truth / most : 0));
-        }
-
-        TestContext.Current.TestOutputHelper?.WriteLine($"{looked} solids, the fullest {nearest:P2} of a limit under its own volume");
-        Assert.True(looked > count / 2, $"{looked}");
-    }
-
-    // The shapes makers shell, rounded and leaning ones among them.
+    // The walls of a pocket opened at its floor stand on that floor, as they should.
     [Fact]
-    public void Everyday_shells_keep_within_the_limit()
+    public void Walls_that_stand_on_an_open_floor_arent_taken_to_cover_it()
     {
         var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
-        static Part Rounded(Part of, Func<Edge, bool> which, double by) => Kerf.Modeling.Operations.Fillet(of, of.Edges().Where(which).ToList(), by).Value;
-        static bool Standing(Edge e) => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 1;
-        static Part Drawn(Sketch of, double taper) => Kerf.Modeling.Operations.Extrude(of, 20, new ModelExtrudeOptions { Taper = Kerf.Geometry.Angle.FromDegrees(taper) }).Value;
-        Part box = new Kerf.Modeling.Box(40, 30, 20, align: up);
-        var upright = Rounded(box, Standing, 5);
-        (string Name, Part Solid)[] solids =
-        [
-            ("box", box), ("tile", new Kerf.Modeling.Box(80, 60, 5, align: up)), ("upright edges rounded", upright),
-            ("foot rounded too", Rounded(upright, e => e.PositionAt(0.5).Z < 1e-6, 3)), ("foot cut", Kerf.Modeling.Operations.Chamfer(box, box.Edges().Where(e => e.PositionAt(0.5).Z < 1e-6).ToList(), 3).Value),
-            ("cylinder", new Kerf.Modeling.Cylinder(15, 20, align: up)), ("cylinder, foot rounded", Rounded(new Kerf.Modeling.Cylinder(15, 20, align: up), e => e.PositionAt(0.5).Z < 1e-6, 4)),
-            ("cone widening", new Kerf.Modeling.Cone(10, 18, 20, align: up)), ("cone narrowing", new Kerf.Modeling.Cone(18, 10, 20, align: up)), ("flat cone narrowing", new Kerf.Modeling.Cone(40, 10, 8, align: up)),
-            // Run to a point, where Kerf throws if it is asked which way the face looks.
-            ("cone to a point", new Kerf.Modeling.Cone(15, 0, 20, align: up)), ("cone from a point", new Kerf.Modeling.Cone(0, 15, 20, align: up)),
-            ("cone from a point, cut aslant", (Part)(new Kerf.Modeling.Cone(0, 15, 20, align: up) - Placement.Translation(40, 0, 0) * Placement.Rotation(Axis3D.YAxis, Kerf.Geometry.Angle.FromDegrees(20)) * new Kerf.Modeling.Box(60, 100, 100))),
-            ("drafted out", Drawn(new Sketch(new Kerf.Modeling.Rectangle(40, 30)), -8)), ("drafted in", Drawn(new Sketch(new Kerf.Modeling.Rectangle(40, 30)), 8)), ("drafted in steeply", Drawn(new Sketch(new Kerf.Modeling.Rectangle(80, 70)), 55)),
-            ("rounded and drafted", Drawn(new Sketch(new RectangleRounded(40, 30, 5)), 5)),
-            ("bowl", (Part)(new Kerf.Modeling.Sphere(20) - Placement.Translation(0, 0, 25) * new Kerf.Modeling.Box(100, 100, 50))), ("ball cut high", (Part)(new Kerf.Modeling.Sphere(20) - Placement.Translation(0, 0, 37) * new Kerf.Modeling.Box(100, 100, 50))),
-            ("trough", (Part)(Placement.Rotation(Axis3D.XAxis, Kerf.Geometry.Angle.FromDegrees(90)) * new Kerf.Modeling.Cylinder(15, 40) - Placement.Translation(0, 0, 25) * new Kerf.Modeling.Box(100, 100, 50))),
-            ("L", (Part)(box - Placement.Translation(10, 8, 0) * new Kerf.Modeling.Box(40, 30, 40))), ("plate with a hole", (Part)(box - new Kerf.Modeling.Cylinder(5, 60))), ("tube", (Part)(new Kerf.Modeling.Cylinder(20, 20, align: up) - new Kerf.Modeling.Cylinder(12, 60))),
-        ];
-        var (made, nearest) = (0, 0.0);
-        foreach (var (name, solid) in solids)
-        {
-            foreach (var wall in new[] { 0.4, 1, 2, 3.5 })
-            {
-                foreach (var ways in new Vector3D[][] { [new(0, 0, 1)], [new(0, 0, -1)], [new(0, 0, 1), new(0, 0, -1)] })
-                {
-                    foreach (var join in new[] { JoinKind.Intersection, JoinKind.Arc })
-                    {
-                        var openings = ways.Select(w => Facing(solid, w)).DistinctBy(f => f.GetHashCode()).Where(f => ways.Any(w => f.NormalAt().Dot(w) > 0.99)).ToList();
-                        if (openings.Count < ways.Length || !Kerf.Modeling.Operations.Offset(solid, -wall, new ModelOffsetOptions { Openings = [.. openings], Join = join }).TryGetValue(out var shell))
-                        {
-                            continue;
-                        }
-
-                        made++;
-                        var most = Assert.NotNull(Shells.AtMost(solid, openings, wall));
-                        var share = shell.Volume / most;
-                        nearest = Math.Max(nearest, share);
-                        TestContext.Current.TestOutputHelper?.WriteLine($"{name}, {wall}, {ways.Length} open ({ways[0].Z}), {join}: {share:P1} of {most:0.#}{(most >= solid.Volume * 0.999 ? " (the solid's own)" : "")}");
-                        Assert.Null(Shells.Overfull(shell, solid, openings, wall));
-                    }
-                }
-            }
-        }
-
-        TestContext.Current.TestOutputHelper?.WriteLine($"{made} shells, the fullest {nearest:P2} of its limit");
-        Assert.True(made > 150, $"{made}");
+        var tray = (Part)(new Kerf.Modeling.Box(40, 30, 10, align: up) - Placement.Translation(0, 0, 4) * new Kerf.Modeling.Box(20, 16, 10, align: up));
+        var floor = tray.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 4) < 1e-6);
+        var made = Shells.Hollowed(tray, 2, new ModelOffsetOptions { Openings = [floor], Join = JoinKind.Intersection });
+        Assert.Contains(made.Faces(), f => f.GeometryKind == GeometryKind.Plane && f.NormalAt().Z < -0.99 && Math.Abs(f.Center().Z - 4) < 1e-6);
     }
 
     // A dish in a lid, and it left open: it meets the lid's side at a sharp edge, so nothing is said of what curves smoothly, nor of rounding.

@@ -357,8 +357,7 @@ public sealed class RevolvedSplineShellTests
     public async Task A_solid_with_no_offset_face_shows_Kerfs_usual_volume_to_the_bit()
     {
         // A box, its upright edges filleted, and shelled inside: its faces are planes and cylinders, measured in closed
-        // form, so the figure shown is Kerf's usual one, bit for bit, and no finer measure is made. (Until 24 December 2026 every edge
-        // was rounded: a shell Kerf leaves closed over, which is refused now, below.)
+        // form, so the figure shown is Kerf's usual one, bit for bit, and no finer measure is made.
         var box = Box(40, 30, 20);
         var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".ParallelTo(Axis.Z)")), ("radius", Mm(3)));
         var shell = Node("op.shell", ("openings", Select("select.faces", Ref(round), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(2)), ("side", Choice("inside")));
@@ -407,76 +406,48 @@ public sealed class RevolvedSplineShellTests
     }
 
     [Fact]
-    public async Task A_shell_whose_wall_stops_short_of_the_rim_is_an_error_in_the_node_and_in_its_exported_code()
+    public async Task A_bowl_too_thick_for_its_side_to_reach_the_rim_is_refused_and_a_thinner_one_is_right()
     {
-        // At 40 mm outside Kerf (0.12.1 and 0.13.0 alike) stops the wall at the end of the side's own offset, 75.777 out and
-        // 17.9 below the rim, and closes it by a tolerance of 18.8 mm: a valid solid, 3.3% short of its volume. Kerf warns;
-        // Swarf refuses it (Shells), as does the C# it writes. At 30 mm the wall reaches, within 3e-6 of its volume.
+        // At 40 mm outside the wall ends 17.9 below the rim, at the end of the side's own offset. Until 0.13.1 Kerf closed the gap by a tolerance and called it valid (its issue
+        // 156); it refuses it now, and so do the node and the C# it writes. At 30 mm the wall reaches, within 3e-6 of its volume.
         var nodes = new[] { Bowl(Leaning), Node("op.revolve", ("sketch", Up)) };
         var shell = Node("op.shell", ("openings", Select("select.faces", Ref(nodes[1]), ".GroupBy(Axis.Y).Last()")), ("thickness", Mm(40)), ("side", Choice("outside")));
         var graph = await Filled(Linked([.. nodes, shell]));
         var refused = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(graph, Token))[shell.Id]);
         Say(refused);
-        Assert.Equal(Operations.Shells.Short, refused.Code);
-        Assert.Equal("The shell doesn't close: its wall, 40 mm thick, stops up to 17.889 mm short of an open face.", refused.Message);
-        Assert.StartsWith("Use thinner walls.", refused.Try, StringComparison.Ordinal);
-        Assert.Equal("The shell doesn't close: its wall, 1.5748 in thick, stops up to 0.70427 in short of an open face.", InWords.In(refused.Carrying.Message, NumberUnit.Inch));
+        Assert.Equal("modeling.offset-failed", refused.Code);
+        Assert.Equal("The shell couldn't be made with walls 40 mm thick.", refused.Message);
+        Assert.StartsWith("Make the walls thinner", refused.Try, StringComparison.Ordinal);
 
         var thrown = Assert.ThrowsAny<Exception>(() => ExportTests.Run(Export.CSharpExport.Export(graph)));
-        Assert.Contains(refused.Message, (thrown.InnerException ?? thrown).Message, StringComparison.Ordinal);
+        Assert.Contains("modeling.offset-failed", (thrown.InnerException ?? thrown).Message, StringComparison.Ordinal);
 
         var (reaches, _) = await Shelled(Leaning, false, 30, "outside");
         var expected = Outside(new Meridian(Leaning), 30);
         Assert.InRange(((Kerf.Topology.Shape)Assert.IsType<PartValue>(reaches).Part).IntegrateVolume(new MassOptions { Tolerance = 1e-8 }).Value, expected * (1 - 1e-5), expected * (1 + 1e-5));
     }
 
-    // Circles lofted in turn, (radius, height), and shelled through their top: Kerf's own calls, as the line was measured on them.
-    // The volumes are by Pappus on the side's meridian in 20,000 strips, apart from Kerf's offset. How loosely Kerf held the
-    // shell doesn't tell the right from the wrong: the vase 3 mm inside is right with a tolerance a quarter of its wall, where a
-    // bowl leaning 7° out is wrong with an eighth; where the wall ends does.
+    // Circles lofted in turn, (radius, height), and shelled through their top: Kerf's own calls. The volumes are by Pappus on the side's meridian in 20,000 strips, apart
+    // from Kerf's offset. How loosely Kerf held the shell didn't tell the right from the wrong; from 0.13.1 it refuses the wrong ones (null here).
     [Theory]
     [InlineData(new double[] { 20, 0, 20, 20, 24, 40 }, -2, 12013.402)] // the tolerance grown to 0.076 mm
     [InlineData(new double[] { 20, 0, 20, 20, 22, 40 }, 30, 450764.737)] // 0.70 mm
     [InlineData(new double[] { 22, 0, 23.5, 7, 16, 18 }, -3, 11560.033)] // 0.75 mm
     [InlineData(new double[] { 22, 0, 23.5, 7, 16, 18 }, -4, null)] // 3.47 mm, 4% short
     [InlineData(new double[] { 15, 0, 20, 20, 35, 40 }, 15, null)]
-    public void A_shell_is_refused_by_where_its_wall_ends_not_by_how_loosely_Kerf_holds_it(double[] circles, double thickness, double? volume)
+    public void A_lofted_shell_is_right_or_refused_however_loosely_Kerf_holds_it(double[] circles, double thickness, double? volume)
     {
         var made = Kerf.Modeling.Operations.Loft([.. circles.Chunk(2).Select(c => Kerf.Topology.Placement.Translation(0, 0, c[1]) * new Circle(c[0]))]).Value.Part;
         var top = made.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
         var shelled = Kerf.Modeling.Operations.Offset(made, thickness, new Kerf.Modeling.ModelOffsetOptions { Openings = [top] });
-        Assert.Contains(shelled.Diagnostics, d => d.Code.Value == "offset.tolerance-grown");
-        var refused = Operations.Shells.StopsShort(shelled, made, [top], thickness);
-        TestContext.Current.TestOutputHelper?.WriteLine(refused?.Message ?? "reaches");
-        Assert.Equal(volume is null, refused is not null);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{(shelled.IsSuccess ? "made" : shelled.Error)}");
+        Assert.Equal(volume is null, shelled.IsFailure);
         if (volume is { } expected)
         {
+            Assert.Contains(shelled.Diagnostics, d => d.Code.Value == "offset.tolerance-grown");
+            Assert.Equal((null, null), Operations.Shells.Judged(shelled, made, [top], thickness, JoinKind.Arc));
             Assert.InRange(((Kerf.Topology.Shape)shelled.Value).IntegrateVolume(new MassOptions { Tolerance = 1e-8 }).Value, expected * (1 - 2e-4), expected * (1 + 2e-4));
         }
-    }
-
-    [Theory]
-    [InlineData("", 3, 2)] // every edge
-    [InlineData("", 5, 4)]
-    [InlineData(".GroupBy(Axis.Z).Last()", 3, 1)] // the top's alone
-    public async Task A_shell_whose_openings_edges_were_rounded_first_is_refused_as_Kerf_leaves_it_closed_over(string edges, double radius, double wall)
-    {
-        // Kerf 0.12.1 and 0.13.0 give a valid solid, with no warning and the right volume (of 3 and 2: 6798.47, by hand), whose top is still there: the
-        // opening's own face, whole, and one of the inside's, edges 2 mm below, lying on it. In the view, a box with its lid on.
-        var box = Box(40, 30, 20);
-        var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), edges)), ("radius", Mm(radius)));
-        var shell = Node("op.shell", ("openings", Select("select.faces", Ref(round), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(wall)), ("side", Choice("inside")));
-        var results = await new Evaluator().Evaluate(await Filled(Graph.Of(box, round, shell)), Token);
-        var refused = Assert.IsType<ErrorValue>(results[shell.Id]);
-        Assert.Equal(Operations.Shells.Short, refused.Code);
-        Assert.StartsWith("The shell doesn't open: the solid curves smoothly into an open face", refused.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Round those edges after the shell", refused.Try, StringComparison.Ordinal);
-
-        var solid = Assert.IsType<PartValue>(results[round.Id]).Part;
-        var top = solid.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
-        var kerfs = Kerf.Modeling.Operations.Offset(solid, -wall, new Kerf.Modeling.ModelOffsetOptions { Openings = [top] }).Value;
-        Assert.True(kerfs.IsValid);
-        Assert.Equal(2, kerfs.Faces().Count(f => ((Kerf.Topology.Shape)f).DistanceTo(new Point3D(0, 0, 10)) < 1e-6)); // where there should be none
     }
 
     [Fact]
@@ -487,7 +458,7 @@ public sealed class RevolvedSplineShellTests
         var top = made.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
         var shelled = Kerf.Modeling.Operations.Offset(made, -2, new Kerf.Modeling.ModelOffsetOptions { Openings = [top] });
         var said = Assert.Single(KerfWarnings.Said(shelled.Diagnostics, "op.shell"), w => w.Code == "offset.tolerance-grown");
-        Assert.StartsWith("The shell's faces meet only to within 0.0755 mm in places, though its walls reach its flat openings", said.Message, StringComparison.Ordinal);
+        Assert.StartsWith("The shell's faces meet only to within 0.0755 mm in places: its volume", said.Message, StringComparison.Ordinal);
     }
 
     [Fact]

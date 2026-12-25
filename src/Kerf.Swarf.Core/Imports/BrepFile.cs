@@ -47,7 +47,7 @@ public static class BrepFile
         // </not-exported>
         KerfFaults.Check(read.Diagnostics, $"reading {name}", asked: true);
         // What Kerf warns of as it reads is about the solids it gives, so it is kept, but its scaled root, said below in
-        // Swarf's words with the scale, and a mirror inside a solid, which ExactSolids makes part of the solid or refuses.
+        // Swarf's words with the scale, and a mirror inside a solid that Kerf couldn't settle, which ExactSolids refuses or turns round.
         if (read.IsSuccess)
         {
             Warned.Keep(System.Linq.Enumerable.Where(read.Diagnostics, d => d.Code != global::Kerf.Exchange.ExchangeDiagnostics.RootScaled && d.Code != global::Kerf.Exchange.ExchangeDiagnostics.MirrorInside));

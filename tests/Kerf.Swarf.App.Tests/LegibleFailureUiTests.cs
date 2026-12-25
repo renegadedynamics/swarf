@@ -128,7 +128,7 @@ public sealed class LegibleFailureUiTests
         var legend = Assert.Single(view.Model.Session.Legend); // said, so an unmarked model isn't read as nothing wrong
         Assert.Equal("Kerf didn't say where this failed, so nothing is marked", legend.Text);
         Assert.False(legend.Swatch);
-        Assert.StartsWith("The shell couldn't be made with walls 4 mm thick.", Find<TextBlock>(view, "Result.error").Text, StringComparison.Ordinal);
+        Assert.StartsWith("The shell couldn't be made with walls 4 mm thick: the solid curves smoothly into an open face", Find<TextBlock>(view, "Result.error").Text, StringComparison.Ordinal);
         Assert.False(Has<Button>(view, "Result.error.frame")); // nothing to frame
         Assert.True(Has<Button>(view, "Result.error.copy"));
     }

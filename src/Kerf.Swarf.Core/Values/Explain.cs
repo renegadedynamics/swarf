@@ -331,7 +331,7 @@ public static class Explain
                    (TryInput(c, "corners") is ChoiceValue { Choice: Operations.BuiltIn.SharpCorners } ? "" :
                     "Or choose Sharp for the Corners, which can build where rounded ones can't (round an extrusion tapered with its Corners Rounded, say). ")
                  : "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +
-                   "filleting, or try the other side. ") +
+                   "filleting, or before the cuts that slant across it, or try the other side. ") +
              "Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: make such a corner tangent, or clearly a corner.")),
         // Kerf's limit is one face's (the one it names), so a number to try is given only where the node thickens that face
         // alone; given several, another face may take less, and the limit is said as the face's. Where Kerf can only bound
@@ -628,7 +628,9 @@ public static class Explain
                (TryInput(c, "rail") is null ? "." : ": the Rail turns the profile too fast."),
                TryInput(c, "rail") is null ? "Extrude the profile instead, which goes straight." : "Make the Rail go round the path more slowly, or the profile smaller.")
             : ("The sweep folds back through itself, so its solid would be wrong, and it was refused: the profile may be too large for the path's bends, or the path may cross itself.",
-               "Make the profile smaller than the path's tightest bend, or the bend gentler; and check the path doesn't cross itself.")),
+               "Make the profile smaller than the path's tightest bend, or the bend gentler; and check the path doesn't cross itself. " +
+               // Kerf refuses some long springs that are clear of themselves, as it can't show that they are (its 0.13.1 changelog).
+               "Where it is plainly clear of itself, as a long spring can be, sweep a shorter length, and join copies of it end to end.")),
         // A curve given a Start a little way from a corner leaves a piece of its edge between the two too short for the corner's
         // turn (Kerf says which piece, how long, and how much the turn takes). Only where that edge whole has room for the turns at
         // both its ends, or starting at the corner wouldn't help either.
@@ -970,9 +972,13 @@ public static class Explain
         new([], ["offset.tolerance-grown"], c =>
             c.Value("offset.tolerance-grown", "largest") is { } loose && loose < 0.01
                 ? ($"Kerf had to loosen how closely the {c.Noun}'s faces meet, to {Operations.FeatureDepth.Millimetres(loose)}: its volume and anything cut from it are no surer than that.", null)
-                : ($"The {c.Noun}'s faces meet only to within {(c.Value("offset.tolerance-grown", "largest") is { } far ? Operations.FeatureDepth.Millimetres(far) : "a tolerance far past the one asked")} in places" +
-                   $"{(c.Operation == "op.shell" ? ", though its walls reach its flat openings" : "")}: its volume, and anything cut from it there, may be out by a little.",
+                : ($"The {c.Noun}'s faces meet only to within {(c.Value("offset.tolerance-grown", "largest") is { } far ? Operations.FeatureDepth.Millimetres(far) : "a tolerance far past the one asked")} in places: " +
+                   "its volume, and anything cut from it there, may be out by a little.",
                    "Look it over where it matters. A thinner wall may close more nearly; or make it as one solid less another: Cut a smaller copy from a larger one.")),
+        // A moved face within a hair of another, mostly: Kerf 0.13.1 can't tell whether they meet.
+        new(["op.move-faces"], ["offset.unverified"], c =>
+            ("Kerf couldn't tell whether the moved faces run into something: they may lie against another face of the solid, or as good as.",
+             "Look it over where they went. If they are meant to stop at another face, move them clearly short of it or past it.")),
         // Kerf 0.10.0 checks an offset's result for a face left out, and says where it couldn't.
         new([], ["offset.unverified"], c =>
             ($"The {c.Noun} couldn't be checked for a face left out: the thickness is too small beside how closely the faces are made.",
