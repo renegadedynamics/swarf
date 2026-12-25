@@ -263,12 +263,14 @@ public static class Shells
 
         // Round an axis, it bulges where it faces away from it: all over, as a ring's outer half does and its inner doesn't.
         var way = new Vector3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
+        // Looked at just inside its ends, as a cone that runs to a point (a rounded corner of a taper does) faces no way there, and Kerf throws.
+        static double At(int k) => System.Math.Clamp(k / 4.0, 1e-3, 1 - 1e-3);
         for (var u = 0; u <= 4; u++)
         {
             for (var v = 0; v <= 4; v++)
             {
-                var from = face.PositionAt(u / 4.0, v / 4.0) - axis.Origin;
-                if ((from - (way * from.Dot(way))).Dot(face.NormalAt(u / 4.0, v / 4.0)) < -1e-9)
+                var from = face.PositionAt(At(u), At(v)) - axis.Origin;
+                if ((from - (way * from.Dot(way))).Dot(face.NormalAt(At(u), At(v))) < -1e-9)
                 {
                     return false;
                 }

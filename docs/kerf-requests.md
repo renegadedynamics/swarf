@@ -692,9 +692,9 @@ that holds more than its walls could, `Shells.Overfull`).
 
 Found while mending curves on faces (25 December 2026): a smooth closed curve laid on faces, or made from two views, closes with a turn of 0.04 to 0.22 degrees, so a sweep refuses it #216 (`FaceCurves.Smooth` mends the turn, for as long as it lasts); and a line whose middle falls on an edge of a face is refused as inexact #217 (Swarf's message says how to go round it).
 
-Found while sorting Swarf's checks (25 December 2026), each still to be filed: a fillet takes a pin beside it away and says nothing; a sweep through sections along a trimmed line begins where the whole line did, and fails;
-`ProjectLines` of faces one by one fails where their lines lie on each other; `Offset` inside a ball cut by planes, with its default round corners, leaves walls far too thin and says nothing; and `Offset`
-of some solids cut by many planes throws where it should refuse.
+Found while sorting Swarf's checks (25 December 2026): a fillet or a chamfer takes a pin beside it away and says nothing #219; a sweep through sections along a trimmed line begins where the whole line did, and fails #220;
+`ProjectLines` of faces one by one fails where their lines lie on each other #221; `Offset` inside a ball cut by planes, with its default round corners, leaves walls far too thin and says nothing #218 (Swarf doesn't see it); and `Offset`
+of some solids cut by many planes throws where it should refuse #222.
 
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).

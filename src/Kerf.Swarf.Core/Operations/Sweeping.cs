@@ -1925,7 +1925,7 @@ public static class Sweeping
                     var whole = a < Join && b > edge.Length - Join;
                     (a, b) = whole ? (0, edge.Length) : (a, b);
                     // A straight one is drawn afresh: Kerf 0.13.0, as 0.12.1, runs a cone between two circles back to where a trimmed line's own line
-                    // starts, and fails where it would have come to a point before that (issue to be filed). (A solid's edge is such a line, whole or not.)
+                    // starts, and fails where it would have come to a point before that (Kerf #220). (A solid's edge is such a line, whole or not.)
                     run.Add(edge.GeometryKind == GeometryKind.Line ? new Line(edge.PositionAt(a / edge.Length), edge.PositionAt(b / edge.Length)).Edges()[0]
                         : whole ? edge : new SpaceCurves.Stretch(edge, false).Piece(a, b));
                 }

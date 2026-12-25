@@ -139,7 +139,7 @@ public class KerfStillTests
 
     // ----- Rounds and offsets
 
-    // Kerf's own changelog has it among its known faults; it has no issue.
+    // Kerf's own changelog has it among its known faults too.
     [Fact]
     public void A_round_takes_a_pin_beside_it_away()
     {
@@ -148,7 +148,7 @@ public class KerfStillTests
         var pinned = rounded.Add(new Part(new Cylinder(0.2, 1)).Moved(Placement.Translation(-9, 0, 5.5))).Value;
         var made = Fillet(pinned, pinned.Edges().Where(e => new[] { 0, 0.5, 1 }.All(t => Math.Abs(e.PositionAt(t).Z - 5) < 1e-6) && e.Radius is not 0.2).ToList(), 3);
         var top = made.TryGetValue(out var solid) ? solid.Bounds().Value.Maximum.Z : 6;
-        Still(top < 5.5 && !Warns(made), $"issue to be filed: the pin's top is at {top}, or it is said: {made.Error}", "Take Losses.Gone, and what calls it, out.");
+        Still(top < 5.5 && !Warns(made), $"Kerf #219: the pin's top is at {top}, or it is said: {made.Error}", "Take Losses.Gone, and what calls it, out.");
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public class KerfStillTests
         var path = ShapeFactory.Line(P(0, 0, 0), P(0, 0, 30)).Value.Trim(0.5, 1);
         static IShape At(double r, double z) => new Sketch(new Circle(r)).Moved(Placement.Translation(0, 0, z));
         var made = Sweep([At(2, 15), At(8, 30)], [path], new ModelSweepOptions { Multisection = true });
-        Still(made.IsFailure, $"issue to be filed: made, {(made.IsSuccess ? made.Value.Shape.Volume : 0)} mm³ of {5 * Math.PI * 84}", "Sweeping's Route.Piece needn't draw straight pieces afresh.");
+        Still(made.IsFailure, $"Kerf #220: made, {(made.IsSuccess ? made.Value.Shape.Volume : 0)} mm³ of {5 * Math.PI * 84}", "Sweeping's Route.Piece needn't draw straight pieces afresh.");
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public class KerfStillTests
     {
         var part = new Part(new Box(20, 20, 10)).Add(new Part(new Cylinder(10, 20))).Value;
         var made = DrawingOperations.ProjectLines([.. part.Faces().Select(f => new Part([(Shape)f]).Shape)], Camera.Top, cancellationToken: TestContext.Current.CancellationToken);
-        Still(made.Error?.Code.Value == "engine.out-of-range", $"issue to be filed: they are drawn, or: {made.Error}", "Projections can give Kerf the faces as they are, not as one shape.");
+        Still(made.Error?.Code.Value == "engine.out-of-range", $"Kerf #221: they are drawn, or: {made.Error}", "Projections can give Kerf the faces as they are, not as one shape.");
     }
 
     // ----- Letters, files and meshes

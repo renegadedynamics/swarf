@@ -505,7 +505,7 @@ The checks there are (sorted 25 December 2026, on Kerf 0.13.0; a code is `swarf.
 | `FaceMoves.Couldnt`, its words (`move-faces-stuck`) | A solid with a cavity, or free-curved faces, that can't be moved | #194, #193 | `No_face_of_a_solid_with_a_cavity_can_be_moved` |
 | `ThickenedFaces.Corners` (`thicken-corner-open`, `-past`) | Thicknesses that part, or run past each other, at a corner | #113 | `Faces_that_meet_at_a_corner_are_thickened_apart` |
 | `ThickenedFaces` (`thicken-walls-meet`) | A surface thickened until its walls run into each other | #130 | `A_wall_thickened_through_itself_is_called_valid` |
-| `Losses.Gone` (`round-took-faces`) | A pin or a boss a fillet or a chamfer took away | To be filed | `A_round_takes_a_pin_beside_it_away` |
+| `Losses.Gone` (`round-took-faces`) | A pin or a boss a fillet or a chamfer took away | #219 | `A_round_takes_a_pin_beside_it_away` |
 | `Losses.Shut` (`offset-lost-piece`) | A piece of a sketch lost where a hole closes round it | #119 | `An_offset_loses_a_piece_a_hole_closes_round` |
 | `SketchShapes.Rounded`, tried again in halves | The one corner of a single closed curve, refused | #157 | `The_one_corner_of_a_single_closed_curve_isnt_rounded` |
 | `Covering.CutOut`, made another way | A face whose hole touches its outline, refused | #124 | `A_face_whose_hole_touches_its_outline_isnt_made_of_wires` |
@@ -513,7 +513,7 @@ The checks there are (sorted 25 December 2026, on Kerf 0.13.0; a code is `swarf.
 | `Sweeping`'s stretches (`sweep-strays`) | A sweep that swells or pinches between its sections | #115 | `A_sweep_through_sections_runs_past_them_and_swells_between` |
 | `Sweeping.Beside` (`sweep-rail-short`, `-leans`) | A profile leant off its path by a rail that isn't beside it | #117 | `A_sweep_turned_to_a_shorter_rail_leans` |
 | `Sweeping` (`sweep-crease`) | A crease where a loop closes | #121 | `A_ring_swept_through_sections_creases_where_it_begins` |
-| `Sweeping`'s `Route.Piece`, straight pieces drawn afresh | A cone along a trimmed line, begun where the whole line did | To be filed | `A_cone_along_a_trimmed_line_begins_where_the_whole_line_did` |
+| `Sweeping`'s `Route.Piece`, straight pieces drawn afresh | A cone along a trimmed line, begun where the whole line did | #220 | `A_cone_along_a_trimmed_line_begins_where_the_whole_line_did` |
 | `SweepFigures`, its words for the tightest bend | Every bend judged by the largest section | #134 | `A_sweep_judges_every_bend_by_its_largest_section` |
 | `NearSweep`'s second tries and `Clears` (`sweep-not-folded`) | A square spring refused as one that folds | #158 | `A_square_spring_that_doesnt_fold_is_refused_as_one_that_does` |
 | `NearSweep.Nearness`, 0.0003 mm asked for | A sweep along many points wrong at Kerf's own tolerance | #181 | `A_rail_swept_at_Kerfs_own_tolerance_comes_out_wrong` |
@@ -523,7 +523,7 @@ The checks there are (sorted 25 December 2026, on Kerf 0.13.0; a code is `swarf.
 | `Patches.Near`, finer settings tried; `Gaps` (`enclose-open`) | A patch refused at its first settings; a gap Kerf doesn't place | #136 | `A_patch_through_a_point_is_refused_until_finer_settings_are_tried` |
 | `FaceCurves.Smooth`, the mending of turns | A smooth closed curve that closes at a turn | #216 | `A_smooth_closed_curve_laid_on_a_face_closes_at_a_turn` |
 | `Explain`, its words for `modeling.curve-inexact` | A line refused as its middle is on a face's edge | #217 | `A_line_whose_middle_falls_on_an_edge_of_a_face_is_refused_as_inexact` |
-| `Projections`, faces given as one shape | Faces given one by one that can't be drawn | To be filed | `Faces_whose_lines_lie_on_one_another_cant_be_drawn_one_by_one` |
+| `Projections`, faces given as one shape | Faces given one by one that can't be drawn | #221 | `Faces_whose_lines_lie_on_one_another_cant_be_drawn_one_by_one` |
 | `ExactSolids.FacingOut`, the mirror and back | A mirrored BREP solid of a volume less than nought | #155 | `A_solid_read_from_BREP_with_its_shell_mirrored_twice_has_a_volume_less_than_nought` |
 | `AssemblyExport.Named`, a child for each solid | A part of several solids whose colour a STEP loses | #132 | `A_part_of_two_solids_loses_its_colour_in_a_STEP` |
 | `Clashes.Finer` | A mesh off its solid however fine | #149, #178 | `A_hollowed_lofts_mesh_stays_off_it_however_fine` |
@@ -11084,7 +11084,7 @@ hold is worked out for a solid of flat, round, conical, ball and ring faces, and
     an opening beside a face that leans in towards it: no more than the wall by the opening's own area, and less where those faces say so.
   - **It refuses only what is surely wrong.** The bar the fault was found on is refused at each of four walls from 0.5 to 2 mm. Among 1,200 random solids (blocks, bars and balls cut by planes) the 557 right shells
     held at most 99.98% of their limit, and 381 everyday ones (boxes, rounded, chamfered and drafted blocks, cylinders, cones, tubes) no more than it, and none was refused (an open cylinder holds just what the limit says). Kerf made 29 wrong: the one that held
-    too much was refused, and the other 28 hold too little (mostly balls cut by planes with rounded corners, 0.2 to 3% short, and one by nearly three quarters), which this doesn't see: a fault of its own, still to be filed. Solids with lofted, turned or
+    too much was refused, and the other 28 hold too little (mostly balls cut by planes with rounded corners, 0.2 to 3% short, and one by nearly three quarters), which this doesn't see: a fault of its own, Kerf #218. Solids with lofted, turned or
     other free-curved faces aren't looked at.
 
 *Proposed* (24 December 2026, with Kerf 0.13.0; [kerf-features.md](kerf-features.md), step 23): **a Chamfer By a ball's radius**, a fourth Kind. The flat is cut where

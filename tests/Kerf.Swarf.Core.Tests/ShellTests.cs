@@ -542,6 +542,9 @@ public sealed class ShellTests
             ("foot rounded too", Rounded(upright, e => e.PositionAt(0.5).Z < 1e-6, 3)), ("foot cut", Kerf.Modeling.Operations.Chamfer(box, box.Edges().Where(e => e.PositionAt(0.5).Z < 1e-6).ToList(), 3).Value),
             ("cylinder", new Kerf.Modeling.Cylinder(15, 20, align: up)), ("cylinder, foot rounded", Rounded(new Kerf.Modeling.Cylinder(15, 20, align: up), e => e.PositionAt(0.5).Z < 1e-6, 4)),
             ("cone widening", new Kerf.Modeling.Cone(10, 18, 20, align: up)), ("cone narrowing", new Kerf.Modeling.Cone(18, 10, 20, align: up)), ("flat cone narrowing", new Kerf.Modeling.Cone(40, 10, 8, align: up)),
+            // Run to a point, where Kerf throws if it is asked which way the face looks.
+            ("cone to a point", new Kerf.Modeling.Cone(15, 0, 20, align: up)), ("cone from a point", new Kerf.Modeling.Cone(0, 15, 20, align: up)),
+            ("cone from a point, cut aslant", (Part)(new Kerf.Modeling.Cone(0, 15, 20, align: up) - Placement.Translation(40, 0, 0) * Placement.Rotation(Axis3D.YAxis, Kerf.Geometry.Angle.FromDegrees(20)) * new Kerf.Modeling.Box(60, 100, 100))),
             ("drafted out", Drawn(new Sketch(new Kerf.Modeling.Rectangle(40, 30)), -8)), ("drafted in", Drawn(new Sketch(new Kerf.Modeling.Rectangle(40, 30)), 8)), ("drafted in steeply", Drawn(new Sketch(new Kerf.Modeling.Rectangle(80, 70)), 55)),
             ("rounded and drafted", Drawn(new Sketch(new RectangleRounded(40, 30, 5)), 5)),
             ("bowl", (Part)(new Kerf.Modeling.Sphere(20) - Placement.Translation(0, 0, 25) * new Kerf.Modeling.Box(100, 100, 50))), ("ball cut high", (Part)(new Kerf.Modeling.Sphere(20) - Placement.Translation(0, 0, 37) * new Kerf.Modeling.Box(100, 100, 50))),
