@@ -1712,9 +1712,9 @@ public static class FreeCadDocument
                 var said = solids.Count == 1 ? o.Said : $"{o.Said}, solid {i + 1}";
 
                 // A solid stored mirrored or scaled (a location FreeCAD never writes, as it sets the shape's place from its
-                // rigid Placement) is the wrong shape or size: left out, never shown as right. One scaled anywhere, or mirrored as
-                // a whole, Kerf refused above; a mirror below, which Kerf reads, is found by its faces' placements, walked
-                // hearing Cancel. One of no volume is left out with them.
+                // rigid Placement) is the wrong shape or size: left out, never shown as right. One scaled or mirrored
+                // Kerf refused above, with no room for its copy; a mirror it leaves inside a solid, as it can't tell its outside, is found
+                // by its faces' placements, walked hearing Cancel. One of no volume is left out with them.
                 var inverted = false;
                 var faces = 0;
                 foreach (var face in solid.SubShapes<global::Kerf.Topology.Face>())
