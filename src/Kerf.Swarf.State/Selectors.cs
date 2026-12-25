@@ -331,7 +331,7 @@ public static class Selectors
     }
 
     /// <summary>What a node's own rule took (<see cref="Node.Taken"/>), in words: "a start at (0, 0, 10) mm", "place 2 of 3,
-    /// at (0, 0, 10) mm"; "nothing chosen" for a curve that starts where it was made from.</summary>
+    /// at (0, 0, 10) mm", "number 2 of 3, about (0, 0, 10) mm"; "nothing chosen" for a curve that starts where it was made from.</summary>
     public static string Took(Expectation took, NumberUnit unit)
     {
         if (took.Framed is { Origin: var o, Z: var z, X: var x })
@@ -339,6 +339,13 @@ public static class Selectors
             string Of(double[] d) => string.Create(CultureInfo.InvariantCulture, $"({d[0]:0.####}, {d[1]:0.####}, {d[2]:0.####})");
             string F(double mm) => InWords.Figure(mm, mm.ToString("0.####", CultureInfo.InvariantCulture));
             return $"{InWords.In($"a frame at ({F(o[0])}, {F(o[1])}, {F(o[2])}) mm", unit)}, pointing along {Of(z)}, its X along {Of(x)}, in its part as that is drawn";
+        }
+
+        if (took.Among is { } among)
+        {
+            var (b, start) = (among[took.AmongChosen], took.ChosenAt is null ? "" : $", and {Took(took with { Among = null }, unit)}");
+            string M(int k) => InWords.Figure((b[k] + b[k + 3]) / 2, ((b[k] + b[k + 3]) / 2).ToString("0.####", CultureInfo.InvariantCulture));
+            return $"number {(took.AmongChosen + 1).ToString(CultureInfo.InvariantCulture)} of {among.Count.ToString(CultureInfo.InvariantCulture)}, {InWords.In($"about ({M(0)}, {M(1)}, {M(2)}) mm", unit)}{start}";
         }
 
         if (took.ChosenAt is not { } p)

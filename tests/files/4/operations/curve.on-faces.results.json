@@ -1,0 +1,8 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "swarf.missing-argument",
+    "cause": "1",
+    "warnings": []
+  }
+}

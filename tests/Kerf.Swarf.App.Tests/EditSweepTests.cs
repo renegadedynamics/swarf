@@ -89,7 +89,7 @@ public sealed class EditSweepTests
     };
 
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "derived", "selected", "driven", "ruled", "merged", "sketched",
-                                                "holed", "insert-mount", "curved", "lofted", "joined", "railed"];
+                                                "holed", "insert-mount", "curved", "bridged", "lofted", "joined", "railed"];
 
     private static Graph GraphOf(string name) => name switch
     {
@@ -100,6 +100,7 @@ public sealed class EditSweepTests
         "planed" => Planed(),
         "derived" => Derived(),
         "curved" => Curved(),
+        "bridged" => Bridged(),
         "sketched" => Sketched(),
         "merged" => Merged(),
         "selected" => Selected(),
@@ -336,6 +337,35 @@ public sealed class EditSweepTests
         var tapers = N("value.list").WithBlocks(Block.Of("items", Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(1)))).WithName("tapers");
         var spike = N("op.sweep", ("path", Ref(line)), ("sketch", Ref(disc)), ("sections", Ref(tapers)), ("rail", Ref(level)), ("result", new Literal(new ChoiceValue("new"))));
         return Graph.Of(reach, block, corner, line, out_, path, disc, rod, rail, half, pin, placed, level, tapers, spike);
+    }
+
+    /// <summary>
+    /// Curves from other curves and from faces (docs/kerf-features.md, steps 25 to 27): a bridge between two lines, an edge of a block laid on
+    /// its underside and chosen by one of its corners, where a pin meets the block, a face's opening patched, and a curve from two views. So each curve,
+    /// face and point they are made of is deleted, moved and has steps added before it.
+    /// </summary>
+    public static Graph Bridged()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node n) => new(n.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var raw = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("raw");
+        var block = N("op.move", ("shape", Ref(raw)), ("by", Literals.Vector(0, 0, 2))).WithName("block");
+        var corner = N("point.along", ("curve", Sel.Edges(Ref(block), ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")),
+            ("measured", new Literal(new ChoiceValue("part"))), ("part", new Literal(new NumberValue(0, Dimension.None)))).WithName("corner");
+        var line = N("curve.line", ("start", Literals.Vector(5, 0, -5)), ("end", Literals.Vector(5, 0, 40))).WithName("line");
+        var level = N("curve.line", ("start", Literals.Vector(15, 0, -5)), ("end", Literals.Vector(15, 0, 40))).WithName("level");
+        var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30))).WithName("pin");
+        // From other curves and from faces (steps 25 to 27): each curve, face and point they are made of is deleted and moved.
+        var bridge = N("curve.bridge", ("from", Ref(line)), ("from-where", new Literal(new ChoiceValue("end"))), ("to", Ref(level)), ("to-where", new Literal(new ChoiceValue("end")))).WithName("bridge");
+        var laid = N("curve.on-faces", ("curve", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last().ParallelTo(Axis.X).GroupBy(Axis.Y).Last()")), ("faces", Sel.Faces(Ref(block), ".GroupBy(Axis.Z).First()")),
+            ("which", new Literal(new ChoiceValue("near"))), ("near", Ref(corner))).WithName("laid");
+        var meets = N("curve.where-faces-meet", ("first", Sel.Faces(Ref(pin), ".Where(GeomType.Cylinder)")), ("second", Sel.Faces(Ref(block), ".GroupBy(Axis.Z).Last()"))).WithName("meets");
+        var hole = N("curve.opening", ("faces", Sel.Faces(Ref(block), ".GroupBy(Axis.Z).Last()"))).WithName("hole");
+        var filled = N("op.patch", ("edges", Ref(hole))).WithName("filled");
+        var views = N("curve.from-views", ("first", Ref(line)), ("first-along", Literals.Vector(1, 0, 0)), ("second", Ref(level)), ("second-along", Literals.Vector(0, 1, 0))).WithName("views");
+        return Graph.Of(raw, block, corner, line, level, pin, bridge, laid, meets, hole, filled, views);
     }
 
     /// <summary>

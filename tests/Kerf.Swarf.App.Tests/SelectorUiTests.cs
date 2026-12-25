@@ -125,7 +125,7 @@ public sealed class SelectorUiTests
         await Settle(view);
 
         var layout = Assert.NotNull(view.Model.Session.ToolbarLayout());
-        Assert.Equal(4, layout.Buttons.Length); // fillet, chamfer, selector, similar
+        Assert.Equal(5, layout.Buttons.Length); // fillet, chamfer, selector, smooth run, similar
         var chamfer = layout.Buttons[1];
         var (x, y) = (chamfer.X + chamfer.Width / 2, chamfer.Y + chamfer.Height / 2);
         view.Model.Session.PointerDown(x, y, Viewer.PointerButton.Left);

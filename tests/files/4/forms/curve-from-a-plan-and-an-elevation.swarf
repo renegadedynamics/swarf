@@ -1,0 +1,149 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "83mbiwjxsa",
+      "operation": "curve.spline",
+      "arguments": {
+        "points": {
+          "list": [
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 0,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 20,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 8,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 0,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 40,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 0,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tgj5fkg5ug",
+      "operation": "curve.line",
+      "arguments": {
+        "start": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        },
+        "end": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 40,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 10,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "32jdv7g6et",
+      "operation": "curve.from-views",
+      "arguments": {
+        "first": {
+          "node": "83mbiwjxsa"
+        },
+        "second": {
+          "node": "tgj5fkg5ug"
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "made"
+          ],
+          "shape": {"centre": [0, 0, 0], "size": [0, 0, 0], "mean": [0, 0, 0]},
+          "places": [],
+          "chosen": 0,
+          "run": [],
+          "corners": [],
+          "on": []
+        }
+      }
+    }
+  ]
+}

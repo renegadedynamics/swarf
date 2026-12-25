@@ -1,0 +1,166 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 41,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "kkkxdfy6kp",
+      "name": "can",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 40,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "vyicdw29ae",
+      "name": "plate",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "zdmwsi7cng",
+      "operation": "curve.where-faces-meet",
+      "arguments": {
+        "first": {
+          "select": "faces",
+          "of": {
+            "node": "kkkxdfy6kp"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": 1,
+            "elements": [
+              {"type": "cylinder", "at": [10, 0, 20], "size": [20, 20, 40], "measure": 2513.2741, "facing": [[1, 0, 0]], "middle": [0, 0, 20]}
+            ],
+            "others": [],
+            "line": [0, 0, 1]
+          }
+        },
+        "second": {
+          "select": "faces",
+          "of": {
+            "node": "vyicdw29ae"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": 2,
+            "elements": [
+              {"type": "plane", "at": [0, 0, 5], "size": [40, 40, 0], "measure": 1600, "facing": [[0, 0, 1]]}
+            ],
+            "others": [],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "made"
+          ],
+          "shape": {"centre": [0, 0, 0], "size": [0, 0, 0], "mean": [0, 0, 0]},
+          "places": [],
+          "chosen": 0,
+          "run": [],
+          "corners": [],
+          "on": []
+        }
+      }
+    }
+  ],
+  "shapes": [
+    {
+      "centre": [0, 0, 20],
+      "size": [20, 20, 40],
+      "mean": [10, 0, 20],
+      "marks": [
+        {"kind": "ring", "outline": true, "at": [0, 0, 40], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]},
+        {"kind": "ring", "outline": true, "at": [0, 0, 0], "size": 10, "look": [0, 0, 1], "made": [1, 0, 0]}
+      ]
+    },
+    {
+      "centre": [0, 0, 2.5],
+      "size": [40, 40, 5],
+      "mean": [0, 0, 2.5],
+      "marks": [
+        {"kind": "corner", "outline": true, "at": [-20, -20, 0], "look": [1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, -20, 5], "look": [1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 20, 5], "look": [1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [-20, 20, 0], "look": [1, -1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -20, 0], "look": [-1, 1, 1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, -20, 5], "look": [-1, 1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 20, 5], "look": [-1, -1, -1], "made": [1, 1, 1]},
+        {"kind": "corner", "outline": true, "at": [20, 20, 0], "look": [-1, -1, 1], "made": [1, 1, 1]}
+      ]
+    }
+  ]
+}

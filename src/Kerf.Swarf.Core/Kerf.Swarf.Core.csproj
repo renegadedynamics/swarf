@@ -42,6 +42,7 @@
     <EmbeddedResource Include="Operations/SpaceCurves.cs" LogicalName="Kerf.Swarf.Core.Operations.SpaceCurves.cs" />
     <EmbeddedResource Include="Operations/Surfaces.cs" LogicalName="Kerf.Swarf.Core.Operations.Surfaces.cs" />
     <EmbeddedResource Include="Operations/Patches.cs" LogicalName="Kerf.Swarf.Core.Operations.Patches.cs" />
+    <EmbeddedResource Include="Operations/FaceCurves.cs" LogicalName="Kerf.Swarf.Core.Operations.FaceCurves.cs" />
     <EmbeddedResource Include="Operations/Assemblies.cs" LogicalName="Kerf.Swarf.Core.Operations.Assemblies.cs" />
     <EmbeddedResource Include="Operations/InnerParts.cs" LogicalName="Kerf.Swarf.Core.Operations.InnerParts.cs" />
     <EmbeddedResource Include="Operations/Lists.cs" LogicalName="Kerf.Swarf.Core.Operations.Lists.cs" />

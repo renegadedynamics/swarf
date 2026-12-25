@@ -55,7 +55,7 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
         (AQuote, "SketchMarks.cs", null, Said), (AQuote, "Problems.cs", null, Said), (AQuote, "PrintChecks.cs", "Text", Said), (AQuote, "FitChecks.cs", "Text", Said),
         .. Of(AQuote, "AssistantTools.cs", Said, "Result", "Detail", "Measured", "Check", "PrintCheck", "FitCheck", "Summary", "Import", "Selecting", "Remember", "Export"), (AQuote, "MainView.Imports.cs", null, Said), .. Of(AQuote, "MainView.Files.cs", Said, "WriteExportAsync", "SayExported"), (AQuote, "Announcements.cs", "Try", Said),
         (AQuote, "ModelView.cs", "DragFaces", Said), (AQuote, "ProblemsPanel.cs", "CheckAsync", Said), (AQuote, "GraphPanel.cs", "RowWords", Said), (AQuote, "FitPanel.cs", "Show", Said),
-        (AQuote, "GraphPanel.Header.cs", "PreviewChoice", Said), .. Of(AQuote, "PrintPanel.cs", Said, "Show", "Finding"), (AQuote, "ChoosingBar.cs", "Show", Said),
+        (AQuote, "GraphPanel.Header.cs", "PreviewChoice", Said), .. Of(AQuote, "PrintPanel.cs", Said, "Show", "Finding"), (AQuote, "ChoosingBar.cs", "Show", Said), (AQuote, "Exports.cs", "Listed", Said),
     ];
 
     private static IEnumerable<(string, string, string?, string)> Of(string rule, string file, string why, params string[] members) => members.Select(m => (rule, file, (string?)m, why));

@@ -1627,6 +1627,35 @@ public sealed class FileCompatibilityTests
                 yield return ("enclose-cut-from-a-solid", Graph.Of(can, post, shut, N("op.enclose", ("faces", Ref(shut)), ("result", Choice("cut")), ("target", Ref(post)))));
             }
 
+            // Curves from faces and other curves (steps 24 to 27): a ball run on with its curvature; an opening of a sheet with a hole, patched; a bridge
+            // part-way along an arc of edges, reaching further; a line laid on a can, chosen by a point; where a can meets a plate; and one from two views.
+            {
+                static Argument Vector(double x, double y, double z) => Kerf.Swarf.Core.Operations.Literals.Vector(x, y, z);
+                static Node Straight(double x1, double y1, double z1, double x2, double y2, double z2) => N("curve.line", ("start", Vector(x1, y1, z1)), ("end", Vector(x2, y2, z2)));
+                static Argument Number(double x) => new Literal(new NumberValue(x, Dimension.None));
+                var globe = N("part.sphere", ("diameter", Mm(20)), ("to-latitude", new Literal(new NumberValue(0, Dimension.Angle)))).WithName("ball");
+                yield return ("patch-with-curvature", Graph.Of(globe, N("op.patch", ("edges", Sel.Edges(Ref(globe), ".GroupBy(Axis.Z).Last()")), ("beside", Choice("curvature")), ("faces", Faces(globe, ".Where(GeomType.Sphere)")))));
+
+                var can = N("part.cylinder", ("diameter", Mm(20)), ("height", Mm(40))).WithName("can");
+                var plate = N("part.box", ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(5))).WithName("plate");
+                var bored = N("op.cut", ("target", Ref(plate)), ("tool", Ref(can))).WithName("bored");
+                var opening = N("curve.opening", ("faces", Faces(bored, ".GroupBy(Axis.Z).Last()")), ("which", Choice("near")), ("near", Vector(10, 0, 5)));
+                yield return ("opening-patched", Graph.Of(can, plate, bored, opening, N("op.patch", ("edges", Ref(opening)))));
+
+                var lip = N("curve.of-edges", ("edges", Sel.Edges(Ref(can), ".GroupBy(Axis.Z).Last()"))).WithName("rim");
+                var far = Straight(30, 0, 60, 40, 0, 60);
+                yield return ("bridge-from-part-way-round-a-rim", Graph.Of(can, lip, far, N("curve.bridge", ("from", Ref(lip)), ("from-where", Choice("part")), ("from-part", Number(0.25)),
+                    ("from-other-way", new Literal(new BooleanValue(true))), ("to", Ref(far)), ("to-where", Choice("start")), ("to-reach", Number(1.5)))));
+
+                var line = Straight(-8, -20, 10, 8, -20, 20);
+                yield return ("curve-on-a-can", Graph.Of(can, line, N("curve.on-faces", ("curve", Ref(line)), ("faces", Faces(can, ".Where(GeomType.Cylinder)")), ("direction", Vector(0, 1, 0)),
+                    ("which", Choice("near")), ("near", Vector(0, -10, 15)), ("try-for", Choice("10-minutes")))));
+                yield return ("where-a-can-meets-a-plate", Graph.Of(can, plate, N("curve.where-faces-meet", ("first", Faces(can, ".Where(GeomType.Cylinder)")), ("second", Faces(plate, ".GroupBy(Axis.Z).Last()")))));
+
+                var (plan, elevation) = (N("curve.spline", ("points", new ArgumentList([Vector(0, 0, 0), Vector(20, 8, 0), Vector(40, 0, 0)]))), Straight(0, 0, 0, 40, 0, 10));
+                yield return ("curve-from-a-plan-and-an-elevation", Graph.Of(plan, elevation, N("curve.from-views", ("first", Ref(plan)), ("second", Ref(elevation)))));
+            }
+
             // What a loft follows (step 12b): rails given as nodes in a written list, a bend in a sketch as its centreline, both
             // together, and a ring.
             static Node Curve(params (double X, double Y, double Z)[] points) => N("curve.spline", ("points", new ArgumentList([.. points.Select(p =>
@@ -2528,6 +2557,7 @@ public sealed class FileCompatibilityTests
                 var lid = N("op.patch", ("edges", Sel.Edges(Ref(box), ".GroupBy(Axis.Z).Last()")));
                 var parts = N("value.list").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(lid)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0.3))),
                     N("select.faces", ("select", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).First()"))), N("select.faces", ("select", Sel.Faces(Ref(box), ".GroupBy(Axis.Z)[1]")))));
+                yield return ("openings-of-four-walls", Graph.Of(box, N("curve.opening", ("faces", Sel.Faces(Ref(box), ".GroupBy(Axis.Z)[1]")))));
                 yield return ("enclose-with-a-gap", Graph.Of(box, lid, parts, N("op.enclose", ("faces", Ref(parts)))));
             }
 

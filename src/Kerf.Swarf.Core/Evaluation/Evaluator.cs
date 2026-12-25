@@ -3262,7 +3262,7 @@ public sealed class Evaluator
 
             var value = BuiltIn.Remembered(selection, entry?.Expect, selector.Selects, AxisSources.Has(graph, selector));
             // Where a rule had nothing to choose (a made curve's start is its own) there is nothing to check.
-            if (entry is { AsMade: true, Expect.Types: not ["made"] } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
+            if (entry is { AsMade: true, Expect.NothingChosen: false } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
             {
                 NotChecked(way);
                 value = value with
@@ -3272,7 +3272,7 @@ public sealed class Evaluator
                         .. value.Warnings,
                         new Notice(BuiltIn.SelectionNotChecked,
                             selector.Selects == Selects.Places
-                                ? $"Not checked yet: this remembers {(entry.Expect.Types is ["meetings"] ? "which place it took" : entry.Expect.Types is [Expectation.FrameKind] ? "where it was and which way it pointed" : "where it started")} when {Made(way)} was made. Check it, and remember it."
+                                ? $"Not checked yet: this remembers {(entry.Expect.Among is not null ? "which one it took" : entry.Expect.Types is ["meetings"] ? "which place it took" : entry.Expect.Types is [Expectation.FrameKind] ? "where it was and which way it pointed" : "where it started")} when {Made(way)} was made. Check it, and remember it."
                                 : $"Not checked yet: this selector remembers what it selected when {Made(way)} was made ({entry.Expect.Count} " +
                                   $"{(selector.Selects == Selects.Edges ? entry.Expect.Count == 1 ? "edge" : "edges" : entry.Expect.Count == 1 ? "face" : "faces")}). " +
                                   "Check it, and choose Remember this selection.")
@@ -3282,7 +3282,7 @@ public sealed class Evaluator
                     ],
                 };
             }
-            else if (entry is { AsMade: true, Expect.Types: not ["made"] })
+            else if (entry is { AsMade: true, Expect.NothingChosen: false })
             {
                 NotChecked(way);
             }

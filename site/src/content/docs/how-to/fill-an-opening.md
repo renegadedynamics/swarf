@@ -30,11 +30,18 @@ its Target to `can`.
 - A sketch of one closed shape, or a closed curve in space, such as a **Polyline**.
 - A surface: its open edge.
 - A **List** of these, for a loop that runs across several solids.
+- An **Opening in faces**, for a hole left between surfaces: give it the faces round the hole, and it finds the edge. If there are several
+  openings it lists them. Set **Which** to **The largest**, or to **Nearest a point** and give a point on the edge of the one you mean.
+  It remembers which it took, and warns if a change to the part makes it take another.
 
 ## Carry on the faces beside it
 
 Set **Beside the loop** to **Carry on faces** and pick the faces beside the loop, on the outside of it. The patch runs on from them with no crease.
 Over the flat top of half a ball, that gives the other half.
+
+Set it to **Carry on faces, curvature too** to have the patch bend as they do as well, so a reflection runs on across the join. The loop's other
+edges must leave the faces bending as they do: draw them with a [Bridge](/swarf/how-to/join-curves-and-lay-them-on-faces/), not a straight line.
+The inspector says how nearly it bends as the faces do, and it warns if that's more than 0.1% off.
 
 A patch can't stand square to its own loop, so it can't carry on the upright walls of a box or a cylinder. Round or slope the tops of the
 walls first.
@@ -68,7 +75,7 @@ Most patches take a few seconds. If one is refused because the time ran out, cho
 - **"The patch is not fully checked"** (a warning): Swarf couldn't tell whether it folds or passes through itself. It found nothing wrong, so
   look it over in the view, or fill the loop in parts.
 - **"The patch would pass through itself":** the loop is too twisted for one surface. Fill it in parts, with an edge drawn across it between them.
-- **"The patch swells … past its loop"** (a warning): the faces it carries on send it far out. Add a point to hold it in.
+- **"The patch swells … past its loop"** (a warning): the faces it carries on send it far out. Add a point to hold it in; or, with **curvature too**, set **Beside the loop** to **Free**.
 - **"The faces don't close, so they enclose nothing":** the message says whether there's a gap, where it is and how wide, or an
   opening where a face is missing. Fill an opening with a Patch of its edges. A thin strip can be either: if you left out a narrow face,
   such as the ring round a step, pick it and add it to the List.

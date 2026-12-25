@@ -1150,7 +1150,10 @@ loop; `meetings`, every place the curve meets the face (`count` of them, `chosen
 place of the one taken alone, `chosen` still its number of them all); or `made`, none, where nothing was chosen. `run` is the curve's edges in order from its start, each its number in
 the shape it was picked on, from 1, negative where the curve goes against the edge's own way (a made curve's segments, counted;
 empty for `made`); `corners` is where each of `run` begins, and for an open curve where the last ends; and `on`, for a run's start or for each meeting, which of `run` it is on, from 0, and what part of the way along
-it. A file whose node of such an operation has no `taken` is read as
+it. A node that takes one whole curve of several (`curve.opening`, `curve.on-faces`, `curve.where-faces-meet`, `curve.from-views`; 25 December
+2026, draft 41) also has, after `on`, `among`: each there was, as `[x, y, z, x, y, z, length]`, the least and greatest corners of the box round it, then how
+long it is; `among-chosen`, which of them it took, from 0; and `among-near`, the point it was the nearest to, where a point chose it. Beyond 256, those nearest the one taken.
+Without the three, there was no such choice. A file whose node of such an operation has no `taken` is read as
 remembering nothing, which is owed and said. Such an operation can't be written inside another argument as a `call`, which has
 nowhere to remember.
 

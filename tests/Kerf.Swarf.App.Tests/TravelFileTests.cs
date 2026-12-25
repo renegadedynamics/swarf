@@ -108,15 +108,17 @@ public sealed class TravelFileTests
     // opening. Its own reaches, and what it builds is as it was. Text only.
     // And again that day: Shells measures the inside corners of a shell with sharp ones too, and carries the checks of distance and box it does so by.
     // The enclosure's corners are rounded, so nothing of it is measured. Text only.
+    // The five with selectors moved on 25 December 2026: Expectation, written with them, also holds which of several curves a node took (Among), which
+    // none of these has. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("B7506A0D170BB86F", "22836262A0953832"),
+        ["bracket"] = ("B7506A0D170BB86F", "0A2A7EA0C114032E"),
         ["constrained-link"] = ("349CDE5F37A861C8", "AC16148C53AEB587"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "06B2254AF8D38CD0"),
-        ["flange, the bolt holes suppressed"] = ("", "A33221C631969B15"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "576853DDE7735777"),
+        ["flange, the bolt holes suppressed"] = ("", "3D28CF9D22ACAFD9"),
         ["hole-plate"] = ("928EB280015DE444", "DD305904207FA90B"),
-        ["sketched-link"] = ("FEAC927F2285AFC1", "5933466001CEE4D1"),
-        ["spacer"] = ("F2275F26EA8F8B22", "30440AB15CC56EE9"),
+        ["sketched-link"] = ("FEAC927F2285AFC1", "8D5F1D1060EBC117"),
+        ["spacer"] = ("F2275F26EA8F8B22", "40C523ED296694FD"),
     };
 
     [Fact]

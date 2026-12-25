@@ -164,6 +164,22 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// end, or on a circle, whose own end is no place on it a maker could tell, from where the curve starts.</summary>
     public System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On { get; init; } = [];
 
+    /// <summary>
+    /// For a node whose rule took one whole curve of several (an opening, a piece of a curve laid on faces): each there was, by the box round it, its
+    /// least corner then its greatest, and how long it is, in millimetres. Null where there was no such choice. Beside <see cref="Places"/>, as such a
+    /// curve may have a start to remember too.
+    /// </summary>
+    public System.Collections.Generic.IReadOnlyList<double[]>? Among { get; init; }
+
+    /// <summary>Which of <see cref="Among"/> was taken, from 0.</summary>
+    public int AmongChosen { get; init; }
+
+    /// <summary>The point that <see cref="AmongChosen"/> was the nearest to; null where no point chose it (it was the largest).</summary>
+    public double[]? AmongNear { get; init; }
+
+    /// <summary>Whether a node's rule had nothing to choose, so that nothing of it is missed or checked: a curve that was made, and wasn't one of several.</summary>
+    public bool NothingChosen => Types is ["made"] && Among is null;
+
     // For a run worked out now: its places as they would be, had it started elsewhere or run the other way. Never stored.
     private System.Collections.Generic.IReadOnlyList<double[][]> _others = [];
 
@@ -217,14 +233,23 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// <param name="others">For a run, its places had it started elsewhere or run the other way.</param>
     /// <param name="course">The curve: its edges from its start, each with whether it is run against its own way; how far along
     /// the first it starts; where on them each place is (<see cref="On"/>); and the point a distance from its start.</param>
+    /// <param name="among">Where a whole curve was one of several: each there was, which was taken and the point that chose it (<see cref="Among"/>).</param>
     /// <param name="shape">The shape the places are told by: the curve's own, or the face's for meetings; null where that is
     /// nothing's.</param>
     /// <param name="of">The shape the curve's edges are of; null for a curve that was made.</param>
     public static Expectation OfPlaces(string kind, System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D> places, int chosen,
                                        System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D>> others,
                                        (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, Func<double, Kerf.Geometry.Point3D> At) course,
-                                       ModelShape? shape, ModelShape? of)
+                                       (System.Collections.Generic.IReadOnlyList<double[]> All, int Chosen, Kerf.Geometry.Vector3D? Near)? among, ModelShape? shape, ModelShape? of)
     {
+        var all = among is { All: var each, Chosen: var one } ? (Boxes: each.Select(b => b.Select(Round).ToArray()).ToList(), One: one) : default;
+        if (all.Boxes is { Count: > MostElements } crowd)
+        {
+            // Beyond the most kept, those nearest the one taken, which are the ones it could be mistaken for.
+            var kept = Enumerable.Range(0, crowd.Count).OrderBy(k => k == all.One ? -1 : Apart(crowd[k], crowd[all.One])).Take(MostElements).ToList();
+            all = ([.. kept.Select(k => crowd[k])], 0);
+        }
+
         static double[] At(Kerf.Geometry.Point3D p) => [Round(p.X), Round(p.Y), Round(p.Z)];
         var (placed, given) = (kind.EndsWith("-start", StringComparison.Ordinal), kind.Contains('-', StringComparison.Ordinal));
         kind = kind.Split('-')[0];
@@ -253,6 +278,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             Run = run,
             Corners = corners,
             On = [.. on.Select(o => (o.Edge, Math.Clamp(Math.Round(o.Part, 6), 0, 1)))],
+            Among = all.Boxes,
+            AmongChosen = all.One,
+            AmongNear = among is { Near: { } near } ? [Round(near.X), Round(near.Y), Round(near.Z)] : null,
             _others = [.. others.Select(o => o.Select(At).ToArray())],
             _course = ([.. course.Run.Select(r => r.Edge.Length)], course.Into, course.At, of is null),
             _given = given,
@@ -266,9 +294,10 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     public static void CheckedPlaces(string kind, System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D> places, int chosen,
                                      System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D>> others,
                                      (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, Func<double, Kerf.Geometry.Point3D> At) course,
+                                     (System.Collections.Generic.IReadOnlyList<double[]> All, int Chosen, Kerf.Geometry.Vector3D? Near)? among,
                                      ModelShape? shape, ModelShape? of, Expectation then)
     {
-        if (then.Differences(OfPlaces(kind, places, chosen, others, course, shape, of), "places") is { } difference)
+        if (then.Differences(OfPlaces(kind, places, chosen, others, course, among, shape, of), "places") is { } difference)
         {
             Warned.Add(SelectionChanged, difference);
         }
@@ -289,7 +318,88 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// it on the same part of its edges or, the face having moved, on the same part of the face (<see cref="Frames"/>).
     /// </para>
     /// </summary>
-    private string? PlacesDiffer(Expectation now)
+    private string? PlacesDiffer(Expectation now) =>
+        (AmongDiffers(now), StartDiffers(now)) is var (which, start) && which is not null && start is not null ? $"{which} {start}" : which ?? start;
+
+    // How far apart two of several are: how far the corners of the one's box would have to move to be the other's.
+    private static double Apart(double[] a, double[] b) => Math.Max(Distance(a[..3], b[..3]), Distance(a[3..6], b[3..6]));
+
+    /// <summary>
+    /// Why the one of several taken now isn't the one that was taken when this was made, or that it can't be told; null where it is shown to be the same.
+    /// <para>
+    /// It is told by where each of them lies. First as if nothing were resized: all where they were, or all moved alike, with the point or by themselves. Then by
+    /// their lengths, which no turning changes, where no two are alike. Then with all the others where they were, when the one left over is the same however it has
+    /// grown or moved. Last, by which is plainly the nearest to where which was, there or scaled as the whole was: one half as near again isn't plain.
+    /// </para>
+    /// </summary>
+    public string? AmongDiffers(Expectation now)
+    {
+        if (now.Among is not { Count: > 0 } today)
+        {
+            return null; // the only one there is, by a choice that refuses more
+        }
+
+        if (Among is not { Count: > 0 } then)
+        {
+            return "Which of several was taken when this was made isn't recorded, so whether it is still that one can't be told.";
+        }
+
+        const double plain = 1.5;
+        var (was, at) = (then[AmongChosen], today[now.AmongChosen]);
+        static string Of(double[] b) => $"about {Mm([(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2])}, {Point([b[6]], " ")} mm long";
+        var another = $"Another one is taken than when this was made: it is now the one {Of(at)}, and was the one {Of(was)}.";
+        var count = then.Count == today.Count;
+        static double[] Whole(System.Collections.Generic.IReadOnlyList<double[]> of) => [.. Enumerable.Range(0, 6).Select(i => i < 3 ? of.Min(b => b[i]) : of.Max(b => b[i]))];
+        var (outer, outerNow) = (Whole(then), Whole(today));
+        static Func<double[], double[]> Moved(double[] from, double[] to) => b => [.. Enumerable.Range(0, 6).Select(i => b[i] + to[i % 3] - from[i % 3])];
+        // Carried by the point, where that moved: with the part, as a point made from it does.
+        var point = AmongNear is { } p && now.AmongNear is { } q && Distance(p, q) > Frames.Fine ? Moved(p, q) : b => b;
+        Func<double[], double[]>[] ways = [b => b, point, Moved(outer, outerNow)];
+        if (count)
+        {
+            var all = ways.Where(put => then.All(b => today.Any(t => Apart(put(b), t) <= Frames.Fine)) && today.All(t => then.Any(b => Apart(put(b), t) <= Frames.Fine))).ToList();
+            if (all.Count > 0)
+            {
+                return all.Any(put => Apart(put(was), at) <= Frames.Fine) ? null : another;
+            }
+
+            // Turned whole, each is as long as it was.
+            bool Long(double[] a, double[] b) => Math.Abs(a[6] - b[6]) <= Frames.Fine + (1e-6 * a[6]);
+            if (then.All(b => today.Count(t => Long(b, t)) == 1) && today.All(t => then.Count(b => Long(b, t)) == 1))
+            {
+                return Long(was, at) ? null : another;
+            }
+        }
+
+        // The one that was taken is there still, and isn't the one taken.
+        if (today.Where((t, k) => k != now.AmongChosen).Any(t => Apart(was, t) <= Frames.Fine))
+        {
+            return another;
+        }
+
+        if (count && then.Count > 1 && then.Where((_, k) => k != AmongChosen).All(b => today.Where((_, k) => k != now.AmongChosen).Any(t => Apart(point(b), t) <= Frames.Fine)))
+        {
+            return null;
+        }
+
+        // Which of the old is plainly the one taken now, and the other way about; null where none is.
+        static double Size(double[] b) => Distance(b[..3], b[3..6]);
+        int? Plainly(Func<double[], double[]> put)
+        {
+            var moved = then.Select(put).ToList();
+            var near = moved.Select((b, k) => (K: k, Off: Apart(b, at))).OrderBy(x => x.Off).ToList();
+            var back = today.Select((t, k) => (K: k, Off: Apart(moved[near[0].K], t))).OrderBy(x => x.Off).ToList();
+            return back[0].K == now.AmongChosen && near[0].Off <= Math.Max(Size(moved[near[0].K]), Size(at)) &&
+                   (near.Count == 1 || near[1].Off >= plain * near[0].Off) && (back.Count == 1 || back[1].Off >= plain * back[0].Off) ? near[0].K : null;
+        }
+
+        double[] Scaled(double[] b) => [.. Enumerable.Range(0, 6).Select(i => i % 3 is var a && outer[a + 3] - outer[a] is var wide && wide > Frames.Fine
+            ? outerNow[a] + ((b[i] - outer[a]) * (outerNow[a + 3] - outerNow[a]) / wide) : b[i] + outerNow[a] - outer[a])];
+        return (Plainly(point) ?? (count && then.Count > 1 ? Plainly(Scaled) : null)) is { } same ? same == AmongChosen ? null : another
+            : $"Whether this is the one that was taken when this was made can't be told: it is now the one {Of(at)}, and was the one {Of(was)}.";
+    }
+
+    private string? StartDiffers(Expectation now)
     {
         var (was, is_) = (Types.Count == 1 ? Types[0] : "", now.Types.Count == 1 ? now.Types[0] : "");
         if (was == "made" && is_ == "made" || Places is not { } old || now.Places is not { } places)
@@ -922,7 +1032,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         // </not-exported>
         (Doubt is null ? "" : $"{Doubt};") + (Missed ? "missed;" : "") + $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
         (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") + (Line is { } line ? $";line={Join(line)}" : "") +
-        (Elements is { } elements ? $";e={elements.Count}" : "") + (Places is { } places ? $";p={string.Join("|", places.Select(Join))}@{Chosen};r={string.Join(",", Run)};on={string.Join("|", On.Select(o => Join([o.Edge, o.Part])))};c={string.Join("|", Corners.Select(Join))}" : "");
+        (Elements is { } elements ? $";e={elements.Count}" : "") + (Places is { } places ? $";p={string.Join("|", places.Select(Join))}@{Chosen};r={string.Join(",", Run)};on={string.Join("|", On.Select(o => Join([o.Edge, o.Part])))};c={string.Join("|", Corners.Select(Join))}" : "") +
+        (Among is { } among ? $";a={string.Join("|", among.Select(Join))}@{AmongChosen}{(AmongNear is { } near ? $"~{Join(near)}" : "")}" : "");
 
     internal static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
 
@@ -1511,7 +1622,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         Equals(Part, other.Part) && Equals(Others, other.Others) &&
         (Places is null) == (other.Places is null) && Chosen == other.Chosen && (Places ?? []).Count == (other.Places ?? []).Count &&
         (Places ?? []).Zip(other.Places ?? []).All(p => p.First.SequenceEqual(p.Second)) && Run.SequenceEqual(other.Run) && On.SequenceEqual(other.On) &&
-        Corners.Count == other.Corners.Count && Corners.Zip(other.Corners).All(p => p.First.SequenceEqual(p.Second));
+        Corners.Count == other.Corners.Count && Corners.Zip(other.Corners).All(p => p.First.SequenceEqual(p.Second)) &&
+        (Among is null) == (other.Among is null) && AmongChosen == other.AmongChosen && (AmongNear is null) == (other.AmongNear is null) && (AmongNear ?? []).SequenceEqual(other.AmongNear ?? []) &&
+        (Among ?? []).Count == (other.Among ?? []).Count && (Among ?? []).Zip(other.Among ?? []).All(p => p.First.SequenceEqual(p.Second));
 
     public override int GetHashCode() => ToString().GetHashCode(StringComparison.Ordinal);
 

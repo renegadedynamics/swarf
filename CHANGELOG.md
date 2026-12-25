@@ -147,6 +147,18 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   points, and how far it rises. One that folds back on itself, or swells far past its loop, warns; one that passes through itself,
   however narrowly, or can't come near enough, is an error; and where Swarf can't tell, it warns. It warns too of one that reaches outside its own edges, and, on a ball, where either part the loop leaves
   could be meant. **Try for** says how long it may take, 2 minutes unless you choose.
+- **A Patch can bend as the faces beside it do,** not only meet them with no crease, so a reflection runs on across the join: set
+  Beside the loop to **Carry on faces, curvature too**. The node says how nearly it bends as they do, and warns past 0.1%.
+- **Opening in faces: the edge round a hole left between faces,** ready for a Patch to fill. Where there are several it lists them
+  until you choose the largest or the one nearest a point. Faces that close all round, and a solid, are said to have none.
+  It remembers which it took, as the curves below do where there are several: if a change makes another the nearest or the
+  largest, it warns, and so does what is made from it. The same one grown or moved a little is followed.
+- **Bridge: a curve that joins two others smoothly,** with no corner and bending as each does, to sweep along, to follow as a loft's
+  rail, or as a Patch's free edge.
+- **Curve on faces** lays a curve on faces, straight along a direction or square to them. **Curve where faces meet** follows the line
+  where one face passes through another. **Curve from two views** makes one curve in space from a plan and an elevation. Each says how
+  near it lies to where it should, and stops at its **Try for**. A smooth closed one closes smoothly, so a Sweep follows it all
+  the way round, and every corner of a path is kept.
 - **A sweep along a curve through many points is right.** Kerf 0.13.0 by itself makes one that is a little out, whose mesh and cuts are far out;
   Swarf now asks for what measured best. Where Kerf still can't keep to the path, as on a very large one, the Sweep warns that it is likely wrong.
 - **Springs of a square wire that keep facing their axis are made.** Kerf 0.13.0 refuses some of many turns as folding, though they don't. Swarf asks

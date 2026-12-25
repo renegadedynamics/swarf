@@ -222,7 +222,7 @@ public sealed partial class Inspector
 
         // A step above suppressed (D2, "Suppress"): still offered, as a maker may mean it, but said for what it is.
         var above = HandingOn.SuppressedAbove(S.Graph, node.Id) is { } root ? Telling.Name(S.Graph, root) : null;
-        var took = selector.Selects != Selects.Places ? null : selected.Now?.Types is ["meetings"] ? "Remember this place"
+        var took = selector.Selects != Selects.Places ? null : selected.Now?.Among is not null ? "Remember this one" : selected.Now?.Types is ["meetings"] ? "Remember this place"
             : selected.Now?.Types is [Expectation.FrameKind] ? "Remember this frame" : "Remember where it starts";
         var words = (took ?? "Remember this selection") + (above is null ? "" : $", of the model without {above}");
         var remember = Ui.Button(words, () => _store.Dispatch(s => Commands.Remember(s, node.Id, parameter)));

@@ -688,6 +688,8 @@ the foot of a square boss can't be rounded #211; `BendPosition` is public and un
 
 Found while mending Shell: a cylinder cut by four slanted planes, shelled with sharp corners and one face open, holds up to twice what it should, valid and with nothing said #215. Swarf doesn't see it yet.
 
+Found while mending curves on faces (25 December 2026): a smooth closed curve laid on faces, or made from two views, closes with a turn of 0.04 to 0.22 degrees, so a sweep refuses it #216 (`FaceCurves.Smooth` mends the turn, for as long as it lasts); and a line whose middle falls on an edge of a face is refused as inexact #217 (Swarf's message says how to go round it).
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 

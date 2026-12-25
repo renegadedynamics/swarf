@@ -379,9 +379,18 @@ public static class Explain
             ("The loop crosses or touches itself, so no one surface fills it.", "Move the edges apart, or fill each side of the crossing with a Patch of its own.")),
         new(["op.patch"], ["modeling.patch-degenerate"], _ =>
             ("The loop encloses next to nothing: its edges lie along one line, or on one another.", "Check that the edges go round a gap, not along one and back.")),
-        new(["op.patch"], ["modeling.patch-corner-overconstrained"], _ =>
+        new(["op.patch"], ["modeling.patch-corner-overconstrained"], c => c.Value("modeling.patch-corner-overconstrained", "reason") is > 2.5
+                ? ("The patch can't bend as the faces do at a corner of the loop: they, or the edge beside them that is free, bend different ways there, and a surface bends one way at a point.",
+                   "Draw the free edges so that they bend as the faces do where they leave them, as a Bridge does; choose fewer of the faces; or set Beside the loop to Carry on faces, without their curvature.")
+                :
             ("The patch can't carry on the faces at a corner of the loop: they, or the edge beside them that is free, lean different ways there, and a surface leans one way at a point.",
              "Carry on fewer of the faces, those that run smoothly into one another where they meet; round the corner between them; or set Beside the loop to Free.")),
+        new(["op.patch"], ["modeling.patch-not-curvature-continuous"], c =>
+            c.Value("modeling.patch-not-curvature-continuous", "error") is { } bends
+                ? ($"The patch can't bend as the faces do along the edges it shares with them: the nearest bends {NumberValue.Format(Math.Round(100 * bends, 1))}% differently, and no more than 5% is taken.",
+                   "Make the loop's other edges bend as the faces do where they leave them, as a Bridge does; fill the loop in smaller parts; or set Beside the loop to Carry on faces, without their curvature.")
+                : ("No patch across this loop can bend as the faces beside it do. That takes a loop of three to eight sides, with a plain corner between each two.",
+                   "Set Beside the loop to Carry on faces, without their curvature; or draw an edge across the loop, so that each part has three or four sides.")),
         new(["op.patch"], ["modeling.patch-tangent-face"], _ =>
             ("The patch can't carry on the faces chosen: one of them has none of the loop's edges, or two of them share one.",
              "Choose only faces beside the loop, one at each edge. An edge of a solid has a face each side of it: choose the one the patch is to run on from.")),
@@ -412,6 +421,29 @@ public static class Explain
              "Move the loop off the middle of the ball, or put a point under Through points on the side to fill.")),
         new(["op.patch"], ["modeling.patch-failed", "construction.fill-*"], _ =>
             ("Kerf couldn't make a surface across this loop.", "Fill it in parts, each with four edges or fewer; and take out points that are close together.")),
+        // A bridge, and curves on faces: which of several, and what is closed or seen edge on, are Swarf's to say (Operations.FaceCurves).
+        new(["curve.bridge"], ["modeling.bridge-loops"], _ =>
+            ("The bridge would cross itself, or stop and turn back, so it was refused.",
+             "Choose the ends that face each other, move the curves further apart, or give a smaller From reach or To reach (under More options).")),
+        new(["curve.bridge"], ["modeling.bridge-end-undefined"], _ =>
+            ("One of the curves goes no one way where the bridge is to join it, or doesn't bend there: it comes to a stop, or has a corner.", "Choose another end, or a place a little along the curve; or set Meets them to Smoothly.")),
+        new(["curve.bridge"], ["modeling.bridge-not-continuous"], _ =>
+            ("The bridge doesn't carry on from its curves as closely as it must, so it was refused.", "Set From reach and To reach nearer 1, or Meets them to Smoothly.")),
+        new(["curve.on-faces"], ["modeling.projection-misses"], _ =>
+            ("The curve doesn't fall on the faces anywhere.", "Check the Direction, and that the faces picked are the ones above or below the curve that way.")),
+        new(["curve.from-views"], ["modeling.projection-misses"], _ =>
+            ("The two views don't overlap, so no curve looks like both.", "Draw both along the same stretch: seen from above and from the side, the curve must start and end at the same places.")),
+        new(["curve.where-faces-meet"], ["modeling.intersection-count"], _ =>
+            ("The faces don't meet.", "A face ends at its edges, and isn't carried on past them. Make one larger, or pick the face that does reach the other.")),
+        new(["curve.where-faces-meet"], ["modeling.intersection-tangent"], _ =>
+            ("The faces only touch, or lie on each other, so there is no one curve where they meet.", "Move one so that it passes through the other.")),
+        // Kerf loses a curve whose middle falls just on an edge of one of the faces (Kerf #217: "ProjectedCurve is inexact where a line's middle falls on
+        // an edge of a face"; FaceCurveTests has the test that fails once it is mended, and these words of the middle can go then).
+        new(["curve.on-faces"], ["modeling.curve-inexact"], _ =>
+            ("Kerf couldn't trace the curve on the faces closely enough, so it was refused rather than shown as right. That can be only because the curve's middle falls just on the edge of one of the faces.",
+             "Make the curve a little longer or shorter at one end, so that its middle is off the edge. If that doesn't help, use fewer faces, or a shorter curve.")),
+        new(["curve.where-faces-meet", "curve.from-views"], ["modeling.curve-inexact"], _ =>
+            ("Kerf couldn't trace the curve closely enough, so it was refused rather than shown as right.", "Use fewer faces, or a shorter curve; or one that doesn't run along the very edge of a face.")),
         new(["op.enclose"], ["modeling.enclose-not-manifold"], _ =>
             ("Three or more of the faces meet along one edge, so they don't close round one solid.", "Take out the face that isn't part of the outside: one across the inside, or one given twice.")),
         new(["op.enclose"], ["modeling.enclose-self-intersects"], _ =>

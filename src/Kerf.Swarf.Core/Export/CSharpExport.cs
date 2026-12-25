@@ -228,6 +228,15 @@ public static class CSharpExport
             parts.Add($"Run = [{string.Join(", ", e.Run.Select(n => n.ToString(CultureInfo.InvariantCulture)))}]");
             parts.Add($"Corners = [{string.Join(", ", e.Corners.Select(A))}]");
             parts.Add($"On = [{string.Join(", ", e.On.Select(o => $"({o.Edge.ToString(CultureInfo.InvariantCulture)}, {N(o.Part)})"))}]");
+            if (e.Among is { } among)
+            {
+                parts.Add($"Among = [{string.Join(", ", among.Select(A))}]");
+                parts.Add($"AmongChosen = {e.AmongChosen.ToString(CultureInfo.InvariantCulture)}");
+                if (e.AmongNear is { } near)
+                {
+                    parts.Add($"AmongNear = {A(near)}");
+                }
+            }
         }
 
         if (e.FrameX is { } frameX && e.FrameNormal is { } frameNormal)
@@ -493,6 +502,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // The rules of curves taken from faces and other curves, before those they call: a Patch's reading of faces, and a curve's.
+        if (Calls("FaceCurves."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FaceCurves.cs", "FaceCurves", "Swarf's rules for openings, bridges and curves on faces (C9): which of several is meant, and that each lies where it should.");
+        }
+
         // A Patch's and an Enclose's rules, before those they call: a face's triangles and a surface's boundary.
         if (Calls("Patches."))
         {
@@ -745,7 +760,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "InnerParts", "JointFrames", "Joints", "FrameMemory", "PartPlaces", "KeptWays", "Bills", "Clashes", "MeshMeeting", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Losses", "Shells", "FaceMoves", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "InnerParts", "JointFrames", "Joints", "FrameMemory", "PartPlaces", "KeptWays", "Bills", "Clashes", "MeshMeeting", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "FaceCurves", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Losses", "Shells", "FaceMoves", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1647,7 +1662,7 @@ public static class CSharpExport
         // Whether a list in the graph is made without an item that is off, and there is a loft, a curve through points, a Patch or an Enclose to say so. Then every such list
         // is written with what it was made without (Lists), which goes with it wherever it is handed on, as it does in the graph; the
         // rest read as they did.
-        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation is "op.loft" or "curve.polyline" or "curve.spline" or BuiltIn.SurfaceLoftId or BuiltIn.PatchId or BuiltIn.EncloseId) &&
+        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation is "op.loft" or "curve.polyline" or "curve.spline" or BuiltIn.SurfaceLoftId or BuiltIn.PatchId or BuiltIn.EncloseId or BuiltIn.OpeningId or BuiltIn.OnFacesId) &&
                                            _graph.EveryNode().Any(n => n.Operation == Operations.Flow.List && (n.Block("items")?.Nodes ?? []).Any(IsLeftOut));
 
         private bool? _leaves;
@@ -2570,7 +2585,7 @@ public static class CSharpExport
             var inBlock = context.Inputs is not null || context.Loops.Count > 0;
             if (!inBlock && taken.Expect is null)
             {
-                return took => frame ? $"Instance.NoPlacesRemembered({StringLiteral(Expectation.FrameKind)})" : $"Instance.NoPlacesRemembered({took[..took.IndexOf(',', StringComparison.Ordinal)]})";
+                return took => frame ? $"Instance.NoPlacesRemembered({StringLiteral(Expectation.FrameKind)})" : "Instance.NoPlacesRemembered(kind, among is not null)";
             }
 
             if (!_takings.TryGetValue(taken, out var number))
