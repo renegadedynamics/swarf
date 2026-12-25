@@ -120,6 +120,20 @@
             }
           }
         }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "made"
+          ],
+          "shape": {"centre": [0, 0, 0], "size": [0, 0, 0], "mean": [0, 0, 0]},
+          "places": [],
+          "chosen": 0,
+          "run": [],
+          "corners": [],
+          "on": []
+        }
       }
     }
   ],

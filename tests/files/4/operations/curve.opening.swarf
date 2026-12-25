@@ -25,6 +25,9 @@
         "which": {
           "choice": "only"
         }
+      },
+      "taken": {
+        "expect": "unset"
       }
     }
   ]

@@ -129,6 +129,26 @@
             }
           }
         }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "made"
+          ],
+          "shape": {"centre": [0, 0, 0], "size": [0, 0, 0], "mean": [0, 0, 0]},
+          "places": [],
+          "chosen": 0,
+          "run": [],
+          "corners": [],
+          "on": [],
+          "among": [
+            [-20, -20, 5, 20, 20, 5, 160],
+            [-10, -10, 5, 10, 10, 5, 62.8319]
+          ],
+          "among-chosen": 1,
+          "among-near": [10, 0, 5]
+        }
       }
     },
     {

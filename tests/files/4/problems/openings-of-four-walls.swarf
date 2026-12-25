@@ -71,6 +71,9 @@
             "others": []
           }
         }
+      },
+      "taken": {
+        "expect": "unset"
       }
     }
   ],
