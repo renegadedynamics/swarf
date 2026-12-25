@@ -708,6 +708,11 @@ walls: Kerf refuses such a shell now. **Left of it, wrong and silent:** an outsi
 Found while taking 0.13.1, wrong and silent, #231: `OffsetFaces` of any face of a solid in which two bores cut partly across each other loses the edge where they meet, and counts the room they share twice
 (Swarf refuses it, `FaceMoves.Judged`). Where the bores are nearer each other, no face of the plate can be moved, and Kerf ends in `engine.no-such-object`.
 
+From the seventh, scans of one operation at a time on 0.13.1 (25 December 2026). Wrong and called valid: a hole whose surface passes through a cone's point isn't drilled #233 (Swarf warns that nothing was cut); one tool
+lost at a seam, two commons of negative volume among them #234; a ring cut from a larger ring at no special place, 7.13 mm³ out #235; a second tool that hides a lost crossing #236 (Swarf gives Kerf one tool
+at a time, though a tool may be several solids); the mesh of lofted ovals with a cap a hair smaller, open and up to 24% too full #237; `Hollow` outwards by twice the round at a boss's foot, with sharp joins #238. Refused: a wall as thick
+as a round #239, and the underside of a box with a rounded top moved #240. Slow: a small ball at an oval bar's seam #241.
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
