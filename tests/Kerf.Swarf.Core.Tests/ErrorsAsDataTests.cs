@@ -572,25 +572,23 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
-    public async Task A_shell_of_a_filleted_body_thicker_than_its_fillets_fails_saying_so()
+    public async Task A_shell_opened_through_a_filleted_bodys_top_fails_saying_so()
     {
         var box = Box(40, 30, 20);
         var rounded = Node("op.fillet", ("edges", Select("select.edges", box, "")), ("radius", Mm(3)));
         Node Shell(double thickness) => Node("op.shell", ("openings", Select("select.faces", rounded, ".GroupBy(Axis.Z).Last()")),
                                              ("thickness", Mm(thickness)), ("side", Choice("inside")));
 
-        // Walls thinner than the fillets Kerf makes, but leaves closed over, as the top's own edges are rounded: refused by where the wall ends.
-        var thin = Shell(2);
-        Assert.Equal(Operations.Shells.Short, Assert.IsType<ErrorValue>((await Run(box, rounded, thin))[thin.Id]).Code);
-
-        // Thicker, the rounded corners' inner walls pass their centres: Kerf finds the solid wrong, and from 0.13.0 says it as a
-        // failed offset, as it is, where it said an invalid result.
-        var thick = Shell(4);
-        var error = Explained((await Run(box, rounded, thick))[thick.Id], "modeling.offset-failed");
-        Assert.Equal("The shell couldn't be made with walls 4 mm thick.", error.Message);
-        Assert.Contains("If the solid is filleted or curved, shell it before filleting", error.Try, StringComparison.Ordinal);
-        Assert.Empty(error.Where); // Kerf names no face for it (kerf-requests.md, 14.4), and Swarf invents none
-        Assert.Contains("The offset failed.", error.Detail, StringComparison.Ordinal); // Kerf's own words, whatever they say of why
+        // Walls thinner than the fillets and thicker alike: Kerf can't open the top, as its own edges are rounded.
+        foreach (var thickness in new double[] { 2, 4 })
+        {
+            var shell = Shell(thickness);
+            var error = Assert.IsType<ErrorValue>((await Run(box, rounded, shell))[shell.Id]);
+            Assert.Equal(Operations.Shells.Rounded, error.Code);
+            Assert.StartsWith($"The shell couldn't be made with walls {thickness} mm thick: the solid curves smoothly into an open face", error.Message, StringComparison.Ordinal);
+            Assert.StartsWith("Round those edges after the shell, not before it", error.Try, StringComparison.Ordinal);
+            Assert.False(string.IsNullOrWhiteSpace(error.Detail)); // Kerf's own words, whatever they say of why
+        }
     }
 
     [Fact]

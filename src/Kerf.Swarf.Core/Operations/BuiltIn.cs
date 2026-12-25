@@ -459,6 +459,11 @@ public static partial class BuiltIn
                 var (openings, thickness) = (i.Faces("openings").Faces, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"));
                 var join = i.Choice("corners") == SharpCorners ? JoinKind.Intersection : JoinKind.Arc;
                 var shelled = Shells.Made(solid, thickness, new Kerf.Modeling.ModelOffsetOptions { Openings = [.. openings], Join = join });
+                if (Shells.Couldnt(shelled, solid, openings, thickness) is { } couldnt)
+                {
+                    return Refusal(couldnt);
+                }
+
                 var (refused, warned) = Shells.Judged(shelled, solid, openings, thickness, join);
                 if (refused is not null)
                 {

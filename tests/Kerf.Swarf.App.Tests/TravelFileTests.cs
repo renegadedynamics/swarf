@@ -112,11 +112,14 @@ public sealed class TravelFileTests
     // none of these has. Text only.
     // The enclosure's moved again that day: Shells also refuses a shell that holds more than its walls could (Kerf #215). Its own doesn't, and what it
     // builds is as it was; and looks at a face just inside its ends for that. Text only.
+    // And again on 25 December 2026, on Kerf 0.13.1: Shells no longer looks for the faults Kerf mended (too much held, a wall short of a flat opening), and looks for a
+    // wall that runs on over one. Text only: written with the library as it was, on the same Kerf, the program gives the figure held before, and the
+    // two differ within Shells alone.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
         ["bracket"] = ("B7506A0D170BB86F", "0A2A7EA0C114032E"),
         ["constrained-link"] = ("349CDE5F37A861C8", "AC16148C53AEB587"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "AFAE4C2F64F25078"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "B3D75FDDDB3812FB"),
         ["flange, the bolt holes suppressed"] = ("", "3D28CF9D22ACAFD9"),
         ["hole-plate"] = ("928EB280015DE444", "DD305904207FA90B"),
         ["sketched-link"] = ("FEAC927F2285AFC1", "8D5F1D1060EBC117"),
