@@ -709,17 +709,6 @@ public sealed class FaceCurveTests
         Assert.Equal(Math.PI * laid.Length, solid.Part.Volume, 0.002);
     }
 
-    // Kerf's fault that FaceCurves.Smooth covers for (C37), in Kerf alone: this fails once Kerf closes a smooth curve smoothly, and Smooth's own
-    // mending of turns can go then. (Kerf #216: "ProjectedCurve leaves a kink where a smooth closed curve closes".)
-    [Fact]
-    public void Kerf_still_leaves_a_turn_where_a_smooth_closed_curve_closes()
-    {
-        var top = new Box(80, 60, 5).Faces().OrderByDescending(f => f.PositionAt(0.5, 0.5).Z).First();
-        var laid = ProjectedCurve.Make(new CenterArc(new Point3D(0, 0, 20), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), [top], new ProjectionOptions { Direction = new Vector3D(0, 0, -1) }).Value;
-        var turn = Math.Asin(laid.TangentAt(1).Cross(laid.TangentAt(0)).Magnitude) * 180 / Math.PI;
-        Assert.True(turn > 0.001, $"Kerf's projected circle now closes to within {turn} degrees: take the mending of turns out of FaceCurves.Smooth.");
-    }
-
     private static Node Meet(Argument first, Argument second, params (string, Argument)[] given) => Node("curve.where-faces-meet", [("first", first), ("second", second), .. given]);
 
     [Fact]

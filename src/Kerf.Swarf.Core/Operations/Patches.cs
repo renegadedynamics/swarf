@@ -12,8 +12,8 @@ namespace Kerf.Swarf.Core.Operations;
 /// markers only Kerf, System and LINQ are used, and every type is written as the exported file's usings find it.
 /// <para>
 /// The surface and the sewing are Kerf's. What is Swarf's: how close a patch must be; which side it faces; that one which
-/// folds, or swells far past its loop, is said to, as Kerf checks only some of its patches for a fold; and where and how wide a
-/// gap is that keeps faces from closing, as Kerf gives only the edges round it.
+/// folds, or swells far past its loop, is said to, as Kerf checks only some of its patches for a fold (Kerf #135); and where and how wide a
+/// gap is that keeps faces from closing, as Kerf gives only the edges round it (Kerf #136).
 /// </para>
 /// </summary>
 public static class Patches
@@ -289,7 +289,7 @@ public static class Patches
         return new Patched(Shell.Create([turned ? face.Reversed() : face]), patch.Report, rise <= hair ? 0 : rise, wraps, said);
     }
 
-    // The coarsest patch that is near enough. The finest Kerf can make comes nearest, but Kerf takes 15 s to enclose one that it takes
+    // The coarsest patch that is near enough, as Kerf refuses one its first settings don't bring near enough (Kerf #136). The finest Kerf can make comes nearest, but Kerf takes 15 s to enclose one that it takes
     // 0.3 s for where it is coarser, so each finer one is made only where the one before was refused for how near it came.
     private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, double? tolerance, int step, System.Action check)
     {

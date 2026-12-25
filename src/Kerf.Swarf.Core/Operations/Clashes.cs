@@ -230,7 +230,7 @@ public static class Clashes
 
     /// <summary>A solid's triangles, or, where those of a face are too far off it to compare with a mesh, finer ones if they are nearer: all of it again, as
     /// one face meshed apart wouldn't close with the rest. Tried once, and not used if Kerf warns of anything in them but how far off they are, which is measured
-    /// here: a face left out would only seem nearer. The first triangles' warnings are said either way.</summary>
+    /// here: a face left out would only seem nearer. For the mesh of a hollowed loft (Kerf #149) or a turned spline (Kerf #178). The first triangles' warnings are said either way.</summary>
     public static MeshMeeting.FitMesh Finer(Shape solid, MeshMeeting.FitMesh meshed)
     {
         if (meshed.Off is not { Length: > 0 } off || off.Max() <= MeshMeeting.Furthest)

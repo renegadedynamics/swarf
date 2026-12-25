@@ -106,7 +106,7 @@ public static class Projections
         }
 
         // Where a curved face turns out of sight is no edge of the shape: Kerf's line drawing finds it. Given the faces as one
-        // shape: given one by one, Kerf 0.13.0 fails where a line of one lies on a line of another.
+        // shape: given one by one, Kerf 0.13.0 fails where a line of one lies on a line of another (issue to be filed).
         if (faces.Any(f => !f.TryGetPlane(out _)))
         {
             var drawn = Warned.Value(global::Kerf.Drawing.DrawingOperations.ProjectLines(new[] { new Part(faces.Select(f => (Shape)f)).Shape }, global::Kerf.Drawing.Camera.Top));

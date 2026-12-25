@@ -386,8 +386,8 @@ public static class Lofts
     }
 
     // A ring joined by shape. Kerf joins each pair in turn, and closes a ring only where the corners, followed all the way
-    // round, come back to themselves; where they'd come back to others, it joins one pair otherwise, twisting it back, and says
-    // nothing. So each pair is held to how those two sections are joined alone. Where one isn't so, Kerf is given that pair's
+    // round, come back to themselves; where they'd come back to others, it joins one pair otherwise, twisting it back (Kerf #112),
+    // which 0.13.0 warns of and still makes. So each pair is held to how those two sections are joined alone. Where one isn't so, Kerf is given that pair's
     // own joins and tried again, which settles a ring where two ways are as good (a square to one turned 45 degrees); where that only
     // moves the twist to another pair, no ring of these sections is joined by shape, and it is refused.
     private static global::Kerf.Result<LoftedPart> RoundByShape(System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options)
@@ -874,7 +874,7 @@ public static class Lofts
                 "Ease the centreline, or loft without it; and please report it, with the file.");
         }
 
-        // Kerf gives none for a point, which stands in no plane.
+        // Kerf's own largest tilt leaves out a section that leans (Kerf #122), so each section's is looked at. It gives none for a point, which stands in no plane.
         var planes = Enumerable.Range(0, sections.Count).Where(n => sections[n].Type != ShapeKind.Vertex).ToList();
         var tilts = (centre.Tilts.Length == sections.Count ? [.. Enumerable.Range(0, sections.Count)] : planes)
             .Zip(centre.Tilts, (section, t) => (t.Degrees, Section: section)).ToList();
