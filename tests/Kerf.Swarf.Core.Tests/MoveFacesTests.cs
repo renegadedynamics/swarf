@@ -179,6 +179,18 @@ public sealed class MoveFacesTests
         Assert.StartsWith("The faces came out wrong: Kerf lost an edge", refused.Said, StringComparison.Ordinal);
     }
 
+    // Nearer each other, the same bores make Kerf fail inside itself, whichever face is moved: said for what it is, not in Kerf's words alone.
+    [Fact]
+    public void A_fault_inside_Kerf_where_two_bores_cross_is_said_in_a_makers_words()
+    {
+        var solid = (Part)(new Box(60, 40, 12, align: Up) - At(0, 0, 5) * Placement.Rotation(Angle.Zero, Angle.FromDegrees(90), Angle.Zero) * At(0, 0, -50) * new Cylinder(2, 100, align: Up)
+            - At(4, 2, -5) * new Cylinder(2, 40, align: Up) - At(-20, 12, -5) * new Cylinder(3, 40, align: Up));
+        var bore = solid.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).OrderByDescending(f => f.Center().Y).Take(1).ToList();
+        var refused = Assert.Throws<Refused>(() => FaceMoves.Moved(solid, bore, 1));
+        Assert.Equal("swarf.move-faces-stuck", refused.Code);
+        Assert.Contains("two holes run into one another", refused.Said, StringComparison.Ordinal);
+    }
+
     // A block's top with a ball cut out of it: raised, the dish goes on straight; lowered, it is only cut back, and right.
     [Theory]
     [InlineData(1, true)]

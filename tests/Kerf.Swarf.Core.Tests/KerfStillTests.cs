@@ -61,7 +61,7 @@ public class KerfStillTests
         var solid = Fillet(box, box.Edges().Where(e => e.Center().X > 19 && e.Center().Z > 19).ToList(), 5).Value;
         var made = Offset(solid, 0.5, new ModelOffsetOptions { Openings = [Facing(solid, new(0, 0, 1))] });
         var over = made.TryGetValue(out var shell) ? shell.Faces().Count(f => f.GeometryKind == GeometryKind.Plane && f.NormalAt().Z < -0.99 && Math.Abs(f.Center().Z - 20) < 1e-6) : 0;
-        Still(over > 0 && !Warns(made), $"Kerf #179: {over} faces over the opening, or refused: {made.Error}", "Take Shells.Covered out, and Shells.Amiss's refusal by it.");
+        Still(over > 0 && !Warns(made), $"Kerf #232: {over} faces over the opening, or refused: {made.Error}", "Take Shells.Covered out, and Shells.Amiss's refusal by it.");
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class KerfStillTests
             - Placement.Translation(4, 3, -5) * new Cylinder(2, 40, align: Up) - Placement.Translation(-20, 12, -5) * new Cylinder(3, 40, align: Up));
         var made = OffsetFaces(solid, [solid.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).MaxBy(f => f.Center().Y)!], -1);
         var off = made.TryGetValue(out var moved) ? moved.Volume - (solid.Volume - (Math.PI * 7 * 12)) : 0;
-        Still(Math.Abs(off) > 1 && !Warns(made), $"Kerf (no issue yet): {off} mm³ off, or refused: {made.Error}", "Take the edge lost, swarf.move-faces-wrong, out of FaceMoves.Judged.");
+        Still(Math.Abs(off) > 1 && !Warns(made), $"Kerf #231: {off} mm³ off, or refused: {made.Error}", "Take the edge lost, swarf.move-faces-wrong, out of FaceMoves.Judged.");
     }
 
     // In the changelog of Kerf 0.13.1, among what it doesn't mend.

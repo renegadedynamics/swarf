@@ -12,7 +12,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// Faces of a solid moved square to themselves, the faces beside them carried on to meet them (Move faces; Kerf's OffsetFaces, step 22 of
 /// docs/kerf-features.md), and Kerf's refusals in a maker's words. Kerf refuses a face moved through another, or a body into a body, and says how far there is room
 /// for. Two things it gets wrong with nothing said, each to go once it is mended (C37): two other faces of the solid that cut partly across each other, as a bore across a
-/// bore, lose the edge where they meet and pass through each other; and a ball's face beside the moved one is carried on straight.
+/// bore, lose the edge where they meet and pass through each other (Kerf #231); and a ball's face beside the moved one is carried on straight.
 /// </summary>
 public static class FaceMoves
 {
@@ -70,8 +70,8 @@ public static class FaceMoves
             "Use a Move faces for each body.");
     }
 
-    /// <summary>Kerf's refusal of a move in a maker's words, with Kerf's own under it; null where it was made, or failed by a fault rather than a
-    /// refusal. A solid with a hollow closed inside it Kerf never moves a face of (Kerf #194). One with free-curved faces (Kerf #193) it moves some of, and refuses others by
+    /// <summary>Kerf's refusal of a move in a maker's words, with Kerf's own under it; null where it was made, or failed in a way not known
+    /// here. A solid with a hollow closed inside it Kerf never moves a face of (Kerf #194). One with free-curved faces (Kerf #193) it moves some of, and refuses others by
     /// whatever its own sums come to, a fault among them; on a thread each try takes it a minute or more, so it is asked once. Otherwise a hundredth
     /// of the way tells a face moved too far from one that can't be moved at all, for what is beside it.</summary>
     public static Refused? Couldnt(global::Kerf.Result<Part> made, Part solid, System.Collections.Generic.IReadOnlyList<Face> faces, double distance)
@@ -97,6 +97,13 @@ public static class FaceMoves
         {
             return new Refused("swarf.move-faces-stuck", $"{them} can't be moved {way}: the solid has free-curved faces, such as a thread's or a loft's, and Kerf couldn't remake it round them.",
                 $"Move the faces before the step that makes the thread or the curved faces, or move {it} less far. {instead}") { Detail = error.Message };
+        }
+
+        // A fault inside Kerf, not a refusal, which plain solids meet where two bores cut partly across each other (Kerf #231).
+        if (error.Code.Value.StartsWith("engine.", System.StringComparison.Ordinal))
+        {
+            return new Refused("swarf.move-faces-stuck", $"{them} can't be moved {way}: Kerf failed while remaking the solid's faces, as it can where two holes run into one another.",
+                $"Move the faces before the step that makes the holes cross. {instead}") { Detail = error.Message };
         }
 
         if (error.Code.Value != "offset.failed")

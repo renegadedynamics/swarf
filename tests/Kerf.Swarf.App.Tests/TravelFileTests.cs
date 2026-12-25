@@ -115,11 +115,12 @@ public sealed class TravelFileTests
     // And again on 25 December 2026, on Kerf 0.13.1: Shells no longer looks for the faults Kerf mended (too much held, a wall short of a flat opening), and looks for a
     // wall that runs on over one. Text only: written with the library as it was, on the same Kerf, the program gives the figure held before, and the
     // two differ within Shells alone.
+    // And once more that day: a comment of Shells names Kerf #232. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
         ["bracket"] = ("B7506A0D170BB86F", "0A2A7EA0C114032E"),
         ["constrained-link"] = ("349CDE5F37A861C8", "AC16148C53AEB587"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "B3D75FDDDB3812FB"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "587E862DFF9CAF65"),
         ["flange, the bolt holes suppressed"] = ("", "3D28CF9D22ACAFD9"),
         ["hole-plate"] = ("928EB280015DE444", "DD305904207FA90B"),
         ["sketched-link"] = ("FEAC927F2285AFC1", "8D5F1D1060EBC117"),

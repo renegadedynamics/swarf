@@ -496,10 +496,10 @@ The checks there are (sorted 25 December 2026, on Kerf 0.13.0, and again that da
 | Check | What it catches | Kerf issue | Its test in `KerfStillTests` |
 | --- | --- | --- | --- |
 | `Shells.Amiss`, an opening that isn't flat (`shell-stops-short`) | A shell opened through a dish, its edges held only loosely, turned inside out | #156 | `A_shell_opened_through_a_dish_is_held_only_loosely_and_turned_out` |
-| `Shells.Covered` (the same code); `Shells.Couldnt`, its words (`shell-opening-rounded`) | An outside wall that runs on over its opening from a rounded edge beside it; an opening whose edges are rounded, which Kerf refuses with no cause | #179, what is left of it | `An_outside_wall_runs_on_over_its_opening_from_a_rounded_edge` |
+| `Shells.Covered` (the same code); `Shells.Couldnt`, its words (`shell-opening-rounded`) | An outside wall that runs on over its opening from a rounded edge beside it; an opening whose edges are rounded, which Kerf refuses with no cause | #232, what is left of #179 | `An_outside_wall_runs_on_over_its_opening_from_a_rounded_edge` |
 | `Shells.Made`'s shelling as Rounded; `Shells.Thinnest` (`shell-too-thin`, `shell-corner-unsure`) | Sharp corners inside that leave a wall too thin | #180 | `Sharp_corners_inside_a_solid_leave_a_wall_too_thin` |
 | `OffsetChecks.Rim` (`shell-rim-approximate`) | An outward wall over a lofted side, not quite true at the rim | #162 | `An_outward_wall_over_a_lofted_side_isnt_true_at_its_rim` |
-| `FaceMoves.Judged` (`move-faces-wrong`) | A move that loses the edge where two other faces cut partly across each other, as two bores do | new, to be raised | `A_move_loses_the_edge_where_two_bores_cross` |
+| `FaceMoves.Judged` (`move-faces-wrong`) | A move that loses the edge where two other faces cut partly across each other, as two bores do | #231 | `A_move_loses_the_edge_where_two_bores_cross` |
 | `FaceMoves.Judged` (`move-faces-straightened`) | A ball's or a ring's face beside the moved one, carried on straight | in Kerf 0.13.1's own list | `A_dish_beside_a_moved_face_is_carried_on_straight` |
 | `FaceMoves.Couldnt`, its words (`move-faces-stuck`) | A solid with a cavity, or free-curved faces, that can't be moved | #194, #193 | `No_face_of_a_solid_with_a_cavity_can_be_moved` |
 | `ThickenedFaces.Corners` (`thicken-corner-open`, `-past`) | Thicknesses that part, or run past each other, at a corner | #113 | `Faces_that_meet_at_a_corner_are_thickened_apart` |

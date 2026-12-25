@@ -11,7 +11,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// <summary>
 /// Whether a shell is what was asked for, where Kerf can give a wrong one it calls valid. Through an opening that isn't flat, it may hold the edges of the walls only
 /// loosely to it, and warn of no more than that (offset.tolerance-grown, which comes with right shells too), the inside turned out (Kerf #156). An outside wall with rounded
-/// corners can run on over the opening from one rounded edge beside it, with nothing said (left of Kerf #179). And sharp corners inside a solid can come out wrong
+/// corners can run on over the opening from one rounded edge beside it, with nothing said (Kerf #232, left of #179). And sharp corners inside a solid can come out wrong
 /// (Kerf #180): a wall that should be cut off by two beside it, close to a corner of the solid, runs on past them, and leaves less wall there than asked. So a solid
 /// whose edges all stand out is shelled the other way, which gives the same solid there, and the inside of any other is measured. Each of these covers for a fault of
 /// Kerf's, and goes when it is mended: KerfStillTests says when (C37).
@@ -211,7 +211,7 @@ public static class Shells
         return System.Math.Sqrt((x * x) + (y * y) + (z * z));
     }
 
-    // The refusal of a shell whose walls don't meet an opening that isn't flat (Kerf #156), or run over one that is (left of Kerf #179).
+    // The refusal of a shell whose walls don't meet an opening that isn't flat (Kerf #156), or run over one that is (Kerf #232, left of #179).
     private static Refused? Amiss(global::Kerf.Result<Part> shelled, Part made, Part solid, System.Collections.Generic.List<Face> openings, double thickness)
     {
         var wall = System.Math.Abs(thickness);
