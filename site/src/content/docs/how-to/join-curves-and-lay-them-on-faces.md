@@ -25,7 +25,10 @@ that end, and a smaller one turns it tighter.
 beside the part, pick the face, and cut a groove along the result.
 
 A line that passes right through a part falls on it twice, on the near side and the far side. The node lists both. Pick only the face you
-mean, or set **Which** to **Nearest a point** and give a point on that side.
+mean, or set **Which** to **Nearest a point** and give a point on that side. Put the point on the piece you mean, or make it from the part, so
+that it goes where the part does.
+
+A closed curve stays closed and smooth: lay a circle on a ball, and sweep a bead round it. A path with corners keeps every one.
 
 ## Where two faces meet
 
@@ -41,6 +44,10 @@ looks like both. For a side view on YZ, set **Second seen along** to (1, 0, 0).
 
 - **"… in 2 separate curves":** choose one with **Which**. The message says how long each is and where.
 - **"Only part of the curve falls on the faces"** (a warning): the rest misses them. Pick the faces beside them too, or make the curve shorter.
-- **"The point … may have been meant for another"** (a warning): the point is far from the nearest one. Move it onto the one you mean.
+- **"The point … may have been meant for …"** (a warning): the point is far from the nearest one, or another is nearly as close. Move it onto the one you mean.
+- **"Another one is taken than when this was made"** (a warning): a change to the part has made a different one the nearest. If it's right, choose
+  **Remember this one**. If not, move the point onto the one you mean.
+- **"The second view turns back on itself":** swap the two views, with the direction each is seen along.
+- **"… the curve's middle falls just on the edge of one of the faces":** make the curve a little longer or shorter at one end.
 - **"The bridge would cross itself":** choose the ends that face each other, or give a smaller reach.
 - **"The time ran out":** a face made of many curves can take a while. Choose a longer **Try for** under **More options**.

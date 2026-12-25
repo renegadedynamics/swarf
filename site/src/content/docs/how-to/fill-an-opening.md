@@ -32,6 +32,7 @@ its Target to `can`.
 - A **List** of these, for a loop that runs across several solids.
 - An **Opening in faces**, for a hole left between surfaces: give it the faces round the hole, and it finds the edge. If there are several
   openings it lists them. Set **Which** to **The largest**, or to **Nearest a point** and give a point on the edge of the one you mean.
+  It remembers which it took, and warns if a change to the part makes it take another.
 
 ## Carry on the faces beside it
 
@@ -74,7 +75,7 @@ Most patches take a few seconds. If one is refused because the time ran out, cho
 - **"The patch is not fully checked"** (a warning): Swarf couldn't tell whether it folds or passes through itself. It found nothing wrong, so
   look it over in the view, or fill the loop in parts.
 - **"The patch would pass through itself":** the loop is too twisted for one surface. Fill it in parts, with an edge drawn across it between them.
-- **"The patch swells … past its loop"** (a warning): the faces it carries on send it far out. Add a point to hold it in.
+- **"The patch swells … past its loop"** (a warning): the faces it carries on send it far out. Add a point to hold it in; or, with **curvature too**, set **Beside the loop** to **Free**.
 - **"The faces don't close, so they enclose nothing":** the message says whether there's a gap, where it is and how wide, or an
   opening where a face is missing. Fill an opening with a Patch of its edges. A thin strip can be either: if you left out a narrow face,
   such as the ring round a step, pick it and add it to the List.

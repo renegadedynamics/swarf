@@ -10715,21 +10715,33 @@ all that takes a curve takes them. Their rules are `FaceCurves`, run by the node
 
 - **Which of several is meant is never guessed.** An opening, a curve laid on faces, one where faces meet and one from two views may each be several. With Which at **The only one**,
   the default, several are an error that lists them with their sizes and places. **Nearest a point** takes one by a place and not by a number, as numbers move when the model
-  changes. A point about as near two is refused (`swarf.opening-either`, `swarf.curve-either`). One further from the one taken than that is across is
-  warned of (`swarf.nearest-is-far`), as it may have been meant for one that has gone.
+  changes. A point about as near two (within a tenth) is refused (`swarf.opening-either`, `swarf.curve-either`). One further from the one taken than that is across is
+  warned of (`swarf.nearest-is-far`), as it may have been meant for one that has gone; and so is one with the next less than twice as far as the one taken (25 December 2026),
+  so four walls made taller don't give their other mouth in silence.
+- **Which was taken is remembered, and another taken by an edit is said** (*proposed*, 25 December 2026; C14). A point alone can't tell a hole that has gone from one it was put loosely
+  beside, so the node keeps a box and a length for each there was, which it took, and the point, in its `taken` (docs/format-4.md), beside where its curve starts. An edit that makes another the nearest, or the
+  largest, is `swarf.selection-changed`: it travels, and **Remember this one** answers it, as does choosing the faces, the curve, Which or the point anew. The same one grown, moved a
+  little, or carried with its part (by a point made from it, or turned whole) is followed quietly. It is told, in order, by all of them lying where they did or all moved alike; by their lengths, where no two
+  are alike; by all the others staying where they were; and by which is plainly nearest to where which was, the next at least half as far away again. Where none of these tells, that is what is said. With
+  The only one there is nothing to remember.
 - **Opening in faces** (`curve.opening`) is a node that gives one opening as a closed curve, not a list or a picker on Patch: a Patch takes it as its Edges, and so does a sweep of a bead
-  round it. It has **The largest** too, by its length round. A sheet's outer edge is an opening. Faces that close all round, and a solid, are an error that says there is none
+  round it. It has **The largest** too, by its length round. A sheet's outer edge is an opening. Two holes that touch at a corner are one opening that comes there twice, and refused as that (`swarf.opening-touches`). Faces that close all round, and a solid, are an error that says there is none
   (`swarf.opening-none`). A seam between faces that nearly meet, up to 0.01 mm wide, is warned of (`swarf.opening-seam`).
 - **Bridge** (`curve.bridge`) bends as each curve does unless Smoothly alone is chosen. It takes the ends nearest each other, and where another pair is about as near (within a tenth) it asks
   (`swarf.bridge-either-end`). From an end it carries on outwards; part-way along a curve it goes the curve's way, or the other way if told. From a corner it carries on the
   leg it leaves. Start, End and Part-way along are refused for edges picked on a solid (`swarf.bridge-picked-edges`), as which end is the start may change with the solid:
-  a Curve from edges between remembers it, and warns.
+  a Curve from edges between remembers it, and warns. One under 0.01 mm long is made and warned of (`swarf.bridge-short`), as its ends may have been meant to meet.
 - **Curve on faces** (`curve.on-faces`) is moved straight along a direction, both ways along it, or square to the faces. Where only part of it falls on them, that is warned of
   (`swarf.curve-part-missed`). With edges picked on a solid it remembers their start, as a Curve from edges does; so does the first of two views. Its corners stay corners: Kerf lays a path of several legs as
-  one edge, so Swarf parts it where it turns by more than a third of a degree, and a sweep, a Patch or copies along it find the legs that were drawn.
+  one spline, which can only turn a corner at a knot held as many times as its degree, so Swarf parts it at those, exactly and however close together they are, and a sweep, a Patch or copies along it find the
+  legs that were drawn. It starts where the curve laid down starts, closed or not.
+- **A smooth curve stays smooth where it closes** (*proposed*, 25 December 2026). Kerf fits each edge of the curve by itself, so a circle laid on a plate closes with a turn (0.04 to 0.22 degrees measured) that no sweep
+  follows, with nothing said. Where a curved piece meets the next at under a third of a degree, Swarf has Kerf lay the curve again ten times closer, and puts the spline's poles either side of the joint on one line. No place on
+  the curve moves further than the pole that moved most, so that is added to how far off the curve is said to be, and it is done only while the whole stays within Kerf's own first tolerance. Two straight legs always
+  keep their corner. This stands in for Kerf (C37; an issue is to be filed), and `FaceCurveTests` has the test of Kerf alone that says when it can go.
 - **Curve where faces meet** (`curve.where-faces-meet`) takes one face each. It runs by the rule edges picked on a solid have, as nobody drew it.
 - **Curve from two views** (`curve.from-views`) takes a sketch, a curve or picked edges for each, and the direction each is seen along, given and not read from its plane, as a straight line has none. A view seen edge
-  on is refused (`swarf.view-end-on`).
+  on is refused (`swarf.view-end-on`). Kerf follows the first and looks up the second, so where only the second turns back on itself, the refusal or the warning says to swap them.
 - **How near is Kerf's own measure:** within a hundred-thousandth of the size of the curve and faces, or refused. The node always says it, as measured, and warns past 0.001 mm (`swarf.curve-off`).
   Swarf also asks for itself: that a bridge runs between the two places, and that places along a curve on faces lie on them.
 - **They stop at their Try for,** 2 minutes unless chosen, as a Patch does (`swarf.curve-out-of-time`): Kerf takes up to 15 seconds for one on a freeform body. They run off the app's
