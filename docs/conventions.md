@@ -1818,7 +1818,7 @@ apart from Kerf (`RevolvedSplineShellTests`). Shell outside builds too, and was 
 leaning bowl at 2 mm: its rim a B-spline 0.003 mm out of round, the wall right away from it), and Kerf.Modeling's `Volume`,
 integrated to 1e-6, read the bowl at 0.5 mm 7115.37 mm³ where it is 7126.21 (0.15% low; 7126.2127 integrated to 1e-10,
 7126.2145 by Pappus with the side's tangent carried on to the rim, worked apart from Kerf). So an outward shell whose walls
-where a free-form face (a B-spline, Bézier or turned spline) meets an open face warns `swarf.shell-rim-approximate`, "The
+where a free-form face (a B-spline or Bézier; a turned spline too until 25 December 2026, whose rim Kerf 0.13.0 makes exact) meets an open face warns `swarf.shell-rim-approximate`, "The
 shell is built, but its outside walls over the solid's free-form faces … are approximate where they meet the open faces
 …"; and **every volume Swarf shows or reports is read through one figure, `Volumes.Of`**: for a solid with a face on an
 offset surface, measured to 1e-10, and shown so; where that measure fails, Kerf's usual figure marked "(unconfirmed)";

@@ -259,6 +259,8 @@ Swarf is built on Kerf 0.13.0. What that changes in a model:
   where they were. So does an Offset that shrinks a sketch until a hole closes round part of it, as the mouth of a C does, and that part is lost.
 - **More shells build outside a turned free-form shape:** a bowl leaning out took walls up to about 5 mm, and takes them up to about 30. Past that
   its wall can stop short of the rim, and the shell now says it is likely the wrong shape.
+- **An outside shell of a turned spline no longer warns of its rim.** Kerf 0.13 makes the rim exactly. Over a lofted side it is still a little
+  out of round, and still said.
 - **More tapered letters are checked.** Kerf can now offset letters such as A, so a taper of them no longer says it couldn't be checked.
 - **A STEP file says where it is less exact than it claims:** edges further from their faces than it states, and a solid that isn't closed.
 - **A figure says how it is known.** How far a patch is off its edges, or a loft off its rails, says "as measured" where Kerf

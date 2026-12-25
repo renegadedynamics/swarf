@@ -142,19 +142,24 @@ public sealed class RevolvedSplineShellTests
     [InlineData(2)]
     [InlineData(8)]
     [InlineData(20)]
-    public async Task A_bowl_shelled_outside_is_built_warned_at_its_rim_and_shows_its_volume_finely(double t)
+    public async Task A_bowl_shelled_outside_is_built_right_to_its_rim_and_shows_its_volume_finely(double t)
     {
-        // Kerf extends the outside wall's offset of the spline up to the open rim by an approximation (at 2 mm the rim is a
-        // B-spline 0.003 mm out of round), and its usual measure of the volume (1e-6) can be well out on such a solid: the
-        // leaning bowl at 0.5 mm reads 7115.37 mm³ where it is 7126.21 (0.15% low), and at 2 mm 29478.07 where it is
-        // 29478.36 measured to 1e-10. The rim is warned (OffsetChecks), and the volume shown finer (Volumes).
+        // Kerf extended the outside wall's offset of the spline up to the open rim by an approximation (at 2 mm the rim was a
+        // B-spline 0.003 mm out of round), which Swarf warned of; Kerf 0.13.0's rim is right, and nothing is said. And its usual measure of the volume (1e-6) could be well out on such a solid: the
+        // leaning bowl at 0.5 mm read 7115.37 mm³ where it is 7126.21 (0.15% low), and at 2 mm 29478.07 where it is
+        // 29478.36 measured to 1e-10. So the volume is shown finer (Volumes).
         var (value, _) = await Shelled(Leaning, false, t, "outside");
         Say(value);
         var made = Assert.IsType<PartValue>(value);
         Assert.True(made.Part.IsValid);
         Assert.Single(made.Part.Solids());
-        var rim = Assert.Single(made.Warnings, w => w.Code == Operations.OffsetChecks.RimApproximate);
-        Assert.StartsWith("The shell is built, but its outside walls over the solid's free-form faces", rim.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(made.Warnings, w => w.Code == Operations.OffsetChecks.RimApproximate);
+        // The rim's outer edge is as far out as the side's own tangent carried on, all the way round.
+        var rim = made.Part.Edges().Where(e => Math.Abs(e.PositionAt(0.3).Y - Height) < 1e-6)
+            .SelectMany(e => Enumerable.Range(0, 200).Select(i => e.PositionAt(i / 200.0))).Select(p => Math.Sqrt((p.X * p.X) + (p.Z * p.Z))).Where(r => r > 40 + (t / 2)).ToList();
+        Assert.True(rim.Count >= 200);
+        // At the rim the side runs from (30, 40) to (40, 60): 1 out for 2 up.
+        Assert.All(rim, r => Assert.Equal(40 + (t * Math.Sqrt(5) / 2), r, 1e-5));
 
         // Kerf 0.12 couldn't confirm the walls past about 5 mm and refused 8 and 20 (modeling.offset-failed); Kerf 0.13.0 builds
         // them, within 2e-10 of the figure below. The outside bends no tighter than 17.6 mm away from the wall, so 20 is no fold.
@@ -164,8 +169,8 @@ public sealed class RevolvedSplineShellTests
         var finer = ((Kerf.Topology.Shape)made.Part).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
         TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant(
             $"outside {t}: shown {made.Part.Volume:R}, to 1e-10 {finer:R}, independent {expected:R}, relative {(finer - expected) / expected:E2}"));
-        // Within 5e-6: Kerf's extension is its own approximation of the tangent carried on (2 mm: 4.2e-6 under).
-        Assert.InRange(finer, expected * (1 - 5e-6), expected * (1 + 5e-6));
+        // Until Kerf 0.13.0 its extension was only near the tangent carried on (2 mm: 4.2e-6 under).
+        Assert.InRange(finer, expected * (1 - 1e-8), expected * (1 + 1e-8));
 
         // Kerf's usual measure was further out than that (0.15% low at 0.5 mm) until Kerf 0.10.0-offline.24 (its decisions
         // 5401 to 5405, answering Swarf's request 60 (a)): it is now right to its own tolerance (7126.212768 against
@@ -369,12 +374,11 @@ public sealed class RevolvedSplineShellTests
     }
 
     [Fact]
-    public async Task A_bowl_shelled_5_mm_outside_is_built_by_Kerf_0_12_and_its_rim_said_approximate()
+    public async Task A_bowl_shelled_5_mm_outside_is_built_by_Kerf_0_12()
     {
         // Kerf 0.11 refused it (modeling.offset-failed); Kerf 0.12 builds outward offsets of turned Bézier profiles right
         // (its changes, 5). Checked on 15 December 2026: one valid solid, 5 mm below the floor and about 45.6 mm round at
-        // the rim (40 mm, and the wall square to the leaning side), its volume confirmed by the finer measure. The rim over
-        // the spline's faces is extended by an approximation, which Swarf says. This changes a saved model's result: such
+        // the rim (40 mm, and the wall square to the leaning side), its volume confirmed by the finer measure. This changes a saved model's result: such
         // a shell was an error and is now a solid.
         var (value, _) = await Shelled(Leaning, false, 5, "outside");
         Say(value);
@@ -386,7 +390,7 @@ public sealed class RevolvedSplineShellTests
         var box = made.Part.Shape.Bounds().Value;
         Assert.Equal(-5, box.Minimum.Y, 3);
         Assert.InRange(box.Maximum.X, 45, 46);
-        Assert.Contains(made.Warnings, w => w.Code == "swarf.shell-rim-approximate");
+        Assert.DoesNotContain(made.Warnings, w => w.Code == "swarf.shell-rim-approximate");
     }
 
     [Fact]
