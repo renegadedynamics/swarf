@@ -191,6 +191,7 @@ public static class PaletteSynonyms
         ["Export as 3MF… (for 3D printing)"] = ["print", "slicer", "download", "prusa", "bambu", "orca"],
         ["Export as STEP… (for other CAD programs)"] = ["download", "fusion", "freecad", "onshape", "solidworks", "stp", "cad"],
         ["Export as glTF… (to show it: a web page, Blender)"] = ["glb", "blender", "web", "website", "three.js", "threejs", "augmented reality", "render", "download", "mesh"],
+        ["Export with proof…"] = ["exact", "accuracy", "accurate", "tolerance", "verify", "verified", "certified", "how sure", "assurance", "download"],
         ["Export as BREP… (for FreeCAD and Open CASCADE)"] = ["brp", "occt", "opencascade", "build123d", "cadquery", "freecad", "download", "cad"],
         ["Draw the selected sketch in the view"] = ["edit sketch", "sketch mode", "enter sketch"],
         ["Move in the view"] = ["triad", "gizmo", "manipulator", "turn in the view", "rotate in the view", "drag to move", "drag to rotate"],

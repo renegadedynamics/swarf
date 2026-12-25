@@ -875,14 +875,15 @@ public static class Selectors
 
     /// <summary>Every node a node's result is made from: those it uses, at any depth, the nodes in its blocks, and the
     /// bodies of the functions called on the way (C14: a check reads only what its parts are made from).</summary>
-    public static IReadOnlySet<NodeId> MadeFrom(Graph graph, NodeId node)
+    /// <param name="into">Which nodes to go on from to what they use; null for every one.</param>
+    public static IReadOnlySet<NodeId> MadeFrom(Graph graph, NodeId node, Func<NodeId, bool>? into = null)
     {
         var seen = new HashSet<NodeId>();
         var functions = new HashSet<string>(StringComparer.Ordinal);
         var stack = new Stack<NodeId>([node]);
         while (stack.TryPop(out var id))
         {
-            if (!seen.Add(id) || graph.Find(id) is not { Node: var n })
+            if (!seen.Add(id) || graph.Find(id) is not { Node: var n } || into?.Invoke(id) == false)
             {
                 continue;
             }

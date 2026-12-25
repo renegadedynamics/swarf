@@ -25,7 +25,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     {
         PartValue p => p.Part,
         SketchValue k => k.Sketch,
-        CurveValue o => Joined.GetValue(o, v => new Curve(v.Segments.SelectMany(c => c.Edges()))),
+        CurveValue o => Joined.GetValue(o, v => Figured.Noted(new Curve(v.Segments.SelectMany(c => c.Edges())), [Figured.Of(v)])),
         // A mesh is drawn as its triangles, a shape that is neither a solid nor a sketch (D19), and said to be a mesh.
         MeshValue m => m.Shown,
         // Neither a solid nor a sketch either, and said to be a surface.
@@ -760,7 +760,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// mixed, a part of them all. With a mesh, a surface or an assembly's part among them, an assembly of them all: drawn and measured as a whole, but
     /// neither a solid nor a sketch, so nothing reads a mesh's triangles or a surface as a solid's faces (D19); an export takes the
     /// solids, the meshes and the surfaces each as they are (Exports.Items).</summary>
-    private static ModelShape Combined(IReadOnlyList<ShownItem> items)
+    private static ModelShape Combined(IReadOnlyList<ShownItem> items) =>
+        // What it is of, for how sure what is measured on it is: a part of an assembly by the shape it places, as the assembly's is said.
+        Figured.Noted(PutTogether(items), items.Select(i => i.Part is { } part ? Figured.Of(part.Placed.Shape) : Figured.Of(i.Shape)));
+
+    private static ModelShape PutTogether(IReadOnlyList<ShownItem> items)
     {
         if (items.All(i => i.Shape is Sketch))
         {

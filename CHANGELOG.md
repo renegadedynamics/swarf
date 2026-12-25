@@ -25,6 +25,13 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **The whole smooth run.** Pick one edge and press **T**, or **Smooth run**, to take every edge that carries on smoothly from it: a slot's rim, a rounded outline.
   The rule follows the run after each edit. It says where the run stops at a fork, or at a corner too slight to notice.
 - **Chamfer by a ball's radius**, a new Kind: the bevel is cut where a ball of that radius touches both faces, so it reaches as far as a fillet would at any angle.
+- **How sure is that figure?** Under the figures in the inspector, Measure and Check fit is a quiet **How sure?** Open it and Swarf says
+  whether the shape is exact, proved, or only measured, or that Kerf doesn't say, and which step leaves it so. **Check closely** has Kerf look
+  again and prove what it can, while you go on working. **Export with proof…** does the same for a STEP, a 3MF or an STL, and can
+  refuse to write one that isn't proved. Anything made from a drawn sketch reads "not known" for now, as Kerf doesn't yet say how sure
+  it is of a sketch's faces; its edges can still be checked. Nothing with an imported mesh in it is called exact, and where a step has a
+  warning, that is what you are told to read first. Claude is told it too, and `swarf how-sure` says it at the command line, exiting with 2
+  where the check finds a fault and 3 where it gives no answer.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
@@ -140,6 +147,12 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   points, and how far it rises. One that folds back on itself, or swells far past its loop, warns; one that passes through itself,
   however narrowly, or can't come near enough, is an error; and where Swarf can't tell, it warns. It warns too of one that reaches outside its own edges, and, on a ball, where either part the loop leaves
   could be meant. **Try for** says how long it may take, 2 minutes unless you choose.
+- **A sweep along a curve through many points is right.** Kerf 0.13.0 by itself makes one that is a little out, whose mesh and cuts are far out;
+  Swarf now asks for what measured best. Where Kerf still can't keep to the path, as on a very large one, the Sweep warns that it is likely wrong.
+- **Springs of a square wire that keep facing their axis are made.** Kerf 0.13.0 refuses some of many turns as folding, though they don't. Swarf asks
+  again, and then sweeps them a turn at a time, which leaves an edge across each side at each turn.
+- **A Patch that is refused can be given a Tolerance,** under More options: how far off its edges it may be. The message says when it would help,
+  and what to give. Left out, it is as near as it always was.
 - **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
   List, and Enclose makes a solid of them, or joins it to a target or cuts it from one. A gap is an error that says where it is and how wide.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges

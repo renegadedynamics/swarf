@@ -246,6 +246,11 @@ public sealed class AssemblyToolTests
             await t.Export("csv", path, "bill", cancellationToken: Token);
             Assert.StartsWith("Part,Count,Volume each (mm³)", await File.ReadAllTextAsync(path, Token), StringComparison.Ordinal);
             await t.Export("csv", path, "bill", cancellationToken: Token);
+            // Asked for proof, it is refused, not written as if it had been looked at; and it says what to ask of.
+            var proof = await Assert.ThrowsAsync<AssistException>(() => t.Export("csv", Path.Combine(folder, "proved.csv"), "bill", cancellationToken: Token, proof: "say"));
+            Assert.Contains("swarf.export-proof-of-drawing", proof.Message);
+            Assert.False(File.Exists(Path.Combine(folder, "proved.csv")));
+            Assert.Contains("whose assembly is what to ask of", await t.HowSure("bill", Token));
             await File.WriteAllTextAsync(path, "Name,Price\r\nbolt,3\r\n", Token);
             Assert.Contains("swarf.export-would-overwrite", (await Assert.ThrowsAsync<AssistException>(() => t.Export("csv", path, "bill", cancellationToken: Token))).Message);
             Assert.Contains("swarf.export-no-bill", (await Assert.ThrowsAsync<AssistException>(() => t.Export("csv", Path.Combine(folder, "b.csv"), "box", cancellationToken: Token))).Message);

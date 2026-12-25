@@ -1612,6 +1612,11 @@ public sealed class FileCompatibilityTests
                 var closing = Through(N("op.patch", ("edges", Top(can)), ("points", points)), Pick(can, ".Where(GeomType.Cylinder)"), Pick(can, ".GroupBy(Axis.Z).First()"));
                 yield return ("patch-through-a-point-enclosed", Graph.Of(can, closing, N("op.enclose", ("faces", Ref(closing)))));
 
+                // A square lid domed too far for Kerf's own bound: made only as a Tolerance is given (step 29).
+                var lidded = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(20))).WithName("box");
+                closing = Through(N("op.patch", ("edges", Top(lidded)), ("points", points), ("tolerance", Mm(0.005))), Pick(lidded, ".GroupBy(Axis.Z)[1]"), Pick(lidded, ".GroupBy(Axis.Z).First()"));
+                yield return ("patch-given-a-tolerance", Graph.Of(lidded, closing, N("op.enclose", ("faces", Ref(closing)))));
+
                 var cone = N("part.cone", ("diameter", Mm(20)), ("tip", Mm(10)), ("height", Mm(10))).WithName("cone");
                 yield return ("patch-carrying-on-a-cone", Graph.Of(cone, N("op.patch", ("edges", Top(cone)), ("beside", Choice("tangent")), ("faces", Faces(cone, ".Where(GeomType.Cone)")), ("points",
                     new ArgumentList([Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 12)])), ("try-for", Choice("2-minutes")))));

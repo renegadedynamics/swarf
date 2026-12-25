@@ -24,6 +24,7 @@ namespace Kerf.Swarf.App.Views;
 public sealed class FitPanel : UserControl
 {
     private readonly AppStore _store;
+    private readonly HowSureView _howSure;
     private readonly ModelView _model;
     private readonly Func<IPreferences?> _preferences;
     private readonly TextBlock _summary = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
@@ -60,6 +61,7 @@ public sealed class FitPanel : UserControl
         Content = new Border { Child = dock, Height = 200, BorderThickness = new Thickness(0, 1, 0, 0) }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
         this.Pane("Check fit");
+        _howSure = new HowSureView(store, "Fit", "of what Check fit measured");
 
         store.Changed += (before, after) =>
         {
@@ -299,6 +301,13 @@ public sealed class FitPanel : UserControl
         foreach (var warned in report.KerfWarned)
         {
             _body.Children.Add(Wrapped($"Kerf warned in the check: {warned.Line}", Tokens.Warning));
+        }
+
+        // Of the solids the pairs were measured on: only while the model is still what was checked.
+        if (!Stale && report.Pairs.Count > 0 && ReferenceEquals(report.Graph, _store.State.Graph))
+        {
+            _howSure.Of(report.Node, Sure.Figured(_store.State, report.Node));
+            _body.Children.Add(_howSure);
         }
 
         if (!report.Finished)

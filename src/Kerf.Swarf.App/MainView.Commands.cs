@@ -313,6 +313,8 @@ public sealed partial class MainView
             new("Export as BREP… (for FreeCAD and Open CASCADE)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Brep)),
                 Description: "The exact shape in Open CASCADE's own text format, which FreeCAD, build123d and CadQuery read. It holds no unit, no names and no colours: " +
                              "its numbers are millimetres. For any other CAD program, export as STEP.", Command: "export.brep"),
+            new("Export with proof…", "File", Icons.FileCode, ExportWithProof,
+                Description: "A STEP, a 3MF or an STL, once Kerf has checked the model closely: written only if it is proved, or written with what was found.", Command: "export.proof"),
             new("Export as SVG… (an outline at true size, for a laser)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Svg)),
                 Description: "For a laser cutter, a vinyl cutter or a paper template: the selected sketch, or the one flat face picked, at true size in millimetres; lines, arcs and circles as they are, hairline strokes, construction left out.", Command: "export.svg"),
             new("Export as DXF… (an outline, for a laser or CAD)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Dxf)),

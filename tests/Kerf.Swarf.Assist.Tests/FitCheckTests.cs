@@ -471,6 +471,8 @@ public sealed class FitCheckTests(ITestOutputHelper output)
             var read = GraphFile.Read(await File.ReadAllBytesAsync(path, Token));
             var report = FitChecks.Run(await Worked(read), Printer.DefaultGap, cancellationToken: Token, gapChosen: false);
             var expected = FitChecks.Text(report, id => $"{Addresses.Of(read, id)}{(read.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+            // And after it, how sure the solids are that it measured on.
+            expected = $"{expected.TrimEnd()}{Environment.NewLine}How sure the solids are that this was measured on: Exact: nothing in the shape was fitted or measured.";
             Assert.Equal(expected.TrimEnd(), said.TrimEnd());
             Assert.Equal(expected, replied);
             Assert.Contains("WARNING A and b_moved are 0.1 mm apart at the nearest: closer than the 0.2 mm you want between parts", said);

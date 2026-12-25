@@ -42,6 +42,7 @@ public sealed class AppStore
     {
         Landing(weak, s => s with { VolumesLanded = s.VolumesLanded + 1 }, h => Volumes.Measured += h, h => Volumes.Measured -= h);
         Landing(weak, s => s with { LoftsLanded = s.LoftsLanded + 1 }, h => LoftFound.Landed += h, h => LoftFound.Landed -= h);
+        Landing(weak, s => s with { ChecksLanded = s.ChecksLanded + 1 }, h => CloseChecks.Landed += h, h => CloseChecks.Landed -= h);
     }
 
     private static void Landing(WeakReference<AppStore> weak, Func<AppState, AppState> counted, Action<Action> hear, Action<Action> stop)
@@ -79,6 +80,10 @@ public sealed class AppStore
     /// <summary>The longest the app may stand still over what a loft did, where it has one thread: long enough for most, and not so long as to
     /// be taken for a hang.</summary>
     public TimeSpan OneThreadsWait { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Whether a shape can be checked closely here (<see cref="CloseChecks"/>): not where the app has one thread, and would stand still for
+    /// as long as it took.</summary>
+    public bool ChecksClosely => !_evaluator.OneThreaded;
 
     public Registry Registry { get; }
     public AppState State { get; private set; } = AppState.Empty;

@@ -660,7 +660,7 @@ solver #139 (13), removing, moving and offsetting faces #140, wall thickness and
 read back from BREP with a negative volume #155 (Swarf turns it round as it reads it), a bowl shelled outside closed by a tolerance of 18.8 mm and called valid #156, and the one corner
 of a single closed curve, which can't be rounded #157.
 
-*From the second batch of designs (24 December 2026), none of them wrong and silent.* Refused though it can be built: a thread's ridge with level sides, which 0.12.1 built #158, a grooved rod turned
+*From the second batch of designs (24 December 2026), none of them wrong and silent.* Refused though it can be built: a thread's ridge with level sides, which 0.12.1 built #158 (and square springs that face their axis, added there on 25 December: Swarf goes round it in `NearSweep`, for as long as it lasts), a grooved rod turned
 down, depending on its height #160, `OffsetFaces` on a bore in a block with twisted sides #161, a body under a freeform skin hollowed with its underside open #163, a patch tangent along part of a
 face's edge #164, a patch of matched curvature at the defaults #165, a patch on the end of an exact network #166, and a rolling-ball chamfer of a chain with a spline #167. Thrown: the assembly's clash
 test on a warning #159, and `DistanceTo` where the kernel gives the figure #172. A hollowed loft's tolerance of 0.04 to 0.09 #162. Slow: `SectionCurve` on a patch #168, `ProjectedCurve` #169 and

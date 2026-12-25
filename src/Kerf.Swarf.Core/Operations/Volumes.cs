@@ -79,6 +79,10 @@ public static class Volumes
         /// confirmed, and says why.</summary>
         public bool Unbounded { get; init; }
 
+        /// <summary>Whether it is measured, confirmed and warned of nowhere: only then is it said how closely it is added up
+        /// (<see cref="HowSure.AddedUp"/>).</summary>
+        public bool IsPlain => !Failed && !Unbounded && Confirmed && Warnings.Count == 0;
+
         /// <summary>Whether it failed for a fault, a bug in Kerf or Swarf's own, to be reported (<see cref="Values.FaultCodes"/>),
         /// rather than Kerf's refusal.</summary>
         public bool Faulted => Failed && Warnings.FirstOrDefault()?.Code.Value is { } code && Values.FaultCodes.IsFault(code);

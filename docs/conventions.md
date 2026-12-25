@@ -5684,6 +5684,31 @@ measurement.** Measure is taken outside any node (`KerfWarnings.Taken`): a box's
 volume's kept with its figure) is among the measurement's warnings, each once, counted (`KerfWarnings.Said`), "Kerf
 warns about this measurement. Kerf: … (code)", and a warned volume reads "(Kerf warned)".
 
+*Proposed* (24 December 2026, step 28 of [kerf-features.md](kerf-features.md)): **how sure a figure is, is there to be asked.** Kerf 0.13.0
+classes every shape it makes. Beside a volume, an area, a length or a distance (in the inspector, Measure and Check fit) stands one quiet
+**How sure?**, the same whatever the answer, so a maker who doesn't wonder reads nothing.
+
+- **Opened, it says Kerf's class and never a surer one** (`HowSure`): *exact*, *proved*, *measured, not proved*, or *not known*, the least sure of
+  the shapes the figure is read from, and which steps leave it so, by name (`Sure.Because`). Kerf's "unverified" is said as *not known*, with
+  "that is no sign that anything is wrong": it is neither sure nor wrong. A class a later Kerf adds is not known until Swarf learns it.
+- **One place says what a figure is read from** (`Figured`), and the inspector, Measure, Check fit, an export and the assistants all ask it, of the node's result. A
+  step that is off is what it hands on. An imported mesh among the shapes makes the whole *not known*, as its triangles are all there is of it, and the rest is said after.
+  **A kind of value it hasn't been told of is not known too, never passed over,** so an export that requires proof refuses it. Shapes put together only to be shown are as sure
+  as they are apart.
+- **Nothing reassuring is said beside a fault or a warning.** Where a close check found a fault it says "Not to be trusted"; where any step the shape is made from has a warning,
+  of whatever kind, that step is named, to be read first, whatever the class. Swarf doesn't judge which warnings bear on the shape: one judged wrongly would reassure.
+- **What Kerf said as it made the shape costs nothing, and is what is shown first.** **Check closely** asks for more (Kerf's `Verify`, about as
+  much work as making the shape): only when asked, one shape at a time, never on the UI thread, with **Stop**; what it found is kept with
+  the shape and never in the document (`CloseChecks`). Where Swarf has one thread (the browser without threads) it isn't offered, and that is said.
+- **What a close check finds wrong is said at once,** as a warning beside the figures, opened or not: a part further off than Kerf made it to
+  be, or a shape that isn't valid.
+- **A volume or an area says what else it is:** added up over the faces, to about a millionth; but not where it is marked unconfirmed, or Kerf warned in measuring it. A nearest distance says it is proved, and to
+  what, only where Kerf proved it (C32's rule); one found and not proved already says so in its figure.
+- **Not counted as a warning,** never in the problems list, and nothing of it is in the file.
+- **An assistant is told it with the figures** (`describe`, `fit_check`), and has Kerf look closely by `how_sure` (`swarf how-sure FILE NODE`),
+  given up after two minutes and then said not to have finished. At the command line it exits with 2 where the check finds a fault, and 3 where it gives no answer (given up,
+  not able to look, or a node that failed); 0 is any answer, and 1 a command that couldn't be done.
+
 **C26. Every control has a true name for assistive technology.** *Settled* by use (owner, 6 December 2026; *proposed* 21 November 2026, fixing the known fault
 "Controls have no names for assistive technology"; *changed* the same day after its review, below). A maker using a
 screen reader, voice control or a switch hears what each control is, in the words the screen shows, never "button",
@@ -6087,6 +6112,14 @@ and the warnings of the volumes it read are among the file's warnings, after the
 (none whose Kerf words are said already); the check of a body's mesh against its volume says the volume's own by the
 body's name ("Kerf warns about this lid's volume."). The app, the command line and the assistants show them as every
 warning of the file.
+
+*Proposed* (24 December 2026, step 28 of [kerf-features.md](kerf-features.md)): **an export can be asked for proof, and a plain one never mentions it.**
+**Export with proof…** (the palette) asks which file, a STEP, a 3MF or an STL, and what to do where the model can't be proved: write nothing
+(`swarf.export-not-proved`, a refusal), or write it and say so (the same code, a warning). Kerf checks the whole model closely first (C25), a hidden
+body with the rest. Proved or exact is said with the file as a note (`swarf.export-proved`), and of a mesh that it is the model that is proved,
+not its triangles. An imported mesh can't be proved. The file is byte for byte the plain export's. The command line has `--proof say|require` and
+the assistants' `export` has `proof`, for those three, a glTF and a BREP; a drawing or a bill of materials has nothing to prove (`swarf.export-proof-of-drawing`).
+What is judged is Kerf's close check, not `AssuranceOptions.Require`: that judges a shape as it was made, so would refuse every Boolean.
 
 **C28. What an import reads, and what it gives.** *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's "Import", for the owner;
 *changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing but an
@@ -10446,6 +10479,35 @@ rail.**
   result is its solid as made, in the document's unit; the assistants and the command line say the same.
 - **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
 
+*Proposed* (24 December 2026): **a sweep asks Kerf for 0.0003 mm, not for Kerf's own tolerance.**
+
+- **Kerf 0.13.0's own is finer, and worse.** It is a share of the profile's size (0.000012 mm for a disc of 2.4 mm) where 0.12.1 worked to 0.0001. Along a curve through many
+  points the surface then leaves its profile, and Kerf calls it valid: for that disc round a loop through 48 points, the side is 0.02 mm out, the volume a two-thousandth, the
+  mesh 7% short, and a cut from it half of what it should be (Kerf's fault, and to be fixed there). At 0.0003 all of these are right (`SweepNearnessTests`).
+- **0.0003, and not 0.12.1's 0.0001,** by measuring a disc and a square round that loop at eight sizes from a twentieth to ten times, through 12 to 120 points, and pipes and round springs. At 0.0001 the
+  disc is wrong or warned of from one and a half times the size up; at 0.0003 it is right and silent to twice, and at three times through 48 points. Nothing was worse for it, and
+  looser still, to 0.01, changed nothing.
+- **Every sweep Swarf makes asks for it** (`NearSweep.Nearness`): of one section, of several, and the line drawn to show a pattern's path. The exported C# has it in
+  so many words. Threads aren't Kerf's sweep, and don't need it.
+- **A sweep of one section that Kerf says folds is asked for again,** at 0.000001 mm (`NearSweep`, in the node and the exported C# alike). Kerf 0.13.0 says it of square springs that
+  keep facing their axis and don't fold, and which it says it of changes with the tolerance (Kerf's issue 158: temporary, under C37). Of eleven such springs of eight turns (12 to 50 mm across, the square a third to two
+  thirds of the pitch) all are refused at 0.0003 and 0.000001 makes seven; at eleven tolerances from Kerf's own to 0.01 mm the other four are refused at every one. None between the two was the only
+  one to make a spring, and none looser made any. Two of six turns are made at 0.0003 and refused at 0.000001, so 0.0003 stays first.
+- **One still refused, that can be shown not to fold, is swept along the same path in pieces of a turn each,** all in one sweep. That makes the other four, and two springs of
+  16 turns and one of 12, each with its area by the path's length to a millionth. Its sides are then in pieces end to end, with an edge between them at each turn, where a spring
+  made whole has one face a side. Fewer pieces would do, but which number makes a spring can't be told beforehand, and they take far longer: for the one of 12 turns two take 32 s and
+  twelve 2 s. It is shown not to fold by the profile's reach being less than the path's tightest bend and half the way to any other part of the path, for one smooth
+  curve and a profile that stays square to it. Any other is said to fold, as Kerf says.
+- **None of these is taken with Kerf's warning that it couldn't keep to the path:** on the loop above, every sweep that came out wrong at any of seven tolerances had that warning.
+- **Where no way makes it, it is refused as Kerf's fault** (`swarf.sweep-not-folded`), with a way round it: half the turns and a copy moved along and joined, or not facing the axis.
+  No spring tried comes to that.
+- **It takes the longer for it:** a spring of eight turns made at once takes 2 to 4 s, one made at 0.000001 mm 4 to 7 s, and one in pieces 6 to 12 s. One of more than ten turns that can be shown not
+  to fold isn't asked for whole again, but in pieces at once, as that can take three times as long as the first and mostly comes to nothing (one of 12 turns: 60 s with it, 15 s without). A sweep of
+  several sections that Kerf says folds is asked for again at 0.000001 mm, and then made a stretch at a time, as it was.
+- **It isn't an input.** A maker has nothing to judge it by: no other value was found to be better, and a finer one is worse.
+- **One that Kerf still can't keep to its path is said to be likely wrong,** not to be an approximation to look over: its volume, its mesh and what is cut from it can be out by far more
+  than Kerf's figure. It is met where the model is large: the same rail at five times the size. Only what Kerf says of the sweep itself is said so: the same warning from a Join or a Cut in the node is an approximation of theirs. What it says to try, the path in pieces, was right at five and ten times the size.
+
 *Settled* (owner, 23 December 2026; proposed 22 December 2026, step 12b of docs/kerf-features.md): **what a loft follows.**
 
 - **Two choices, both under More options,** so a plain loft looks as it did: Ends (`ends`: Open, Joined in a ring) and
@@ -10591,6 +10653,16 @@ close enclose a solid.**
   one would only make a patch that no longer closes. Past it, it is refused. The node always says how far off its edges it is, off its points, along how many
   edges it carries on and within what angle, and how far it rises past them. Past 0.001 mm, which only a loop of about 100 mm or more allows (one 85 mm across did), it warns
   (`swarf.patch-off`). It carries on to within 0.1°.
+  *Changed* (*proposed*, 24 December 2026, step 29 of docs/kerf-features.md): **a looser bound can be given,** as **Tolerance** under More options, for a loop
+  that is refused at Kerf's own. Kerf's own refusals don't mention it, and it is often the way through (Kerf's issue 165), so Swarf's refusal says it, with a figure,
+  where the nearest patch came within 0.1 mm. What it costs is said beside it and by the node (how far off, and `swarf.patch-off` past 0.001 mm). More than a hundredth of
+  the loop's size is refused (`swarf.patch-tolerance-loose`), as a slip. Left out, nothing changes, and a file without it opens as before.
+  A looser patch does close (what was said above was wrong): a box's four top edges raised 5 mm in the middle are refused at Kerf's own, and at 0.005 mm the box encloses
+  as a valid solid, its edges within 0.0033 mm.
+  **No other operation has one,** because none was found where a maker's choice of it helps. (A Sweep needs another than Kerf's own, and Swarf always gives it: see above.) Kerf also
+  takes a tolerance for a Shell and a Thicken; five shells of lofts and three thickenings were each made at seven tolerances from 0.000001 to 0.05 mm: none refused at Kerf's own was made at another, the gaps a Shell
+  leaves (Kerf's issue 162) stayed as they were, and a looser one only made the edges of a Thicken worse. A Loft's changes only the curves within it. An input that
+  does nothing a maker can see is one more thing to read.
 - **What it rises is the surface's, not its edges'.** It is measured by the boxes Kerf works out exactly, straight out from the loop, so a wave or a crest of an
   edge is never read as a rise. A patch that goes more than half way round has no one way straight out from it, and the node says that instead.
 - **It faces up;** else towards +X, else +Y; where it carries on faces, the way they do; and where it is a wall that goes more than half way round, as a C-shaped one does, outwards,

@@ -13,7 +13,7 @@ namespace Kerf.Swarf.Cli;
 /// <summary>
 /// The <c>swarf</c> command line (C21): each command opens a .swarf file, runs one assistant tool, prints what the tool
 /// says, and saves the file if it changed. A mistake changes nothing, goes to standard error, and exits with 1, so an
-/// assistant always knows. Nodes the commands add or change are marked as the assistant's until the maker looks them over
+/// assistant always knows; how-sure exits with codes of its own for what it finds (<see cref="FoundWrong"/>). Nodes the commands add or change are marked as the assistant's until the maker looks them over
 /// in Swarf.
 /// </summary>
 public static class Program
@@ -24,6 +24,10 @@ public static class Program
         Reading
           swarf show FILE                      every node, with its place, name, operation and result
           swarf describe FILE NODE              one node in full: parameters, result, what it can refer to
+          swarf how-sure FILE NODE              whether its figures are exact, proved or measured, after a close check
+                                               that can take as long as the shape took to make; exits with 2
+                                               if the check finds it wrong, 3 if it gives no answer (it
+                                               failed, or was given up after two minutes)
           swarf ops [WORDS...]                 the operations there are, with their parameters
           swarf check FILE                     every error and warning (code, what to try, where, Kerf's
                                                words, what waits on it), and the graph's result
@@ -71,7 +75,7 @@ public static class Program
 
         Seeing and exporting
           swarf render FILE [NODE] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
-          swarf export FILE csharp|stl|3mf|gltf|step|brep|svg|dxf [--node NODE] [--face N] --out PATH
+          swarf export FILE csharp|stl|3mf|gltf|step|brep|svg|dxf|csv [--node NODE] [--face N] [--proof say|require] --out PATH
                                                 a mesh to the document's tolerance, each body of a 3MF or a glTF named by
                                                 its node (gltf: a .glb); step and brep: the exact shape;
                                                 svg and dxf: a sketch, or a flat face of the node's result by number
@@ -97,8 +101,9 @@ public static class Program
         try
         {
             // A length no one wrote in the document's unit reads in millimetres, with it, never as what carries it.
-            Console.WriteLine(InWords.Shown(await Run(args, DataFolder.ForThisUser()).ConfigureAwait(false)));
-            return 0;
+            var (said, exit) = await RunToEnd(args, DataFolder.ForThisUser()).ConfigureAwait(false);
+            Console.WriteLine(InWords.Shown(said));
+            return exit;
         }
         catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException
                                        or State.SwarfFaultException)
@@ -151,7 +156,23 @@ public static class Program
     /// <param name="dataFolder">Swarf's data folder (<see cref="DataFolder"/>), whose preferences hold the maker's own
     /// table rows: read for a file's edits, and written by <c>table … mine=</c>. Main gives this user's; a test, one of
     /// its own.</param>
-    public static async Task<string> Run(string[] args, string dataFolder)
+    public static async Task<string> Run(string[] args, string dataFolder) => (await RunToEnd(args, dataFolder).ConfigureAwait(false)).Said;
+
+    /// <summary>The exit code of <c>swarf how-sure</c> where the close check finds something wrong, so a script needn't read the words.</summary>
+    public const int FoundWrong = 2;
+
+    /// <summary>Its exit code where the check gives no answer: it failed, or was given up.</summary>
+    public const int NoAnswer = 3;
+
+    /// <summary><see cref="Run"/>, with the exit code it ends with: 0 but for what a command found (1 is a command that couldn't be done).</summary>
+    public static async Task<(string Said, int Exit)> RunToEnd(string[] args, string dataFolder)
+    {
+        var exit = 0;
+        var text = await Running(args, dataFolder, code => exit = code).ConfigureAwait(false);
+        return (text, exit);
+    }
+
+    private static async Task<string> Running(string[] args, string dataFolder, Action<int> exits)
     {
         if (args.Length == 0 || args[0] is "help" or "--help" or "-h")
         {
@@ -190,7 +211,7 @@ public static class Program
         var outside = options.Remove("read-outside", out var allow) && (allow.ToLowerInvariant() is "yes" or "true" ? true
             : allow.ToLowerInvariant() is "no" or "false" ? false
             : throw new UsageException($"--read-outside is yes or no, not \"{allow}\"."));
-        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options), dataFolder,
+        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options, exits), dataFolder,
                                                  readOutside: outside).ConfigureAwait(false);
         return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
     }
@@ -202,7 +223,7 @@ public static class Program
         ["add"] = ["after", "into", "name"],
         ["import"] = ["embed", "after", "name", "units", "unit"],
         ["render"] = ["out", "size", "view"],
-        ["export"] = ["out", "face", "node"],
+        ["export"] = ["out", "face", "node", "proof"],
     };
 
     /// <summary>
@@ -245,17 +266,18 @@ public static class Program
     /// <summary>The commands that open a document.</summary>
     private static readonly HashSet<string> CommandNames = new(StringComparer.Ordinal)
     {
-        "show", "describe", "check", "print-check", "fit-check", "add", "set", "import", "remember", "name", "delete", "duplicate", "move", "parameter",
+        "show", "describe", "how-sure", "check", "print-check", "fit-check", "add", "set", "import", "remember", "name", "delete", "duplicate", "move", "parameter",
         "suppress", "edit-in-place", "keep-as-copy", "settings", "table", "case", "function", "sketch", "sketch-add", "sketch-remove", "sketch-dimension",
         "render", "export",
     };
 
-    private static async Task<string> Command(string command, AssistantTools tools, FileWorkspace workspace, List<string> rest, Dictionary<string, string> options) =>
+    private static async Task<string> Command(string command, AssistantTools tools, FileWorkspace workspace, List<string> rest, Dictionary<string, string> options, Action<int> exits) =>
         command switch
         {
             "show" => await tools.Show().ConfigureAwait(false),
             "describe" => await tools.Describe(Need(rest, 0, "a node")).ConfigureAwait(false),
             "check" => await tools.Check().ConfigureAwait(false),
+            "how-sure" => await HowSure(tools, Need(rest, 0, "a node"), exits).ConfigureAwait(false),
             "print-check" => await tools.PrintCheck(Pairs(rest).GetValueOrDefault("face"), Pairs(rest).GetValueOrDefault("turn-exports")).ConfigureAwait(false),
             "fit-check" => await tools.FitCheck(Pairs(rest).GetValueOrDefault("bodies"), Pairs(rest).GetValueOrDefault("gap")).ConfigureAwait(false),
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
@@ -297,6 +319,13 @@ public static class Program
         "off" or "no" or "false" => false,
         _ => throw new UsageException($"Say on or off, not \"{word}\"."),
     };
+
+    private static async Task<string> HowSure(AssistantTools tools, string node, Action<int> exits)
+    {
+        var (said, came) = await tools.SureOf(node).ConfigureAwait(false);
+        exits(came switch { CheckedAs.Wrong => FoundWrong, CheckedAs.NotFinished => NoAnswer, _ => 0 });
+        return said;
+    }
 
     private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)
     {
@@ -354,7 +383,7 @@ public static class Program
         }
 
         // The assistants' own export: the same rules, the same bytes, the same notes.
-        return await tools.Export(format, output, options.GetValueOrDefault("node"), face).ConfigureAwait(false);
+        return await tools.Export(format, output, options.GetValueOrDefault("node"), face, proof: options.GetValueOrDefault("proof")).ConfigureAwait(false);
     }
 
     private static bool? Embed(string? given) => given?.ToLowerInvariant() switch

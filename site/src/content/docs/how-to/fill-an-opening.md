@@ -44,6 +44,10 @@ walls first.
 The inspector says how far the patch is off its edges and its points, along how many edges it carries on, and how far it
 rises past its edges. A patch must come within a hundred-thousandth of the loop's size (0.0003 mm for a loop 30 mm across), or it's an error.
 
+If a patch is refused as not near enough, you can let it be further off: set **Tolerance** under **More options**, to 0.01 mm say, which is finer than a
+printer shows. It has a cost. The patch then only nearly meets what is beside it: a solid you Enclose with it is as far off there, and a later Cut or Join may lose detail as
+small as that along its edges. Leave Tolerance empty unless you need it.
+
 A patch faces up, or the way the faces it carries on do. One that bends more than half way round, such as a C-shaped wall, faces outwards.
 Where a small change to the shape could turn it over, it warns: check the plain side in the view.
 That's the side a **Thicken** set to **Out** adds to.
@@ -54,7 +58,7 @@ Most patches take a few seconds. If one is refused because the time ran out, cho
 
 - **"The edges don't close into a loop":** the message gives the end that's loose, and how far the next one is. Pick the edge between them.
 - **"No patch comes near enough to the edges":** a loop with sharp corners can take only a slight rise. Round its corners with a
-  **Fillet** first, or move the points nearer the level of the edges.
+  **Fillet** first, or move the points nearer the level of the edges. If the message offers a **Tolerance**, giving it is the quickest way through.
 - **"The patch folds back over itself"** (a warning): the loop has a corner that turns inwards. Fill it in two parts, with an edge drawn across
   from that corner.
 - **"Seen straight on, the patch reaches … outside its own edges"** (a warning): the loop has a corner that turns inwards and is raised. If

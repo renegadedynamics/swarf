@@ -51,6 +51,8 @@ public sealed class SurfaceWarningsUiTests
             Assert.Single(m.Warnings, w => w.Contains("Raised as a box would (Measure).", StringComparison.Ordinal) && w.EndsWith("(measurement.surface-test)", StringComparison.Ordinal));
             Assert.Contains("(Kerf warned)", m.Readings.Single(r => r.Label == "Volume").Figures[0].Text, StringComparison.Ordinal);
 
+            Assert.DoesNotContain(HowSure.AddedUp, m.Sure);
+
             var picked = Measuring.Picks(moved, [new Scene.ElementRef(graph.Nodes[^1].Id.Value, Scene.ElementKind.Face, 0)], Settings.Default, "moved");
             Assert.Single(picked.Warnings, w => w.Contains("Raised as a box would (Measure).", StringComparison.Ordinal));
         }
@@ -97,6 +99,10 @@ public sealed class SurfaceWarningsUiTests
             Assert.Equal($"Kerf warns about this volume. Kerf: {words} (measurement.surface-test)", said);
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "Property.warning.1");
             Assert.Contains("(Kerf warned)", Find<TextBlock>(view, "Property.Volume").Text, StringComparison.Ordinal);
+            // How closely a volume is added up isn't said of one Kerf warned of.
+            Find<Button>(view, "Property.howSure").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Settle(view, () => view.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Name == "Property.howSure.said"));
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "Property.howSure.more");
 
             // The row's figure is marked, with Kerf's words on hover, though the node warned of nothing.
             var marked = Find<DockPanel>(view, "VolumeWarned");

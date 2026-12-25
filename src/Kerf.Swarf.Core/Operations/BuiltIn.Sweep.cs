@@ -167,10 +167,17 @@ public static partial class BuiltIn
                 Frame = up is { } axis ? ModelSweepFrame.Up(axis.Direction) : ModelSweepFrame.MinimalTwist,
                 Corners = CornersOf(i.Choice("corners")),
             };
-            var made = Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options).Map(swept => swept.Shape));
-            return doubt is { } said && made is not ErrorValue
-                ? made with { Warnings = [new Notice(Checks.SectionOffPath, said.Said) { Try = said.Try }, .. made.Warnings] }
-                : made;
+            try
+            {
+                var made = Combined(i, "sweep", NearSweep.Made(sketch, path, options, up?.Direction.ToVector()).Map(swept => swept.Shape));
+                return doubt is { } said && made is not ErrorValue
+                    ? made with { Warnings = [new Notice(Checks.SectionOffPath, said.Said) { Try = said.Try }, .. made.Warnings] }
+                    : made;
+            }
+            catch (Refused refused)
+            {
+                return Refusal(refused);
+            }
         },
         Export = e =>
         {
@@ -194,7 +201,7 @@ public static partial class BuiltIn
                 : $"Checks.SweepFromStart({e["sketch"]}, {path}, CurveFrameMode.{(up is null ? "MinimalTwist" : "Frenet")})";
             var frame = up is null ? "ModelSweepFrame.MinimalTwist" : $"ModelSweepFrame.Up(({up}).Direction)";
             var corners = CornersOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "round");
-            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }})).Value.Shape");
+            return Combined(e, "sweep", $"Warned.Kept(NearSweep.Made({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }}{(up is null ? "" : $", up: ({up}).Direction.ToVector()")})).Value.Shape");
         },
     };
 

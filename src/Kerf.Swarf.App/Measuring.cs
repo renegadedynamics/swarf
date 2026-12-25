@@ -21,6 +21,10 @@ public sealed record Reading(string Label, IReadOnlyList<Figure> Figures, string
     /// beside it (C23).</summary>
     public bool Fault { get; init; }
 
+    /// <summary>Of a volume or an area measured: whether it is confirmed and warned of nowhere, so that how closely it is added up may be said of it;
+    /// null of any other reading.</summary>
+    public bool? Plain { get; init; }
+
     public Reading(string label, string figure, string? note = null) : this(label, [new Figure(figure)], note)
     {
     }
@@ -48,6 +52,9 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
     /// <summary>Kerf's warnings on what was measured (an approximation it kept past its tolerance in a distance), in
     /// Swarf's words: shown as warnings, apart from the note.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>What there is to say of how sure the figures are besides how sure the shape is (<see cref="Views.HowSureView"/>), a sentence each.</summary>
+    public IReadOnlyList<string> Sure { get; init; } = [];
 
     /// <summary>Whether it's still being worked out (off the UI thread): said, with no number and nothing drawn, until
     /// it is. <see cref="Problem"/> says so in words.</summary>
@@ -282,6 +289,12 @@ public static partial class Measuring
     // with Kerf's code; a distance's own are said already, with the figures. Measure is no node's work, so it is taken.
     private static Measurement WithKerfs(Taken<Measurement> taken, Settings settings)
     {
+        // Only of figures that are confirmed, and that Kerf warned nothing of as it measured.
+        if (taken.Warnings.Count == 0 && taken.Value.Readings.Any(r => r.Plain == true) && taken.Value.Readings.All(r => r.Plain != false))
+        {
+            taken = taken with { Value = taken.Value with { Sure = [.. taken.Value.Sure, Core.Operations.HowSure.AddedUp] } };
+        }
+
         var more = KerfWarnings.Said(taken.Warnings, "measure");
         return more.Count == 0 ? taken.Value : taken.Value with { Warnings = [.. taken.Value.Warnings, .. more.Select(n => n.In(settings.Length).Line)] };
     }
@@ -368,14 +381,14 @@ public static partial class Measuring
             case Round r:
             {
                 var face = r.Shape.As<Face>();
-                return new Measurement($"{title}, a cylinder", [new("Diameter", L(2 * r.Radius)), new("Radius", L(r.Radius)), new("Area", Area(settings, face.Area))],
+                return new Measurement($"{title}, a cylinder", [new("Diameter", L(2 * r.Radius)), new("Radius", L(r.Radius)), new("Area", Area(settings, face.Area)) { Plain = true }],
                                        $"{Capital(r.Name)}: {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}");
             }
 
             case Flat f:
             {
                 var face = f.Shape.As<Face>();
-                var readings = new List<Reading> { new("Area", Area(settings, face.Area)) };
+                var readings = new List<Reading> { new("Area", Area(settings, face.Area)) { Plain = true } };
                 var outline = Outline(face, settings);
                 if (outline is not null)
                 {
@@ -395,7 +408,7 @@ public static partial class Measuring
                 }
 
                 var face = thing.Shape.As<Face>();
-                var readings = new List<Reading> { new("Area", Area(settings, face.Area)) };
+                var readings = new List<Reading> { new("Area", Area(settings, face.Area)) { Plain = true } };
                 if (face.GeometryKind == GeometryKind.Sphere && face.Radius is { } r)
                 {
                     readings.Insert(0, new Reading("Diameter", L(2 * r)));
@@ -471,10 +484,12 @@ public static partial class Measuring
 
     private static Measurement Two(Thing a, Thing b, Settings settings, string of)
     {
-        var (measured, unproved, approximated) = TwoMeasured(a, b, settings, of);
+        var (measured, unproved, approximated, allowance) = TwoMeasured(a, b, settings, of);
         if (unproved is not { } least)
         {
-            return measured;
+            return measured.Readings.Any(r => r.Label == Nearest)
+                ? measured with { Sure = [$"The nearest distance is proved on this shape: nowhere comes nearer by more than {MostLength(settings, allowance)}."] }
+                : measured;
         }
 
         // The nearest distance is said as found, never as proved: each reading of it says so, with the least it may be, and
@@ -488,7 +503,7 @@ public static partial class Measuring
     }
 
     // Two things measured, and where Kerf couldn't prove their nearest distance, the least it may be.
-    private static (Measurement Measured, double? Least, bool Approximated) TwoMeasured(Thing a, Thing b, Settings settings, string of)
+    private static (Measurement Measured, double? Least, bool Approximated, double Allowance) TwoMeasured(Thing a, Thing b, Settings settings, string of)
     {
         var title = $"{Capital(a.Name)} and {b.Name} of {of}";
         // Kerf's distance with its proof: a failure is raised as Kerf's shorthand raises it, said as Kerf couldn't measure it.
@@ -499,7 +514,7 @@ public static partial class Measuring
             // Kerf's failure as its shorthand raises it, said as Kerf couldn't measure this; and if it somehow gives a
             // figure the second time, still none is shown that Kerf failed to give.
             a.Shape.DistanceToWithClosestPoints(b.Shape);
-            return (Measurement.Cannot(title, "Kerf couldn't measure the distance between them."), null, false);
+            return (Measurement.Cannot(title, "Kerf couldn't measure the distance between them."), null, false, 0);
         }
 
         var nearest = apart.Found;
@@ -516,7 +531,7 @@ public static partial class Measuring
             warned.Add(said.In(settings.Length).Message);
         }
 
-        return (warned.Count == 0 ? two : two with { Warnings = warned }, least, apart.Approximated);
+        return (warned.Count == 0 ? two : two with { Warnings = warned }, least, apart.Approximated, apart.Allowance);
     }
 
     /// <summary>The label on the line between the two points Kerf found: the figure, or qualified by how it stands. Said
@@ -907,7 +922,7 @@ public static partial class Measuring
         }
 
         var all = new Core.Operations.Volumes.Figure(solids.Sum(v => v.Value), solids.All(v => v.Confirmed)) { Unbounded = solids.Any(v => v.Unbounded) };
-        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "of the solids alone: a surface encloses nothing");
+        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "of the solids alone: a surface encloses nothing") { Plain = all.IsPlain };
     }
 
     // The volume of an assembly's parts, or of solids shown together with one: added up, so where two pass through each other it is counted twice.
@@ -915,7 +930,7 @@ public static partial class Measuring
     {
         var solids = parts.OfType<Part>().Select(Core.Operations.Volumes.Of).ToList();
         var all = new Core.Operations.Volumes.Figure(solids.Sum(v => v.Value), solids.All(v => v.Confirmed)) { Unbounded = solids.Any(v => v.Unbounded) };
-        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "its parts added up: where two pass through each other it is counted twice");
+        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "its parts added up: where two pass through each other it is counted twice") { Plain = all.IsPlain };
     }
 
     /// <summary>
@@ -957,7 +972,7 @@ public static partial class Measuring
         return new Reading("Volume", all.Said(Volume(settings, all.Value)),
                            $"{(all with { Value = solids }).Said(Volume(settings, solids))} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles" +
                            (turned.Count == 0 ? "" : $", Kerf having turned some round to face out ({string.Join("; ", turned)})") +
-                           (parts.Any(SurfaceValue.IsSurface) ? "; a surface encloses nothing" : ""));
+                           (parts.Any(SurfaceValue.IsSurface) ? "; a surface encloses nothing" : "")) { Plain = all.IsPlain };
     }
 
     /// <summary>
@@ -995,7 +1010,7 @@ public static partial class Measuring
             {
                 // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
                 var volume = Core.Operations.Volumes.Of(part);
-                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))) { Fault = volume.Faulted });
+                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))) { Fault = volume.Faulted, Plain = volume.IsPlain });
             }
             else if (parts is not null)
             {
@@ -1019,7 +1034,7 @@ public static partial class Measuring
             // A figure not measured is said, as not measured and why, never left out (a fault offers Report a problem…).
             if (area.Value > 0 || area.Failed)
             {
-                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : SurfaceValue.IsSurface(shape) ? "of one side" : null) { Fault = area.Faulted });
+                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : SurfaceValue.IsSurface(shape) ? "of one side" : null) { Fault = area.Faulted, Plain = area.IsPlain });
             }
 
             if (!known)
