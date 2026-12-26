@@ -37,7 +37,7 @@ public sealed partial class GraphPanel : UserControl
     private readonly ScrollViewer _scroll;
     // Each node's mark, and the nodes a collapsed node hides, which it marks for them.
     private readonly List<(NodeId Id, Border Bar, IReadOnlyList<NodeId> Hidden)> _bars = [];
-    private Dependencies _dependencies = new(Graph.Empty);
+    private NodeUses _nodeUses = new(Graph.Empty);
 
     // Each node's view as last built, by id: pressing a node selects it and so rebuilds the views.
     private readonly Dictionary<NodeId, Border> _views = [];
@@ -273,7 +273,7 @@ public sealed partial class GraphPanel : UserControl
             _naming = null;
         }
 
-        _dependencies = new Dependencies(s.Graph);
+        _nodeUses = new NodeUses(s.Graph);
         // What's held: the whole run the node is in, lifted as one (owner, 20 November 2026), or with Shift the node
         // alone, to splice it, so the preview shows which is about to move. What else comes (what it uses, going up, and
         // what uses it, going down) slides with the rest as the steps carry it.
@@ -333,7 +333,7 @@ public sealed partial class GraphPanel : UserControl
             var at = path.Length == 0 ? $"{i + 1}" : $"{path}.{i + 1}";
             // Within a block, a row says whose block it is in, so "1. x" in a body isn't heard as the graph's own first node.
             var within = owner is { } holder && s.Graph.Find(holder) is { } of ? $"in {of.Node.Name ?? Tree.Label(s.Graph, holder)}'s {blockName}" : null;
-            var (shell, view) = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count, within, nodes.Count);
+            var (shell, view) = NodeView(s, node, i, at, depth, _nodeUses.UsedBy(node.Id).Count, within, nodes.Count);
             Join(view, node, depth, joinsAbove, joinsBelow, i == 0 && Moves.Joined(s.Graph, nodes, 0, _store.Registry));
             _nodes.Children.Add(shell);
             _views[node.Id] = view;
@@ -472,13 +472,14 @@ public sealed partial class GraphPanel : UserControl
         }
     }
 
-    /// <summary>Lights up what the hovered node (or else the selected one) uses and what uses it, without rebuilding.</summary>
+    /// <summary>Lights up what the hovered node (or else the selected one) uses and what uses it, without rebuilding. A node
+    /// inside a group is marked itself while its row is shown, and by the group's while the group is folded.</summary>
     private void Mark()
     {
         var s = Shown;
         var focus = _hovered is { } h && s.Graph.Find(h) is not null ? h : s.Selected;
-        var uses = focus is { } f ? _dependencies.Uses(f) : new HashSet<NodeId>();
-        var usedBy = focus is { } g ? _dependencies.UsedBy(g) : new HashSet<NodeId>();
+        var uses = focus is { } f ? _nodeUses.Uses(f) : new HashSet<NodeId>();
+        var usedBy = focus is { } g ? _nodeUses.UsedBy(g) : new HashSet<NodeId>();
         foreach (var (id, bar, hidden) in _bars)
         {
             // A collapsed node stands for the nodes inside it.

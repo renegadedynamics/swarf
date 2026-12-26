@@ -1193,6 +1193,11 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
   call's first input takes the row above, as a built-in's solid does. Names can't contain a dot or a bracket, since
   those reach into objects and lists.
 - *Settled for 0.2.0* (owner, 17 November 2026; [release-0.2.0.md](release-0.2.0.md)):
+  - **What uses what is marked down to the child** (owner, 26 December 2026; `NodeUses`): for the row selected or hovered,
+    a path (`inputs.width`) marks the node it reaches, not the group it only goes through, and a row folded stands for
+    the nodes inside it. A child shows every row that reaches it; a group, every row that uses it or anything in it. The
+    count beside a name counts the same rows. `Dependencies`, which stops at the group a path starts from, stays what
+    moves and deletes go by.
   - **Folding:** a row's blocks can be collapsed and expanded. A sheet opens with every row collapsed. Folding is how
     the maker is looking, not part of the program, so it isn't saved in the `.swarf` file and doesn't make a sheet
     unsaved. It's remembered in the maker's preferences instead (18 November 2026): one list of the expanded rows' ids,

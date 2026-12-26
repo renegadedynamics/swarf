@@ -294,6 +294,9 @@ public static class References
         return false;
     }
 
+    /// <summary>The nodes a path's steps reach past its root, in order, as far as they can be followed.</summary>
+    internal static IReadOnlyList<Node> Reached(Graph graph, PathReference path) => Walked(graph, path).Reached;
+
     /// <summary>
     /// The nodes a path's steps reach, one for each step from the first that can be followed to a node: into a group by
     /// its named nodes, into a sketch by its named geometry and dimensions, into a list by its items. And the node the
