@@ -496,6 +496,7 @@ The checks there are (sorted 25 December 2026, on Kerf 0.13.0, and again that da
 | Check | What it catches | Kerf issue | Its test in `KerfStillTests` |
 | --- | --- | --- | --- |
 | `Booleans.Impossible` (`boolean-wrong`) | A join, a cut or an intersection whose volume can't be right: a ball half sunk in a bar taken whole, or a union smaller than one of its two (Kerf #248 warns of that, but not that it is wrong) | #242 | `A_ball_sunk_half_way_into_a_bar_is_taken_whole` |
+| `Checks.Drafted` (`draft-blocked`) | A draft that ends in an exception where a round, a hole or an edge is in the way | #267 | `A_draft_of_a_side_under_a_round_throws` |
 | `Shells.Amiss`, an opening that isn't flat (`shell-stops-short`) | A shell opened through a dish, its edges held only loosely, turned inside out | #156 | `A_shell_opened_through_a_dish_is_held_only_loosely_and_turned_out` |
 | `Shells.Covered` (the same code); `Shells.Couldnt`, its words (`shell-opening-rounded`) | An outside wall that runs on over its opening from a rounded edge beside it; an opening whose edges are rounded, which Kerf refuses with no cause | #232, what is left of #179 | `An_outside_wall_runs_on_over_its_opening_from_a_rounded_edge` |
 | `Shells.Made`'s shelling as Rounded; `Shells.Thinnest` (`shell-too-thin`, `shell-corner-unsure`) | Sharp corners inside that leave a wall too thin | #180 | `Sharp_corners_inside_a_solid_leave_a_wall_too_thin` |

@@ -56,6 +56,25 @@ public sealed class ShapingTests
         Assert.Equal(10 + 5 * t, widening.Faces().GroupBy(Axis3D.ZAxis).Last().First().Bounds().Value.Maximum.X, 6);
     }
 
+    // Kerf #267: Kerf throws there, where it should refuse.
+    [Fact]
+    public async Task A_side_under_a_rounded_edge_that_cant_be_drafted_says_to_draft_first()
+    {
+        var box = Box(20, 20, 10);
+        var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(2)));
+        var error = Assert.IsType<ErrorValue>(await Last(box, round, DraftNode(round, 5)));
+        TestContext.Current.TestOutputHelper?.WriteLine($"{error.Code}: {error.Message} | {error.Try} | {error.Detail}");
+        Assert.Equal(Checks.DraftBlocked, error.Code);
+        Assert.Contains("Draft first, then round", error.Try, StringComparison.Ordinal);
+
+        // As the exported code drafts it; and drafted first, then rounded, it is made.
+        var part = PartOf(await Last(box, round));
+        var side = part.Faces().Where(f => f.TryGetPlane(out _)).MaxBy(f => f.NormalAt().X)!;
+        Assert.Equal(Checks.DraftBlocked, Assert.Throws<Refused>(() => Checks.Draft(part, new([side]), Kerf.Geometry.Frame3D.XY, 5)).Code);
+        var drafted = DraftNode(box, 5);
+        PartOf(await Last(box, drafted, Node("op.fillet", ("edges", Select("select.edges", Ref(drafted), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(2)))));
+    }
+
     [Fact]
     public async Task A_draft_that_cant_be_made_says_so()
     {
