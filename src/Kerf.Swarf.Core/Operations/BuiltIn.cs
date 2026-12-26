@@ -165,7 +165,9 @@ public static partial class BuiltIn
     /// wrong node, or in the wrong place.
     /// </summary>
     private static Value Checked(string id, Part target, Part tool, Value result, string toolName, string targetName, string hint) =>
-        Checked(id, target, tool.Solids().Count, result, toolName, targetName, hint);
+        result is PartValue { Part: var made } && !Booleans.IsEmpty(made) && Booleans.Impossible(id, target, tool, made, toolName, targetName) is { } wrong
+            ? Failed(wrong)
+            : Checked(id, target, tool.Solids().Count, result, toolName, targetName, hint);
 
     // The same, where the tool may have been several (a list of them): the most solids any one of them had.
     private static Value Checked(string id, Part target, int toolSolids, Value result, string toolName, string targetName, string hint)

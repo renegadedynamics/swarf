@@ -3,6 +3,7 @@
 // very same code, refusing an empty result and warning of one that does nothing, with one code and the same words. It uses
 // only Kerf and System, with names written in full where the exported file has no using for them.
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -51,6 +52,62 @@ public static class Booleans
             hint + " An intersection keeps only where the two overlap."),
         _ => new(EmptyJoin, $"Joining the {toolName} to the {targetName} leaves nothing: both are empty.", hint),
     };
+
+    /// <summary>The error of a join, a cut or an intersection whose size can't be right (C37; Kerf #242).</summary>
+    public const string Wrong = "swarf.boolean-wrong";
+
+    /// <summary>
+    /// A join, a cut or an intersection of one solid with one other whose volume can't be right, or null: a check that
+    /// stands in for one Kerf should make (C37), as Kerf may take a ball half sunk in a bar whole, the part outside the bar
+    /// too, and call the result valid (Kerf #242). By arithmetic alone, so it can't find every wrong one: a join is no
+    /// smaller than either and no larger than both, a cut takes no more than the tool, and what they share is no larger
+    /// than either; and where all of one of them counts as inside the other, it doesn't reach past the other's box.
+    /// </summary>
+    public static Finding? Impossible(string id, Part before, Part tool, Part after, string toolName, string targetName)
+    {
+        // Solids of one part may overlap, and count twice until they are joined: nothing is sure of them.
+        if (before.Solids().Count != 1 || tool.Solids().Count != 1)
+        {
+            return null;
+        }
+
+        var (a, b, c) = (before.Volume, tool.Volume, after.Volume);
+        // What the two share, by what came out; each solid's own volume may be a little off, so only a clear difference counts.
+        var shared = id switch { "op.join" => a + b - c, "op.cut" => a - c, _ => c };
+        var unsure = 1e-4 * System.Math.Max(a, b);
+        var least = System.Math.Min(a, b);
+        if (shared < -unsure || shared > least + unsure || AllOf(tool, b, before, a) || AllOf(before, a, tool, b))
+        {
+            return new(Wrong, id switch
+            {
+                "op.join" => $"Joining the {toolName} to the {targetName} went wrong: the result is too small or too large to be the two of them together.",
+                "op.cut" => $"Cutting the {toolName} from the {targetName} went wrong: what it took away can't be what the two of them share.",
+                _ => $"Intersecting the {targetName} with the {toolName} went wrong: the result can't be what the two of them share.",
+            }, $"This is a fault in Kerf, which builds Swarf's solids, not in your model. Turn the {toolName} a quarter turn about its own axis if that leaves it the same shape, or change its size or place a little.");
+        }
+
+        return null;
+
+        // Whether all of one counts as shared, though it reaches past the other: past its box, by a tenth of its own size,
+        // so that what is outside is far more than the volumes' own error.
+        bool AllOf(Part one, double its, Part other, double others) =>
+            System.Math.Abs(shared - its) <= 1e-6 * its && 1e-6 * its > 1e-9 * others && ReachesPast(one, other);
+    }
+
+    private static bool ReachesPast(Part one, Part other)
+    {
+        // The one's box must be tight, and known, not measured; the other's need only hold it.
+        var tight = Boxes.Of(one);
+        if (tight.IsMeasured || !tight.TryGetQuietly(out var its) || !Boxes.Enclosure(other).TryGetQuietly(out var holds) || its.IsEmpty || holds.IsEmpty)
+        {
+            return false;
+        }
+
+        var (from, to, low, high) = (its.Minimum, its.Maximum, holds.Minimum, holds.Maximum);
+        return Past(from.X, to.X, low.X, high.X) || Past(from.Y, to.Y, low.Y, high.Y) || Past(from.Z, to.Z, low.Z, high.Z);
+
+        static bool Past(double from, double to, double low, double high) => System.Math.Max(low - from, to - high) > 0.1 * (to - from);
+    }
 
     /// <summary>
     /// What a combining step of solids that left something did that a maker wouldn't mean, said by its verb's code (the
@@ -152,6 +209,11 @@ public static class Booleans
             throw new Refused(empty.Code, empty.Said, empty.Try ?? "");
         }
 
+        if (Impossible(id, target, tool, part, made, "target") is { } wrong)
+        {
+            throw new Refused(wrong.Code, wrong.Said, wrong.Try ?? "");
+        }
+
         if (Warning(id, target, tool.Solids().Count, part, made, "target", hint) is { } warning)
         {
             Warned.Add(warning.Code, warning.Said);
@@ -224,6 +286,11 @@ public static class Booleans
         for (var n = 0; n < tools.Count; n++)
         {
             var next = Warned.Kept(id switch { "op.join" => part.Add(tools[n]), "op.cut" => part.Subtract(tools[n]), _ => part.Intersect(tools[n]) }).Value;
+            if (!IsEmpty(next) && Impossible(id, part, tools[n], next, listed ? $"tool's item {n} (numbered from 0)" : made, "target") is { } wrong)
+            {
+                throw new Refused(wrong.Code, wrong.Said, wrong.Try ?? "");
+            }
+
             if (listed && Missed(id, part, tools[n], next, n, hint) is var (finding, error))
             {
                 if (error)

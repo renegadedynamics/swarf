@@ -495,6 +495,7 @@ The checks there are (sorted 25 December 2026, on Kerf 0.13.0, and again that da
 
 | Check | What it catches | Kerf issue | Its test in `KerfStillTests` |
 | --- | --- | --- | --- |
+| `Booleans.Impossible` (`boolean-wrong`) | A join, a cut or an intersection whose volume can't be right: a ball half sunk in a bar taken whole, or a union smaller than one of its two (Kerf #248 warns of that, but not that it is wrong) | #242 | `A_ball_sunk_half_way_into_a_bar_is_taken_whole` |
 | `Shells.Amiss`, an opening that isn't flat (`shell-stops-short`) | A shell opened through a dish, its edges held only loosely, turned inside out | #156 | `A_shell_opened_through_a_dish_is_held_only_loosely_and_turned_out` |
 | `Shells.Covered` (the same code); `Shells.Couldnt`, its words (`shell-opening-rounded`) | An outside wall that runs on over its opening from a rounded edge beside it; an opening whose edges are rounded, which Kerf refuses with no cause | #232, what is left of #179 | `An_outside_wall_runs_on_over_its_opening_from_a_rounded_edge` |
 | `Shells.Made`'s shelling as Rounded; `Shells.Thinnest` (`shell-too-thin`, `shell-corner-unsure`) | Sharp corners inside that leave a wall too thin | #180 | `Sharp_corners_inside_a_solid_leave_a_wall_too_thin` |
@@ -9792,6 +9793,7 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   | Some of a pattern's count intersected with the target that share nothing with it, so add nothing to what is kept | `swarf.intersect-missed` | warning |
   | An intersection that leaves nothing, an item of its list clear of the target, or an empty list | `swarf.empty-intersection` | error |
   | A cut that leaves nothing; a join of two empty shapes | `swarf.empty-cut`, `swarf.empty-join` | error |
+  | A join, cut or intersection of one solid with one other whose volume can't be right (C37) | `swarf.boolean-wrong` | error |
   | A cut or intersection that leaves the target in more pieces | `swarf.cut-apart`, `swarf.intersect-apart` | warning |
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
   | A pattern's copies that overlap each other, unless Meant to overlap is on (a path's, 22 November 2026; a row's and a ring's, with how far, the owner's ruling, 24 November 2026) | `swarf.copies-overlap` | warning |
