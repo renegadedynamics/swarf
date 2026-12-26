@@ -527,7 +527,25 @@ public static class Checks
             throw new Refused("swarf.zero-angle", NoAngle);
         }
 
-        return Warned.Kept(Kerf.Modeling.Operations.Draft(solid, faces, plane, Angle.FromDegrees(angle))).Value;
+        return Warned.Kept(Drafted(solid, faces, plane, angle)).Value;
+    }
+
+    /// <summary>The error of a draft of a face with something beside it that it can't get past.</summary>
+    public const string DraftBlocked = "swarf.draft-blocked";
+
+    /// <summary>Kerf's draft, refused in words where Kerf throws instead (C37; Kerf #267): a side under a rounded edge at any
+    /// angle, or one that would reach a hole or the edge of its block.</summary>
+    public static Kerf.Result<Part> Drafted(Part solid, ShapeList<Kerf.Topology.Face> faces, Frame3D plane, double angle)
+    {
+        try
+        {
+            return Kerf.Modeling.Operations.Draft(solid, faces, plane, Angle.FromDegrees(angle));
+        }
+        catch (System.InvalidOperationException e) when (e.Message.Contains("empty Shape has no center", System.StringComparison.Ordinal))
+        {
+            throw new Refused(DraftBlocked, $"The {(faces.Count == 1 ? "face" : "faces")} can't be tilted by {Figure(angle)}°: something beside {(faces.Count == 1 ? "it" : "them")} is in the way, such as a rounded edge or a hole.",
+                "Draft first, then round the edges. If nothing beside them is rounded, try a smaller angle.");
+        }
     }
 
     /// <summary>The code of a sweep's profile, to be put at the path's start, that wasn't drawn level with XY.</summary>

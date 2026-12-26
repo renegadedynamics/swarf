@@ -80,7 +80,7 @@ public static partial class BuiltIn
             // A face Kerf can't draft (a sphere's, a spline's) is Kerf's failure, modeling.draft-failed naming the faces
             // (Kerf 0.10.0; it threw with no code before), which Explain says in Swarf's words.
             return OfSolid(i.Faces("faces"), "A draft tilts",
-                solid => Results.From(Kerf.Modeling.Operations.Draft(solid, i.Faces("faces").Faces, i.Plane("plane"), Angle.FromDegrees(i.Number("angle")))));
+                solid => Results.From(Checks.Drafted(solid, i.Faces("faces").Faces, i.Plane("plane"), i.Number("angle"))));
         },
         // Kerf's Draft, checked as the node checks it (Checks.Draft): no angle refused alike; Kerf's own failure stays Kerf's.
         Export = e => $"Checks.Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]})",

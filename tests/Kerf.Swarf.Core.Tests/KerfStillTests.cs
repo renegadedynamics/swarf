@@ -53,6 +53,17 @@ public class KerfStillTests
         Still(taken > 200 && !Warns(cut), $"Kerf #242: the cut takes {taken:G6} mm³, where they share 118.388", "Take Booleans.Impossible out, with its callers, if Kerf #248 is mended too.");
     }
 
+    // ----- Drafts
+
+    [Fact]
+    public void A_draft_of_a_side_under_a_round_throws()
+    {
+        Part box = new Box(20, 20, 10);
+        var rounded = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
+        var thrown = Record.Exception(() => (object)Draft(rounded, Facing(rounded, new(1, 0, 0)), Frame3D.XY, Angle.FromDegrees(5)));
+        Still(thrown is InvalidOperationException, $"Kerf #267: {thrown?.Message ?? "it is refused or made"}", "Take the catch out of Checks.Drafted, and swarf.draft-blocked with it if Kerf's refusal says enough (Explain has modeling.draft-failed).");
+    }
+
     // ----- Shells
 
     [Fact]
