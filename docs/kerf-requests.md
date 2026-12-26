@@ -722,6 +722,14 @@ From the ninth, 10,065 meshes of 671 everyday solids, on 0.13.1 (26 December 202
 of #246; a post touching the rim of its round foot is written to STL open #251 (Swarf warns, `swarf.mesh-open`); `FilletPolyline` doubles back where its rounds overlap #252. Wrong with a warning: `Hollow` puts the inner edge in the
 wrong place where two walls meet at less than 0.1 radians, or refuses #249; a cone with a hole or a handle in its side is meshed up to 8 times further off than asked #253.
 
+From the tenth, what loose edges spoil and helpers at their exact limits, on 0.13.1 (26 December 2026). On a pot `Hollow` leaves with a loose edge (#249), near that edge: 1001 of 5460 cuts and joins came out wrong and 1655 were refused, always
+with `boolean.loose-input` #255; grown by about half its wall, up to 0.4% short with nothing said #256. Wrong with nothing said, none of them met by Swarf's own nodes as far as its code shows: `Extrude` until a face, past the target's side #254;
+`SlotCurve` round a closed curve #257; angles just over a full turn #258; a superellipse of a high order #259 (Swarf says how far one strays); `CounterBoreHole` and `CounterSinkHole` that can't be #260; the pitch of a tapered helix #261;
+`PolarLine` at a right angle #262; a helix past its tip #263; the tangent where two circles touch #264. Words of refusals at limits #265.
+
+From the eleventh, targets that only partly fit, drawings and files (26 December 2026): `Draft` throws where a round, a hole or an edge is in the way #267 (Swarf refuses it, `swarf.draft-blocked`); a round bar's side projected onto a
+plane #266; half circles in an SVG stray #268; a face projected past an edge brings the walls and the underside #269; small things #270. Clean: `Split`, `Thicken`, uneven `Scale`, `Mirror`, patterns, DXF, 3MF and glTF, and four whole designs.
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
