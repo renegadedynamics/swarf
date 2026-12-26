@@ -41,7 +41,9 @@ const server = createServer(async (request, response) => {
   try {
     const body = await readFile(file);
     response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
-      'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
+      'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp',
+      // A site put together by site.mjs keeps only these copies of its big files (web/staticwebapp.config.json).
+      ...(extname(file) === '.br' ? { 'Content-Encoding': 'br' } : {}) });
     response.end(body);
   } catch { response.writeHead(404).end(); }
 });

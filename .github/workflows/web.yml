@@ -4,6 +4,9 @@
 #   "prerelease" instead, so production stays the latest release while another is being made (owner, 17 November
 #   2026, with release branches). Production is never deployed from a branch: deploying main by hand, for a demo
 #   before the first tag, is gone.
+#   A tag that starts with web- (web-0.13.0-1) deploys the web app alone, to a preview of its own called "next": no
+#   installers, no command line and no other workflow. It's for trying the next version's web app on the real host while
+#   "prerelease" holds a release candidate someone is trying (26 December 2026).
 #   Pull requests no longer deploy previews: only tags do, to save GitHub's minutes (owner, 1 December 2026).
 # The build is the multithreaded one, served cross-origin isolated (web/staticwebapp.config.json), compiled ahead of
 # time (C2); the single-threaded one under /basic/ is interpreted. A deploy takes about 13 minutes.
@@ -11,7 +14,7 @@ name: Web app
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'web-*']
 
 permissions:
   contents: read
@@ -80,10 +83,16 @@ jobs:
         run: |
           node tools/web/site.mjs artifacts/web/wwwroot artifacts/basic/wwwroot
           echo "Files: $(find artifacts/web/wwwroot -type f | wc -l); size: $(du -sh artifacts/web/wwwroot | cut -f1)"
+      # Put together, the site holds only the Brotli copies of its big files, so it's started again as it will be served.
+      - name: Start the site as put together
+        run: |
+          tools/web/check-start.sh artifacts/web/wwwroot true
+          tools/web/check-start.sh artifacts/web/wwwroot/basic false
       # The action is pinned to its v1 branch's commit (11 September 2024): "@v1" finds its 2021 tag, which doesn't
       # declare deployment_environment (nor skip_api_build, which warned). Both run the same client container.
-      # A tag with a hyphen names "prerelease"; a release's tag is production (an empty name).
+      # A web- tag names "next", any other with a hyphen "prerelease"; a release's tag is production (an empty name).
       - name: Deploy
+        id: deploy
         uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
@@ -92,4 +101,16 @@ jobs:
           app_location: artifacts/web/wwwroot
           skip_app_build: true
           output_location: ''
-          deployment_environment: ${{ contains(github.ref_name, '-') && 'prerelease' || '' }}
+          deployment_environment: ${{ startsWith(github.ref_name, 'web-') && 'next' || contains(github.ref_name, '-') && 'prerelease' || '' }}
+      # The host must name the big files' encoding, or no browser can read them. Asked of a small file open to all, served
+      # by the same rule; the page itself is behind sign-in.
+      - name: Check the compressed files arrive as such
+        run: |
+          url="${{ steps.deploy.outputs.static_web_app_url }}"; url="${url%/}/compressed-check.txt.br"
+          for try in 1 2 3 4 5 6; do
+            curl -sS --compressed -D headers.txt -o body.txt "$url" && cat headers.txt &&
+              grep -qi '^content-encoding: *br' headers.txt && grep -q 'arrive unpacked' body.txt && exit 0
+            sleep 20
+          done
+          echo "::error title=Compressed files::$url didn't arrive as Brotli the browser would unpack, so the web app can't start there."
+          exit 1
