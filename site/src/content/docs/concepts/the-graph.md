@@ -24,6 +24,15 @@ That is the start of the bracket you can open from the palette (**Example: a bra
 
 ![The bracket example open, the graph's nodes with their names, operations and outputs, one node selected.](../../../assets/generated/screens/window.png)
 
+### What uses what
+
+Select a node, or hover over one, and the graph marks the nodes it works with by a bar at the left of their rows: one colour
+for those **used by this node**, another for those that **use this node**. The key at the graph's foot shows which is which.
+
+The marks go inside groups. If a Box uses `inputs.width` and `inputs` is open, selecting the Box marks `width`; if `inputs`
+is collapsed, its own row is marked instead. Hover over `width` to see every node that uses it, and over `inputs` to see
+every node that uses anything in it. A node used by several shows how many beside its name, such as ×3.
+
 ## Each node is an operation with arguments
 
 A node's **operation** says what it does, and its **arguments** say how: a box's length, width and height, a fillet's
