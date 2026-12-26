@@ -718,6 +718,10 @@ too #242; a ring round an oval bar is joined or cut at one end only #243; one of
 foot of the same width is open #245; the mesh of a hollowed pot of two cones holds up to 3.8% too much #246. Wrong with warnings: an eye bolt whose shank is as thick as its ring #248. Never ends, and can't be cancelled: a ball cut
 from a round bar #247. Of 6300 everyday joins and cuts, one tool at a time, 4 came out wrong and 28 were refused.
 
+From the ninth, 10,065 meshes of 671 everyday solids, on 0.13.1 (26 December 2026). Wrong with nothing said: a face with one loose edge is meshed only as finely as that edge is loose, whatever is asked #250, the cause
+of #246; a post touching the rim of its round foot is written to STL open #251 (Swarf warns, `swarf.mesh-open`); `FilletPolyline` doubles back where its rounds overlap #252. Wrong with a warning: `Hollow` puts the inner edge in the
+wrong place where two walls meet at less than 0.1 radians, or refuses #249; a cone with a hole or a handle in its side is meshed up to 8 times further off than asked #253.
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
