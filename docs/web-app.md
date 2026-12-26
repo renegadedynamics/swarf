@@ -145,7 +145,8 @@ deployment token in the repository's secrets.
 - **Production:** deployed from a release's tag (`v0.1.0` and so on), the same tag as the installers and the command
   line's releases (decided: one tag for everything, release-0.1.0.md). A tag with a hyphen (`v0.1.0-rc.3`) deploys to
   the preview called `prerelease` instead, which holds one of the three places, so production stays the latest
-  release (owner, 17 November 2026, with release branches).
+  release (owner, 17 November 2026, with release branches). A tag that starts with `web-` (`web-0.13.0-1`) deploys the web
+  app alone to a third place, `next`, to try the next version while `prerelease` holds a candidate.
 
 ### 5. The beta (ongoing)
 
@@ -215,9 +216,11 @@ headless tests replay that order of events, and fail without the fix.
   warning; moving to Standard is a setting, not a migration.
 - **The Free plan's size:** 250 MB for each environment, which two builds no longer fit "many times over": compiled ahead of
   time, each build's main file alone is 104 MB, and v0.12.0-rc.1's site was 413 MB and refused. *Settled* (owner, 23 December
-  2026): site.mjs leaves out the gzip copies and source maps, and `/basic/` ships interpreted, which makes 220 MB; it
-  fails by name if the site outgrows the limit. When that is reached, the choices are the Standard plan (500 MB), or
-  shipping only compressed files for the loader to unpack.
+  2026): site.mjs leaves out the gzip copies and source maps, and `/basic/` ships interpreted, which made 220 MB; it
+  fails by name if the site outgrows the limit. *Reached with Kerf 0.13.1* (252 MB), so only the Brotli copies of the `.wasm`
+  and `.dat` files are shipped (owner, 26 December 2026): about 50 MB. main.js asks for them by name and the browser unpacks
+  them, as `staticwebapp.config.json` names their encoding. Each deploy starts the site as put together, then checks that the
+  host names the encoding. If Azure won't, the fallbacks are gzip copies unpacked in main.js, or the Standard plan (500 MB).
 - **The hang:** the multithreaded build sometimes hangs as it starts, in headless Chrome at least. The AOT spike saw it
   on loading the page again in the same tab; it isn't the reload: a first visit in a fresh Chrome hangs too. Looked into
   for an hour (19 November 2026, with the fallback's fix), on an M1 Pro with Playwright's Chrome for Testing (build

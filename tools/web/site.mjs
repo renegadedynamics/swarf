@@ -11,6 +11,7 @@
 // app wouldn't start under the policy.
 import { readFile, writeFile, copyFile, cp, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -53,6 +54,12 @@ for (const index of [join(root, 'index.html'), ...(basic ? [join(root, 'basic', 
   if (/<script(?![^>]*\bsrc=)(?![^>]*type="importmap")[^>]*>/.test(html)) {
     throw new Error(`${index} has an inline script besides its import map, which the Content Security Policy would block.`);
   }
+
+  // Tells main.js to ask for the Brotli copies, the only ones kept (below). The page's own Brotli copy is then out of date,
+  // and the host would serve it in the page's place, so it goes.
+  if (!html.includes('</title>')) throw new Error(`${index} has no title to put the mark after.`);
+  await writeFile(index, html.replace('</title>', '</title>\n    <meta name="swarf-compressed" content="br">'));
+  await rm(index + '.br', { force: true });
 }
 
 const config = (await readFile(join(web, 'staticwebapp.config.json'), 'utf8')).replace('%IMPORTMAP_HASHES%', hashes.join(' '));
@@ -60,16 +67,26 @@ if (config.includes('%')) throw new Error('staticwebapp.config.json has a placeh
 JSON.parse(config); // still valid JSON
 await writeFile(join(root, 'staticwebapp.config.json'), config);
 
+// A small file kept only as its Brotli copy too, open to all: web.yml asks the deployed site for it, so a host that doesn't
+// serve them as the browser needs fails the deploy rather than leaving a page that can't start.
+await writeFile(join(root, 'compressed-check.txt.br'), brotliCompressSync('Swarf\'s compressed files arrive unpacked.\n'));
+
 // What the site doesn't need, and its size. Static Web Apps' Free plan refuses a site over 250 MB, and says so only as it
-// deploys (v0.12.0-rc.1: 413 MB). The build's gzip copies go, as every browser that can run Swarf takes the Brotli
-// ones, and so do the source maps. A site still too big fails here, by name, before anything is sent.
+// deploys (v0.12.0-rc.1: 413 MB). The build's gzip copies go, and so do the source maps. So do the plain copies of the big
+// files (.wasm and .dat), four fifths of what's left: every browser that can run Swarf takes the Brotli ones, which
+// main.js asks for. Each is unpacked and compared first, as nothing else would be left to notice. A site still too big fails
+// here, by name, before anything is sent.
 const limit = 250 * 1024 * 1024;
 let total = 0;
 for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile()) continue;
   const file = join(entry.parentPath, entry.name);
   if (/\.gz$|\.map(\.br)?$/.test(entry.name)) await rm(file);
-  else total += (await stat(file)).size;
+  else if (/\.(wasm|dat)$/.test(entry.name)) {
+    const packed = await readFile(file + '.br').catch(() => { throw new Error(`${file} has no Brotli copy, the only one the site keeps.`); });
+    if (!brotliDecompressSync(packed).equals(await readFile(file))) throw new Error(`${file}.br doesn't unpack to ${file}.`);
+    await rm(file);
+  } else total += (await stat(file)).size;
 }
 const mb = bytes => (bytes / 1024 / 1024).toFixed(0);
 if (total > limit) throw new Error(`The site is ${mb(total)} MB, over the ${mb(limit)} MB that Static Web Apps' Free plan takes (docs/web-app.md).`);

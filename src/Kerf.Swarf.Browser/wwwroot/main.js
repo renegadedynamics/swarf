@@ -122,9 +122,26 @@ addEventListener('beforeunload', e => {
 });
 
 // .NET itself, now the checks have passed. If it can't load or start, the page says so rather than keeping its splash.
+//
+// The site as deployed holds only the Brotli copies of the big files (.wasm and .dat), as the plain ones took it past what
+// its host allows (tools/web/site.mjs, which says so in the page). They are asked for by name, and the browser unpacks them,
+// as the host names their encoding. The build's own checksum is of the unpacked file, so one sent any other way is refused.
+const compressed = document.querySelector('meta[name="swarf-compressed"]')?.content === 'br';
+async function fetchCompressed(url, integrity) {
+  const response = await fetch(url + '.br', { credentials: 'same-origin', ...(integrity ? { integrity } : {}) });
+  if (!response.ok) throw new Error(`${response.status} for ${url}.br`);
+  // Named here, as WebAssembly is compiled while it arrives only when it's called that, and hosts don't know what .br holds.
+  return new Response(response.body, { headers: { 'Content-Type': /\.wasm$/.test(url) ? 'application/wasm' : 'application/octet-stream' } });
+}
+
 let dotnetRuntime;
 try {
   const { dotnet } = await import('./_framework/dotnet.js');
+  if (compressed) {
+    // Anything else (.NET's own scripts) is left to .NET.
+    dotnet.withResourceLoader((type, name, url, integrity) => /\.(wasm|dat)$/.test(url) ? fetchCompressed(url, integrity) : undefined);
+  }
+
   dotnetRuntime = await dotnet
       .withDiagnosticTracing(false)
       .withApplicationArgumentsFromQuery()

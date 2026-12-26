@@ -20,6 +20,8 @@ createServer(async (req, res) => {
     const body = await readFile(file);
     res.writeHead(200, {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream', ...headers, 'Cache-Control': 'no-store',
+      // As the site's configuration has Azure do.
+      ...(extname(file) === '.br' ? { 'Content-Encoding': 'br' } : {}),
     });
     res.end(body);
   } catch { res.writeHead(404).end(); }
