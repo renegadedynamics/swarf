@@ -42,6 +42,17 @@ public class KerfStillTests
 
     private static Part Turned(params IShape[] outline) => Revolve(FillOutline(new Curve().Add(outline).Value).Value, Axis3D.YAxis, Angle.FromDegrees(360)).Value;
 
+    // ----- Joins, cuts and intersections
+
+    [Fact]
+    public void A_ball_sunk_half_way_into_a_bar_is_taken_whole()
+    {
+        var (bar, ball) = ((Part)new Cylinder(5, 20), (Part)(Placement.Translation(-4.9, 0, 0) * new Sphere(4)));
+        var cut = bar.Subtract(ball);
+        var taken = cut.TryGetValue(out var left) ? bar.Volume - left.Volume : 0;
+        Still(taken > 200 && !Warns(cut), $"Kerf #242: the cut takes {taken:G6} mm³, where they share 118.388", "Take Booleans.Impossible out, with its callers, if Kerf #248 is mended too.");
+    }
+
     // ----- Shells
 
     [Fact]

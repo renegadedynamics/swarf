@@ -304,6 +304,11 @@ public static partial class BuiltIn
                 return step;
             }
 
+            if (!Booleans.IsEmpty(next.Part) && Booleans.Impossible(id, part, tool, next.Part, listed ? $"tool's item {n} (numbered from 0)" : "tool", "target") is { } wrong)
+            {
+                return Failed(wrong);
+            }
+
             if (listed && Booleans.Missed(id, part, tool, next.Part, n, hint) is var (missed, error))
             {
                 if (error)

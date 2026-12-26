@@ -373,7 +373,8 @@ public static partial class BuiltIn
 
         var tools = locations!.Select(l => (Shape)(l * hole).Shape).ToList();
         // The target is the target, as the inspector calls it, not "the solid", which could be any solid in the model.
-        var result = Checked("op.cut", target, hole, Results.From(target.Subtract(tools)), "hole", "target",
+        // By how many solids one hole is, not by the hole: one is made, and cut at each place, so what is cut isn't to be judged by its size.
+        var result = Checked("op.cut", target, hole.Solids().Count, Results.From(target.Subtract(tools)), "hole", "target",
                              "Check that the points are on the target's faces, and, for a hole to a depth, its Depth.");
         if (result is not PartValue)
         {

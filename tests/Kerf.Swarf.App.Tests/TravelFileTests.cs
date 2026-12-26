@@ -116,15 +116,17 @@ public sealed class TravelFileTests
     // wall that runs on over one. Text only: written with the library as it was, on the same Kerf, the program gives the figure held before, and the
     // two differ within Shells alone.
     // And once more that day: a comment of Shells names Kerf #232. Text only.
+    // The codes that join, cut or intersect moved on 26 December 2026 (fix/impossible-booleans): the Booleans they carry refuse a result whose volume
+    // can't be right (Booleans.Impossible, Kerf #242), by the box seam, which hole-plate now carries too. None of these has one, and the files' figures held. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("B7506A0D170BB86F", "0A2A7EA0C114032E"),
+        ["bracket"] = ("B7506A0D170BB86F", "BD7F1F5D76903C41"),
         ["constrained-link"] = ("349CDE5F37A861C8", "AC16148C53AEB587"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "587E862DFF9CAF65"),
-        ["flange, the bolt holes suppressed"] = ("", "3D28CF9D22ACAFD9"),
-        ["hole-plate"] = ("928EB280015DE444", "DD305904207FA90B"),
-        ["sketched-link"] = ("FEAC927F2285AFC1", "8D5F1D1060EBC117"),
-        ["spacer"] = ("F2275F26EA8F8B22", "40C523ED296694FD"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "0E621691906CB5C8"),
+        ["flange, the bolt holes suppressed"] = ("", "614087C350FE80FD"),
+        ["hole-plate"] = ("928EB280015DE444", "96E8684707E0FE7E"),
+        ["sketched-link"] = ("FEAC927F2285AFC1", "758C06D1510D3837"),
+        ["spacer"] = ("F2275F26EA8F8B22", "C5859C4F407FBF24"),
     };
 
     [Fact]
@@ -290,8 +292,8 @@ public sealed class TravelFileTests
     // with PartPlaces' own part of that day's second change, and of its third (Told, Most). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "4EBE2CC59DC7CDEF", ["constrained-link"] = "AC16148C53AEB587", ["hole-plate"] = "DD305904207FA90B",
-        ["sketched-link"] = "80F0412C98A3AA7B", ["spacer"] = "D399D62D9663EEE2",
+        ["bracket"] = "E8CF2F712580D691", ["constrained-link"] = "AC16148C53AEB587", ["hole-plate"] = "96E8684707E0FE7E",
+        ["sketched-link"] = "6131739DE7994C84", ["spacer"] = "179AB677BAB4FDA2",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it
