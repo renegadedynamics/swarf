@@ -713,6 +713,11 @@ lost at a seam, two commons of negative volume among them #234; a ring cut from 
 at a time, though a tool may be several solids); the mesh of lofted ovals with a cap a hair smaller, open and up to 24% too full #237; `Hollow` outwards by twice the round at a boss's foot, with sharp joins #238. Refused: a wall as thick
 as a round #239, and the underside of a box with a rounded top moved #240. Slow: a small ball at an oval bar's seam #241.
 
+From the eighth, the same tool turned on its own axis, and everyday shapes at round numbers, on 0.13.1 (26 December 2026). Wrong and called valid: a ball sunk about half way into a round bar is taken whole, the part outside the bar
+too #242; a ring round an oval bar is joined or cut at one end only #243; one of four ball feet given together isn't joined #244 (one at a time, as Swarf gives them, they are right); the mesh of an oval post on a round
+foot of the same width is open #245; the mesh of a hollowed pot of two cones holds up to 3.8% too much #246. Wrong with warnings: an eye bolt whose shank is as thick as its ring #248. Never ends, and can't be cancelled: a ball cut
+from a round bar #247. Of 6300 everyday joins and cuts, one tool at a time, 4 came out wrong and 28 were refused.
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
