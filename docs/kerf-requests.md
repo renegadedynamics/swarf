@@ -730,6 +730,9 @@ with `boolean.loose-input` #255; grown by about half its wall, up to 0.4% short 
 From the eleventh, targets that only partly fit, drawings and files (26 December 2026): `Draft` throws where a round, a hole or an edge is in the way #267 (Swarf refuses it, `swarf.draft-blocked`); a round bar's side projected onto a
 plane #266; half circles in an SVG stray #268; a face projected past an edge brings the walls and the underside #269; small things #270. Clean: `Split`, `Thicken`, uneven `Scale`, `Mirror`, patterns, DXF, 3MF and glTF, and four whole designs.
 
+Asked for on 27 December 2026, from going through what Swarf works out that Kerf might: a sketch solved step by step as its reference geometry moves, so it keeps to the answer it was drawn at #271 (26; solved once, a hole held inside
+a plate's edge ends up outside it, with nothing said, where Swarf's `SketchFollow` keeps it in); where a sketch's curves cross away from their ends #272 (29); and reading SVG #273 (37, with #213 for DXF and #176 for 3MF).
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
