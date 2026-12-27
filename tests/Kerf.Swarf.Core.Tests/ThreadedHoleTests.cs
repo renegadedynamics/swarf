@@ -17,6 +17,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// Pappus worked by hand, every limit an error or a warning with its code, and exported as code that gives the graph's
 /// result.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(14, "Threaded holes placed every way, each exported and run: over a minute in all (26 December 2026).")]
 public sealed class ThreadedHoleTests
 {
     private static Node Sketch(string drawing) => Core.Sketching.SketchNodes.Create(drawing);

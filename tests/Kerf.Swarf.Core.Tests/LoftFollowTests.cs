@@ -18,6 +18,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// kept square to, and a ring, whose last section runs on to its first. Each is worked out by the graph, by the graph saved and
 /// reopened and by the C# it exports, and measured here on the solid itself, not from what Kerf reports of it.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(9, "Lofts along rails and centrelines, each worked out by the graph, by the file reopened and by its C#: about a minute in all (26 December 2026).")]
 public sealed class LoftFollowTests
 {
     private static Node At(Node sketch, double height, string plane = "XY") => Node("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneOf(plane, height)));

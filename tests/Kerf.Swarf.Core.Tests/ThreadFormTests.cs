@@ -12,6 +12,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// figures worked by hand from the ISO 68-1 basic profile, the screw's volume by Pappus, and the three diameters of a cut
 /// thread found by probing the result point by point.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(10, "Real threads cut and probed point by point: over a minute in all (26 December 2026).")]
 public sealed class ThreadFormTests
 {
     // ISO 68-1, for pitch P: H = √3/2 · P = 0.866025·P; D1 = D − 2 · 5H/8 = D − 1.082532·P; D2 = D − 2 · 3H/8 = D − 0.649519·P.

@@ -14,6 +14,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// (a 1/4-20 with no allowance, right hand). Each is checked by the volume its form takes, worked by hand: Pappus for the
 /// thread, and what the lead-in's cone takes besides worked here by slices, independent of <see cref="Threads.LeadInTakes"/>.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(23, "Real threads cut and measured: over a minute in all (26 December 2026).")]
 public sealed class ThreadCutOnceTests
 {
     // The volume a thread through a slab L thick takes, with no lead-in: Pappus over its form, a pitch at a time.

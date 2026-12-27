@@ -10,6 +10,7 @@ namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>How two meshes, or a mesh and a solid, are judged to overlap (C33), against answers worked out another way: blocks counted a cell at a time,
 /// boxes cut by each other's faces, and Kerf's own intersection of the solids.</summary>
+[Kerf.Swarf.Tests.RunsLong(60, "Meshes and solids met many ways, each answer worked out again another way: over two minutes in all on a loaded machine (26 December 2026).")]
 public sealed class MeshMeetingTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
