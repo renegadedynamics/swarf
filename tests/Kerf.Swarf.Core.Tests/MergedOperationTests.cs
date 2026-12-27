@@ -103,6 +103,25 @@ public sealed class MergedOperationTests
     }
 
     [Fact]
+    public async Task A_cut_that_took_nothing_says_it_doesnt_touch_only_where_the_two_are_clear_of_each_other()
+    {
+        // A level hole whose side runs through a cone's point: Kerf takes nothing away and says nothing (Kerf #233), with
+        // the bar along X and its seam level beside its axis. Once Kerf mends that, this needs another cut Kerf misses.
+        var cone = Node("part.cone", ("diameter", Mm(20)), ("tip", Mm(0)), ("height", Mm(20)));
+        var bar = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("align", Choice("centre")));
+        var turned = Node("op.rotate", ("shape", Ref(bar)), ("axis", AxisOf("Z")), ("angle", Deg(90)));
+        var level = Node("op.rotate", ("shape", Ref(turned)), ("axis", AxisOf("Y")), ("angle", Deg(90)));
+        Node At(double z) => Node("op.move", ("shape", Ref(level)), ("by", Vector(0, 0, z)));
+        var (missed, clear) = (At(18), At(100));
+        async Task<Notice> Said(Node tool) => Assert.Single((await Last(cone, bar, turned, level, tool, Node("op.cut", ("target", Ref(cone)), ("tool", Ref(tool))))).Warnings);
+
+        var unseen = await Said(missed);
+        Assert.Equal((BuiltIn.CutNothing, "Nothing was cut: Kerf found nothing of the target inside the tool."), (unseen.Code, unseen.Message));
+        Assert.Contains("Kerf has missed the cut", unseen.Try, StringComparison.Ordinal);
+        Assert.Equal("The tool doesn't touch the target: nothing was cut.", (await Said(clear)).Message);
+    }
+
+    [Fact]
     public async Task An_item_of_a_list_that_misses_is_named()
     {
         // Three pins: the first and the last through the plate, the middle one far off. Before, "cut nothing" was said

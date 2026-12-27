@@ -167,10 +167,10 @@ public static partial class BuiltIn
     private static Value Checked(string id, Part target, Part tool, Value result, string toolName, string targetName, string hint) =>
         result is PartValue { Part: var made } && !Booleans.IsEmpty(made) && Booleans.Impossible(id, target, tool, made, toolName, targetName) is { } wrong
             ? Failed(wrong)
-            : Checked(id, target, tool.Solids().Count, result, toolName, targetName, hint);
+            : Checked(id, target, tool.Solids().Count, result, toolName, targetName, hint, tool);
 
     // The same, where the tool may have been several (a list of them): the most solids any one of them had.
-    private static Value Checked(string id, Part target, int toolSolids, Value result, string toolName, string targetName, string hint)
+    private static Value Checked(string id, Part target, int toolSolids, Value result, string toolName, string targetName, string hint, Part? tool = null)
     {
         if (result is not PartValue { Part: var part })
         {
@@ -188,7 +188,7 @@ public static partial class BuiltIn
 
         // Each way a combining step can do nothing is said by its verb's code (the soak, 21 November 2026: a collar joined
         // to a post grown round it added nothing, said nowhere), by the checks the exported code runs too (Booleans).
-        var warning = Booleans.Warning(id, target, toolSolids, part, toolName, targetName, hint) is { } found ? Said(found) : null;
+        var warning = Booleans.Warning(id, target, toolSolids, part, toolName, targetName, hint, tool) is { } found ? Said(found) : null;
         return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };
     }
 
@@ -273,15 +273,12 @@ public static partial class BuiltIn
         new(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
             {
                 Try = operation.Id == "op.revolve"
-                    ? "A sketch turned about an axis square to its plane only turns within that plane, as a circle on XY does about Z. " +
-                      "Choose the axis to turn round in the inspector: the sketch's vertical or horizontal, or another in the sketch's plane, " +
-                      "with the sketch to one side of it; or draw " +
-                      "the sketch on a plane that holds the axis (XZ or YZ, for Z)."
+                    ? Checks.TurnedFlat
                     : "Check its sizes, and that what it works on has a volume.",
             };
 
     /// <summary>The error of an operation whose solid has no volume.</summary>
-    public const string NoVolume = "swarf.no-volume";
+    public const string NoVolume = Checks.NoVolume;
 
     /// <summary>The error of a cut that leaves nothing.</summary>
     public const string EmptyCut = Booleans.EmptyCut;

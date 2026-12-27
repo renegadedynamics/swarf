@@ -94,6 +94,20 @@ public static class Booleans
             System.Math.Abs(shared - its) <= 1e-6 * its && 1e-6 * its > 1e-9 * others && ReachesPast(one, other);
     }
 
+    // Whether a tool that cut nothing may be in the target for all that: Kerf misses a hole whose side runs through a cone's
+    // point, with nothing said (Kerf #233), so "doesn't touch" is said only of boxes clear of each other.
+    private static bool MayMeet(Part? tool, Part target) => tool is null ||
+        !Boxes.Enclosure(tool).TryGetQuietly(out var one) || !Boxes.Enclosure(target).TryGetQuietly(out var other) || one.IsEmpty || other.IsEmpty ||
+        one.Minimum.X < other.Maximum.X - Beside && other.Minimum.X < one.Maximum.X - Beside &&
+        one.Minimum.Y < other.Maximum.Y - Beside && other.Minimum.Y < one.Maximum.Y - Beside &&
+        one.Minimum.Z < other.Maximum.Z - Beside && other.Minimum.Z < one.Maximum.Z - Beside;
+
+    // Boxes that hold a shape are a little larger than it: sides this near, in millimetres, only touch.
+    private const double Beside = 1e-4;
+
+    // What else to try where the two may meet, though nothing was cut.
+    private const string Unseen = " If the view shows it going into the target, Kerf has missed the cut: change its size or place a little.";
+
     private static bool ReachesPast(Part one, Part other)
     {
         // The one's box must be tight, and known, not measured; the other's need only hold it.
@@ -113,16 +127,18 @@ public static class Booleans
     /// What a combining step of solids that left something did that a maker wouldn't mean, said by its verb's code (the
     /// soak, 21 November 2026): a cut that removes nothing, a join that adds nothing, an intersection that keeps all of
     /// the target, a join of solids that don't touch, a cut or an intersection that leaves the target in pieces. Null for
-    /// none. <paramref name="toolSolids"/> is the most solids any one tool had.
+    /// none. <paramref name="toolSolids"/> is the most solids any one tool had, and <paramref name="tool"/> the tool, where there is one.
     /// </summary>
-    public static Finding? Warning(string id, Part target, int toolSolids, Part part, string toolName, string targetName, string hint)
+    public static Finding? Warning(string id, Part target, int toolSolids, Part part, string toolName, string targetName, string hint, Part? tool = null)
     {
         var solids = part.Solids().Count;
         var had = target.Solids().Count;
         return id switch
         {
             "op.cut" when Same(part.Volume, target.Volume) =>
-                new Finding("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut.", hint),
+                MayMeet(tool, target)
+                    ? new Finding("swarf.cut-nothing", $"Nothing was cut: Kerf found nothing of the {targetName} inside the {toolName}.", hint + Unseen)
+                    : new Finding("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut.", hint),
             "op.join" when Same(part.Volume, target.Volume) && solids == had =>
                 new Finding("swarf.join-nothing", $"The {toolName} lies wholly inside the {targetName}: joining it adds nothing.", hint),
             "op.intersect" when Same(part.Volume, target.Volume) =>
@@ -151,7 +167,9 @@ public static class Booleans
         var item = $"Item {n} of the tool (numbered from 0)";
         return id switch
         {
-            "op.cut" when Same(after.Volume, before.Volume) => (new Finding("swarf.cut-missed", $"{item} cut nothing: it doesn't touch what is left of the target.", hint), false),
+            "op.cut" when Same(after.Volume, before.Volume) => (MayMeet(tool, before)
+                ? new Finding("swarf.cut-missed", $"{item} cut nothing: Kerf found nothing of what is left of the target inside it.", hint + Unseen)
+                : new Finding("swarf.cut-missed", $"{item} cut nothing: it doesn't touch what is left of the target.", hint), false),
             "op.join" when after.Solids().Count >= before.Solids().Count + tool.Solids().Count && after.Solids().Count > 1 =>
                 (new Finding("swarf.join-apart", $"{item} doesn't touch the target: the result is {after.Solids().Count} separate solids.", hint), false),
             "op.join" when Same(after.Volume, before.Volume) && after.Solids().Count == before.Solids().Count =>
@@ -214,7 +232,7 @@ public static class Booleans
             throw new Refused(wrong.Code, wrong.Said, wrong.Try ?? "");
         }
 
-        if (Warning(id, target, tool.Solids().Count, part, made, "target", hint) is { } warning)
+        if (Warning(id, target, tool.Solids().Count, part, made, "target", hint, tool) is { } warning)
         {
             Warned.Add(warning.Code, warning.Said);
         }
@@ -312,7 +330,7 @@ public static class Booleans
         }
 
         // A list's items are each said; the whole still says what the whole did, but not again that the tool missed.
-        if (Warning(id, target, most, part, made, "target", hint) is { } warning && !(listed && warning.Code is "swarf.cut-nothing" or "swarf.cut-missed" or
+        if (Warning(id, target, most, part, made, "target", hint, tools.Count == 1 ? tools[0] : null) is { } warning && !(listed && warning.Code is "swarf.cut-nothing" or "swarf.cut-missed" or
                 "swarf.join-nothing" or "swarf.intersect-nothing" or "swarf.join-apart"))
         {
             said.Add(warning);

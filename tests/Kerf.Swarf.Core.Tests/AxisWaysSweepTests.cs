@@ -219,8 +219,7 @@ public sealed class AxisWaysSweepTests(ITestOutputHelper output)
 
         foreach (var ((name, last), made) in expected.Zip(ExportSweep.Build(programs, null, given)))
         {
-            // A revolve about an axis square to its sketch, but for a hair, makes a solid of no volume, which the node alone refuses.
-            if (last is not ErrorValue { Code: "swarf.no-volume" } && !ExportSweep.Same(last, made, out var why))
+            if (!ExportSweep.Same(last, made, out var why))
             {
                 wrong.Add($"{name}: the code isn't as the graph: {why}");
             }
