@@ -118,15 +118,17 @@ public sealed class TravelFileTests
     // And once more that day: a comment of Shells names Kerf #232. Text only.
     // The codes that join, cut or intersect moved on 26 December 2026 (fix/impossible-booleans): the Booleans they carry refuse a result whose volume
     // can't be right (Booleans.Impossible, Kerf #242), by the box seam, which hole-plate now carries too. None of these has one, and the files' figures held. Text only.
+    // The codes with Booleans moved on 27 December 2026 (fix/small-0.13): a cut that took nothing says "doesn't touch" only where the two are clear of
+    // each other, and else that Kerf found nothing there (Kerf #233). None of these has such a cut, and the files' figures held. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("B7506A0D170BB86F", "BD7F1F5D76903C41"),
+        ["bracket"] = ("B7506A0D170BB86F", "86A1DBC35B3FF99B"),
         ["constrained-link"] = ("349CDE5F37A861C8", "AC16148C53AEB587"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "0E621691906CB5C8"),
-        ["flange, the bolt holes suppressed"] = ("", "614087C350FE80FD"),
-        ["hole-plate"] = ("928EB280015DE444", "96E8684707E0FE7E"),
-        ["sketched-link"] = ("FEAC927F2285AFC1", "758C06D1510D3837"),
-        ["spacer"] = ("F2275F26EA8F8B22", "C5859C4F407FBF24"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "EEE74688964699B7"),
+        ["flange, the bolt holes suppressed"] = ("", "E1F80D29D4F4305A"),
+        ["hole-plate"] = ("928EB280015DE444", "B15A3F470C762082"),
+        ["sketched-link"] = ("FEAC927F2285AFC1", "28910B7351A3748E"),
+        ["spacer"] = ("F2275F26EA8F8B22", "EF3C6F5050DE6211"),
     };
 
     [Fact]
@@ -290,10 +292,11 @@ public sealed class TravelFileTests
     // constrained-link moved on 22 December 2026 with Refused.RanOutOfTime (above). Text only. Bracket, sketched-link and
     // spacer moved on 24 December 2026: PartPlaces and the remembered shapes stand beside the Expectation class (above), and again
     // with PartPlaces' own part of that day's second change, and of its third (Told, Most). Text only.
+    // The four with Booleans moved on 27 December 2026 with the words of a cut that took nothing (above). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "E8CF2F712580D691", ["constrained-link"] = "AC16148C53AEB587", ["hole-plate"] = "96E8684707E0FE7E",
-        ["sketched-link"] = "6131739DE7994C84", ["spacer"] = "179AB677BAB4FDA2",
+        ["bracket"] = "AF1EEAA7801A3886", ["constrained-link"] = "AC16148C53AEB587", ["hole-plate"] = "B15A3F470C762082",
+        ["sketched-link"] = "424AB484135F89D3", ["spacer"] = "D33F669E96A8EFB4",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

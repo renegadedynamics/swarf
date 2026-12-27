@@ -18,6 +18,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// a fixed sample, every tenth. And no member of the model's class is Swarf's: only Build, the maker's own methods and
 /// nested classes, whose names no type or static member a program can name shares.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(28, "Every tenth kept file with Booleans and a taper appended, each exported, compiled and run: over a minute in all (26 December 2026).")]
 public sealed class ExportAppendedTests(ITestOutputHelper output)
 {
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;

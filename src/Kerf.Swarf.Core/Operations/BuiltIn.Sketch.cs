@@ -361,7 +361,7 @@ public static partial class BuiltIn
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
                         OffThePlane(i, Turned(i, Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))))),
-        Export = e => Combined(e, "revolution", $"Warned.Kept(Revolve({e["sketch"]}, {e["axis"]}, Angle.FromDegrees({e["angle"]}))).Value"),
+        Export = e => Combined(e, "revolution", $"Checks.Revolved({e["sketch"]}, {e["axis"]}, Warned.Kept(Revolve({e["sketch"]}, {e["axis"]}, Angle.FromDegrees({e["angle"]}))).Value)"),
     };
 
     /// <summary>The error of a revolve whose sketch's faces cross its axis.</summary>

@@ -1113,5 +1113,24 @@ public static class Checks
         // Where the division lands a hair on the wrong side, one place further, so the direction always holds.
         return up ? (said < value ? said + 1 / scale : said) : (said > value ? said - 1 / scale : said);
     }
+
+    /// <summary>The error of an operation whose solid has no volume.</summary>
+    public const string NoVolume = "swarf.no-volume";
+
+    /// <summary>What to try where a revolve makes a solid of no volume.</summary>
+    public const string TurnedFlat = "A sketch turned about an axis square to its plane only turns within that plane, as a circle on XY does about Z. " +
+        "Choose the axis to turn round in the inspector: the sketch's vertical or horizontal, or another in the sketch's plane, " +
+        "with the sketch to one side of it; or draw the sketch on a plane that holds the axis (XZ or YZ, for Z).";
+
+    /// <summary>What a revolve of <paramref name="sketch"/> about <paramref name="axis"/> made, refused where the axis is square to
+    /// the sketch, within the hair the Revolve node allows (Planes.SquareTo: turned a hair off square, Kerf gives a film a
+    /// few millionths of a millimetre thick), or where it has no volume. Booleans.IsEmpty isn't asked for that: a program
+    /// without a Boolean isn't given that class.</summary>
+    public static Part Revolved(Sketch sketch, Axis3D axis, Part part)
+    {
+        var a = axis.Direction;
+        var flat = sketch.Faces().All(f => f.NormalAt() is var n && System.Math.Abs(System.Math.Abs(n.X * a.X + n.Y * a.Y + n.Z * a.Z) - 1) < 1e-9);
+        return flat || part.Solids().Count == 0 || System.Math.Abs(part.Volume) <= 1e-9 ? throw new Refused(NoVolume, "Revolve made a solid with no volume.", TurnedFlat) : part;
+    }
     // </exported>
 }

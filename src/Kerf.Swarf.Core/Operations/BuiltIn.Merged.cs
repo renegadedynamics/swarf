@@ -325,7 +325,7 @@ public static partial class BuiltIn
 
         // A list's items are each said above; the checks of the whole still say what the whole did (a cut that left
         // pieces, or nothing at all), but not again that the tool missed.
-        var result = Checked(id, start, most, new PartValue(part) { Unrecorded = OneAtATime(display, tools.Count) }, "tool", "target", hint);
+        var result = Checked(id, start, most, new PartValue(part) { Unrecorded = OneAtATime(display, tools.Count) }, "tool", "target", hint, tools.Count == 1 ? ((PartValue)tools[0]).Part : null);
         return warnings.Count == 0 || result is ErrorValue ? result : result with
         {
             Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is CutNothing or CutMissed or JoinNothing or IntersectNothing or JoinApart))],

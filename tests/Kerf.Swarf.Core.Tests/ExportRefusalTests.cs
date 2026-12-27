@@ -147,13 +147,23 @@ public sealed class ExportRefusalTests
         Assert.Contains(warning, kept[0]);
     }
 
+    [Fact]
+    public async Task A_revolve_that_makes_no_volume_is_refused_in_the_code_too()
+    {
+        // The app says which plane the axis is square to; the code, which is given the axis worked out, says what came of it.
+        var (graph, code) = await Both(Linked(Disc(5), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Z")), ("angle", Deg(360)))));
+        Assert.Equal(Operations.BuiltIn.NoVolume, graph.Code);
+        Assert.Equal("Refused", code.GetType().Name);
+        Assert.Equal(graph.Code, ExportSweep.CodeOf(code));
+        Assert.Equal("Revolve made a solid with no volume.", code.GetType().GetProperty("Said")!.GetValue(code));
+    }
+
     /// <summary>
     /// The app's checks the exported code doesn't make yet, which it passes in silence or in Kerf's words (C9's list, by
     /// harm): each pinned as a known fault of 22 November 2026, so this fails once the code makes the check, and the case
     /// is taken off.
     /// </summary>
     [Theory]
-    [InlineData("swarf.no-volume", "a circle on XY turned about Z: no volume")]
     [InlineData("swarf.units", "a Number of lengths given an angle")]
     [InlineData("swarf.axis-crosses", "a sketch turned about an axis it crosses")]
     [InlineData("swarf.hole-size", "a counterbore whose head is narrower than its hole")]
@@ -163,7 +173,6 @@ public sealed class ExportRefusalTests
     {
         var graph = which switch
         {
-            "a circle on XY turned about Z: no volume" => Linked(Disc(5), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Z")), ("angle", Deg(360)))),
             "a Number of lengths given an angle" => Linked(Node("value.number", ("value", Deg(30)), ("kind", Choice("length"))), Node("part.box", ("length", Up), ("width", Mm(10)), ("height", Mm(10)))),
             "a sketch turned about an axis it crosses" => Linked(Rect(20, 10), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Y")), ("angle", Deg(360)))),
             "a counterbore whose head is narrower than its hole" => Narrowed(Kept("holes/counterbored-custom.swarf")),
