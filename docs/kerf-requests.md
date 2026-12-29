@@ -733,6 +733,9 @@ plane #266; half circles in an SVG stray #268; a face projected past an edge bri
 Asked for on 27 December 2026, from going through what Swarf works out that Kerf might: a sketch solved step by step as its reference geometry moves, so it keeps to the answer it was drawn at #271 (26; solved once, a hole held inside
 a plate's edge ends up outside it, with nothing said, where Swarf's `SketchFollow` keeps it in); where a sketch's curves cross away from their ends #272 (29); and reading SVG #273 (37, with #213 for DXF and #176 for 3MF).
 
+From running all of these again on Kerf 0.14.0-preview.1 (29 December 2026): three ball feet that pass through one point under a post, joined in one call, 13.47 too much with nothing said #274; the root of a twisted blade
+on a drum, which 0.13.1 rounds and the preview refuses at every radius #275. What else the preview mends is in `docs/kerf-0.14.md`.
+
 **The general request, #214** (owner, 24 December 2026): each operation checks its own result against the tolerance it was given, so nothing wrong comes back as valid. Swarf's own checks for Kerf's
 faults are temporary until then (C37).
 
