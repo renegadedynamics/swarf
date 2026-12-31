@@ -280,7 +280,7 @@ public static class SwarfKeys
         "view.fit", "view.expand-all", "view.collapse-all", "view.section-x", "view.section-y", "view.section-z", "view.section-box", "view.section-box-picks",
         "view.section-none", "view.grid", "view.origin", "view.bed", "view.bed-centred", "view.bed-corner", "view.bed-own", "view.back", "view.forward",
         "view.orthographic", "view.hidden-edges", "view.peel", "view.isolate", "view.show-all", "view.model-behind", "view.ghost-look", "view.ghost-keep-colours", "view.focus", "view.list-under", "view.pointer", "view.pointer-box", "view.pointer-jump", "view.elements",
-        "view.theme-light", "view.theme-dark", "view.theme-system",
+        "view.theme-light", "view.theme-dark", "view.theme-system", "view.explanations", "view.compact-inspector",
         "view.look-front", "view.look-back", "view.look-left", "view.look-right", "view.look-top", "view.look-bottom", "view.look-isometric",
         "view.face-on", "view.fit-selection", "view.zoom-in", "view.zoom-out", "view.section-toggle", "view.choose", "view.hide-picked",
         "view.turn-left", "view.turn-right", "view.turn-up", "view.turn-down", "view.turn-left-90", "view.turn-right-90", "view.turn-up-90", "view.turn-down-90",

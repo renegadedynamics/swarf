@@ -26,6 +26,7 @@ public sealed partial class Inspector : UserControl
     private readonly AppStore _store;
     private readonly StackPanel _parameters = new() { Spacing = Tokens.SpaceS };
     private readonly StackPanel _properties = new() { Spacing = Tokens.SpaceXs };
+    private readonly StackPanel _panels;
 
     /// <summary>Opens a page of the user guide, by its path under the guide (MainView.OpenGuideAsync).</summary>
     public Action<string>? OpenGuide { get; set; }
@@ -123,7 +124,7 @@ public sealed partial class Inspector : UserControl
         _store = store;
         Picks = new PicksPanel(store);
         _howSure = new HowSureView(store, "Property", "of the result's figures");
-        var panels = new StackPanel
+        var panels = _panels = new StackPanel
         {
             Margin = new Thickness(Tokens.SpaceM),
             Spacing = Tokens.SpaceL,
@@ -165,6 +166,40 @@ public sealed partial class Inspector : UserControl
         BuildProperties();
     }
 
+    /// <summary>How it looks (<see cref="PanelLook"/>): applied at once, building nothing again.</summary>
+    internal PanelLook Look
+    {
+        get => GetValue(FieldPanel.LookProperty);
+        set
+        {
+            SetValue(FieldPanel.LookProperty, value);
+            _parameters.Spacing = value.Compact ? Tokens.SpaceXs : Tokens.SpaceS;
+            _properties.Spacing = value.Compact ? 2 : Tokens.SpaceXs;
+            _panels.Spacing = value.Compact ? Tokens.SpaceS : Tokens.SpaceL;
+            _panels.Margin = new Thickness(value.Compact ? Tokens.SpaceS : Tokens.SpaceM);
+            Resources.MergedDictionaries.Remove(_compact);
+            if (value.Compact)
+            {
+                Resources.MergedDictionaries.Add(_compact);
+            }
+        }
+    }
+
+    // Fluent's own sizes for its controls, made smaller within the inspector alone: the values of its compact density.
+    private readonly ResourceDictionary _compact = new()
+    {
+        ["TextControlThemeMinHeight"] = 24.0,
+        ["TextControlThemePadding"] = new Thickness(6, 4, 6, 0),
+        ["ComboBoxMinHeight"] = 24.0,
+        ["ComboBoxPadding"] = new Thickness(8, 1, 0, 1),
+    };
+
+    /// <summary>Opens the menu of how the inspector looks, at the button given (MainView).</summary>
+    public Action<Control>? LookMenu { get; set; }
+
+    // The node whose explanations were opened one at a time: another's start put away.
+    private NodeId? _explaining;
+
     private AppState S => _store.State;
     private Registry Registry => _store.Registry;
 
@@ -183,6 +218,12 @@ public sealed partial class Inspector : UserControl
         }
 
         _focusing = null;
+        if (_explaining != S.Selected)
+        {
+            _explaining = S.Selected;
+            Look.Opened.Clear();
+        }
+
         _parameters.Children.Clear();
         if (S.SelectedNode is not { } node)
         {
@@ -198,7 +239,8 @@ public sealed partial class Inspector : UserControl
             title.Children.Add(Icons.Create(op.Icon, 18));
         }
 
-        title.Children.Add(Ui.Text($"{op?.DisplayName ?? node.Operation}", Tokens.TextTitle, weight: FontWeight.SemiBold));
+        var called = Ui.Text($"{op?.DisplayName ?? node.Operation}", Tokens.TextTitle, weight: FontWeight.SemiBold);
+        title.Children.Add(called);
         var label = Ui.Text(Tree.Label(S.Graph, node.Id), Tokens.TextSmall, Tokens.Muted);
         label.VerticalAlignment = VerticalAlignment.Center;
         label.Name = "NodeLabel";
@@ -211,7 +253,18 @@ public sealed partial class Inspector : UserControl
             title.Children.Add(help);
         }
 
-        _parameters.Children.Add(title);
+        var heading = new DockPanel();
+        if (LookMenu is { } menu)
+        {
+            Button? look = null;
+            look = Ui.IconButton(Icons.SlidersHorizontal, "How the inspector looks", () => menu(look!), "InspectorLook", help: "explanations and spacing");
+            look.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(look, Dock.Right);
+            heading.Children.Add(look);
+        }
+
+        heading.Children.Add(title);
+        _parameters.Children.Add(heading);
         // Inside a loop or a function, or a loop or a call itself: which instance is shown, the others a click away, and
         // remembering every one under a loop or a call (C14, the code review's MUST 1).
         if (!S.Selection.Several && Instances(node) is { } instances)
@@ -236,6 +289,8 @@ public sealed partial class Inspector : UserControl
         {
             var doc = Ui.Text(op.Documentation, Tokens.TextSmall, Tokens.Muted);
             doc.TextWrapping = TextWrapping.Wrap;
+            doc.Name = "OperationMeaning";
+            FieldPanel.Explain(called, doc);
             _parameters.Children.Add(doc);
         }
 

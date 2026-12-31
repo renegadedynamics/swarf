@@ -9,6 +9,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **A smaller inspector, if you want one.** Two choices, behind the sliders button beside the node's title and in the palette. **Explanations in the inspector, on or off**
+  puts the help text away: hover or press a value's name to read it. **Compact inspector, on or off** makes the boxes smaller, each beside its name.
+  Errors and warnings always show. Swarf starts as it did, with both as they were.
 - **An axis picked from an edge or a face keeps the way it ran.** A Rotate about a level edge used to turn the other way, without a word,
   when a change tilted the edge by a hair. Now the way it pointed when you picked it is written down, for every input that takes an axis.
   **Turn it round** in the inspector points it the other way. Where the line comes within 5° of square to that way, it can't be told, and

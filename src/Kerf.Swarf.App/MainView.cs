@@ -103,6 +103,10 @@ public sealed partial class MainView : UserControl
             GroupSelected = () => Ui.Observe(GroupAsync()),
         };
         inspector.Keys = _names;
+        inspector.LookMenu = button => {
+            var palette = PaletteItems();
+            ShowMenu("How the inspector looks", [Named(palette, ExplanationsTitle), Named(palette, CompactTitle)], button);
+        };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
         // A fault in showing a measurement is told in the message bar, as any unexpected failure is.
@@ -564,6 +568,7 @@ public sealed partial class MainView : UserControl
         Recent = OperatingSystem.IsBrowser() ? null : new RecentFiles(preferences);
         RestoreTheme();
         RestorePanels();
+        RestoreLook();
         RestoreRows();
         Model.UsePreferences(preferences);
         RestoreKeys();
