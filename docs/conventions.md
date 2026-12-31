@@ -5360,6 +5360,15 @@ prefers another.
   the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
   .swarf files. Everything is made from one geometry by `tools/logo.py` into `assets/logo`.
 
+- **The inspector's look is the maker's** (*asked for* by the owner, 31 December 2026; how it is done is *proposed*). Two choices, each on
+  its own: **Explanations in the inspector, on or off** and **Compact inspector, on or off** (`PanelLook`), behind the sliders button
+  beside the node's title and in the palette. It starts explained and with room for a finger, as it was. They are kept in the preferences (C23), never in the document.
+  - An explanation put away is shown by hovering its name, or by pressing the name, which works on touch, where there are no tooltips.
+    One opened so stays open through edits, until another node is selected.
+  - **Only explanations are put away.** An error, a warning, what a value comes to and what a change would do always show.
+  - Compact puts a name beside its editor only where the editor is one box; one of several boxes keeps the whole width. A long name wraps, never cut short.
+  - Changing the look builds nothing again, so a box being typed in keeps its text and the focus.
+
 **C23. The maker's work and choices are kept.** *Settled* (20 November 2026, with the desktop's safety nets, by the
 session directing "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude
 the day before). What a maker would be upset to lose is kept, in both heads, and losing it is never silent.

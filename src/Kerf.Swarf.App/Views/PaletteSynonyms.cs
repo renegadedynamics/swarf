@@ -226,6 +226,8 @@ public static class PaletteSynonyms
         ["Dark theme"] = ["dark mode", "night"],
         ["Light theme"] = ["light mode", "day"],
         ["Theme as the system's"] = ["auto theme", "follow the system"],
+        [MainView.ExplanationsTitle] = ["help text", "descriptions", "documentation", "hide help", "settings panel"],
+        [MainView.CompactTitle] = ["dense", "density", "spacing", "smaller", "properties panel", "settings panel"],
         ["Chat with Claude"] = ["ai", "assistant", "llm"],
     };
 }

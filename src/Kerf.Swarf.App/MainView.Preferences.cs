@@ -7,7 +7,7 @@ public sealed partial class MainView
 {
     // ----- Choices the maker makes that are kept between runs (the theme, the panels' sizes)
 
-    private const string ThemeKey = "theme", SidebarKey = "sidebar", SplitKey = "sidebar.split";
+    private const string ThemeKey = "theme", SidebarKey = "sidebar", SplitKey = "sidebar.split", ExplainedKey = "inspector.explained", CompactKey = "inspector.compact";
 
     /// <summary>The palette's theme: applied, and kept in the preferences.</summary>
     private void SetTheme(ThemeVariant variant)
@@ -36,6 +36,20 @@ public sealed partial class MainView
                 break;
         }
     }
+
+    /// <summary>How the inspector looks, as the palette and its own menu call its two choices.</summary>
+    internal const string ExplanationsTitle = "Explanations in the inspector, on or off", CompactTitle = "Compact inspector, on or off";
+
+    /// <summary>The inspector's look: applied, and kept in the preferences.</summary>
+    private void SetLook(Views.PanelLook look)
+    {
+        _inspector.Look = look;
+        Preferences?.Set(ExplainedKey, look.Explained ? "yes" : "no");
+        Preferences?.Set(CompactKey, look.Compact ? "yes" : "no");
+    }
+
+    private void RestoreLook() =>
+        _inspector.Look = new(Preferences?.Get(ExplainedKey) != "no", Preferences?.Get(CompactKey) == "yes");
 
     /// <summary>Keeps the sidebar's width and how its height is shared between the graph and the inspector, after either
     /// splitter is dragged.</summary>

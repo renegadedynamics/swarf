@@ -473,6 +473,12 @@ public sealed partial class MainView
             new("Light theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Light), Command: "view.theme-light"),
             new("Dark theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Dark), Command: "view.theme-dark"),
             new("Theme as the system's", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Default), Command: "view.theme-system"),
+            new(ExplanationsTitle, "View", Icons.CircleHelp, () => SetLook(new(!_inspector.Look.Explained, _inspector.Look.Compact)),
+                Description: "What each value means, in view under its name; or put away, and shown when you hover or press the name. Problems and warnings always show. Kept on this computer.",
+                Command: "view.explanations"),
+            new(CompactTitle, "View", Icons.SlidersHorizontal, () => SetLook(new(_inspector.Look.Explained, !_inspector.Look.Compact)),
+                Description: "Smaller boxes, closer together, each beside its name, so more fits without scrolling; or with room for a finger. Kept on this computer.",
+                Command: "view.compact-inspector"),
             .. ViewKeyCommands(state),
         ]);
         // Each with the key it has now: Swarf's own, or the maker's (KeyTable), so the palette, the menus, the tooltips and

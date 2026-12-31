@@ -347,10 +347,22 @@ None of these is part of your model: they're never picked, the view never fits r
 exported. The marks on a failed node's places, their legend, and measurements are the same. Swarf remembers whether each is shown, and your printer, for next time; they're not saved in your file. The
 palette has each too: type **grid**, **origin** or **printer bed**.
 
+## Make the inspector smaller
+
+Under each name the inspector says what the value means, and its boxes have room for a finger. Once you know an
+operation, or if you work with a mouse, two choices make room for more. They are behind the sliders button beside the
+node's title, and in the palette:
+
+- **Explanations in the inspector, on or off** puts what each value means out of sight. To read one, hover its name, or
+  press the name to open it and press again to close it. The operation's own title does the same.
+- **Compact inspector, on or off** makes the boxes smaller and closer together, each beside its name.
+
+Use either or both. Errors and warnings always show, whichever you choose.
+
 ## What Swarf remembers
 
 Swarf keeps your choices between runs: the theme you chose in the palette (**Light theme**, **Dark theme**, or **Theme
-as the system's**), how wide the sidebar is and how it's shared between the graph and the inspector (drag the lines
+as the system's**), how the inspector looks, how wide the sidebar is and how it's shared between the graph and the inspector (drag the lines
 between them), which nodes you had open in each graph, and the questions you chose not to be asked again. On the
 desktop it also keeps the window's size and place, and whether it was maximised; if that place is on a screen that's
 no longer connected, the window opens where the system puts it instead.

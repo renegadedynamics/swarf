@@ -36,7 +36,8 @@ are under "Decided".*
 - **The palette:** the highlighted operation's description shows below the list (its first sentence beside each item
   too), so choosing an operation tells you what it does before you add it. The same for examples and commands.
 - **The inspector:** each parameter's description shown under its field, short, rather than only in a tooltip on its
-  label (tooltips are hard to find, and don't exist on touch); the operation's description stays at the top.
+  label (tooltips are hard to find, and don't exist on touch); the operation's description stays at the top. A maker
+  who knows them can put them away (owner, 31 December 2026): then each is a hover or a press of its name away.
 - **"Open in the guide"** on the inspector and **F1** for the selected row open that operation's page: in the
   desktop app the copy of the guide installed with it, in the browser (decided: offline, and always the installed
   version's); in the web app the hosted guide, in a new tab.
